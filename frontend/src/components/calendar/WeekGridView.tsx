@@ -10,6 +10,7 @@ import {
   GRID_START_HOUR,
   GRID_START_MINUTES,
   GRID_TOTAL_MINUTES,
+  formatVnTime,
   getVnDateParts,
 } from '../../utils/calendar-layout';
 import { CATEGORY_STYLES, OVERLAP_BADGE_CLASS } from './calendarTheme';
@@ -154,6 +155,107 @@ export function CalendarAllDayRow({
   );
 }
 
+function doesDeadlineOverlapTimedEvents(
+  deadlineEntry: PositionedCalendarItem,
+  timedEvents: PositionedCalendarItem[],
+): boolean {
+  return timedEvents.some(
+    (ev) =>
+      ev.startMinutes < deadlineEntry.endMinutes && ev.endMinutes > deadlineEntry.startMinutes,
+  );
+}
+
+function getOverlappingDeadlinesByDay(
+  days: VietnamDayInfo[],
+  positionedByDay: Record<string, PositionedCalendarItem[]>,
+): Record<string, PositionedCalendarItem[]> {
+  const result: Record<string, PositionedCalendarItem[]> = {};
+  for (const day of days) {
+    const dayItems = (positionedByDay[day.dayKey] ?? []).filter((entry) => !entry.isAllDay);
+    const timedEvents = dayItems.filter((entry) => entry.item.itemType !== 'task_deadline');
+    result[day.dayKey] = dayItems.filter(
+      (entry) =>
+        entry.item.itemType === 'task_deadline' &&
+        doesDeadlineOverlapTimedEvents(entry, timedEvents),
+    );
+  }
+  return result;
+}
+
+function CalendarOverlappingDeadlineRow({
+  days,
+  overlappingDeadlinesByDay,
+  gridColsClass,
+  onSelectItem,
+}: {
+  days: VietnamDayInfo[];
+  overlappingDeadlinesByDay: Record<string, PositionedCalendarItem[]>;
+  gridColsClass: string;
+  onSelectItem: (item: CalendarGridItem) => void;
+}) {
+  const hasAny = days.some((day) => (overlappingDeadlinesByDay[day.dayKey] ?? []).length > 0);
+  if (!hasAny) return null;
+
+  return (
+    <div
+      aria-label="Hạn chót trùng khung giờ sự kiện"
+      className={`grid ${gridColsClass} border-b border-brand-borderDefault/60 bg-brand-bg/35`}
+    >
+      <div className="flex items-center justify-end border-r border-brand-borderDefault/45 bg-brand-surfaceCard px-1.5 py-2 text-xs font-semibold whitespace-nowrap text-brand-muted">
+        Hạn chót
+      </div>
+      {days.map((day) => {
+        const deadlines = overlappingDeadlinesByDay[day.dayKey] ?? [];
+        return (
+          <div
+            key={`deadline-strip-${day.dayKey}`}
+            className={[
+              'min-h-[36px] space-y-1 border-r last:border-r-0 border-brand-borderDefault/35 p-1',
+              day.isToday ? 'bg-brand-bg/80' : 'bg-brand-surfaceCard/70',
+            ].join(' ')}
+          >
+            {deadlines.map((entry) => {
+              const style = CATEGORY_STYLES[entry.item.category];
+              const dueLabel = entry.isOutsideGridHours
+                ? entry.displayTimeRange
+                : `Hạn ${formatVnTime(entry.item.startsAt)}`;
+              return (
+                <button
+                  key={`deadline-strip-${entry.dayKey}-${entry.item.id}`}
+                  type="button"
+                  onClick={() => onSelectItem(entry.item)}
+                  title={`${entry.item.title} (${dueLabel})`}
+                  className={[
+                    'flex w-full flex-col rounded-md border-dashed px-2 py-1 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary',
+                    style.blockClass,
+                    entry.item.isDone ? 'opacity-70' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <span
+                    className={[
+                      'w-full truncate text-xs font-bold leading-tight',
+                      entry.item.isDone ? 'line-through' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    {entry.item.title}
+                  </span>
+                  <span className="w-full truncate text-xs font-medium leading-tight opacity-85">
+                    {dueLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function WeekGridView({
   days,
   positionedByDay,
@@ -163,6 +265,11 @@ export function WeekGridView({
   onSelectDay,
   onSelectItem,
 }: WeekGridViewProps) {
+  const overlappingDeadlinesByDay = useMemo(
+    () => getOverlappingDeadlinesByDay(days, positionedByDay),
+    [days, positionedByDay],
+  );
+
   const nowIndicator = useMemo(() => {
     const parts = getVnDateParts(now);
     const minutes = parts.hour * 60 + parts.minute;
@@ -241,6 +348,13 @@ export function WeekGridView({
               onSelectItem={onSelectItem}
             />
 
+            <CalendarOverlappingDeadlineRow
+              days={days}
+              overlappingDeadlinesByDay={overlappingDeadlinesByDay}
+              gridColsClass="grid-cols-[58px_repeat(7,minmax(0,1fr))]"
+              onSelectItem={onSelectItem}
+            />
+
             {/* Phần thân lưới 07:00 - 22:00 */}
             <div
               className="grid grid-cols-[58px_repeat(7,minmax(0,1fr))] relative"
@@ -275,8 +389,14 @@ export function WeekGridView({
               {days.map((day) => {
                 const allDayEntries = positionedByDay[day.dayKey] ?? [];
                 const dayItems = allDayEntries.filter((entry) => !entry.isAllDay);
-                const timedEvents = dayItems.filter(
-                  (entry) => entry.item.itemType !== 'task_deadline',
+                const overlappingDeadlines = overlappingDeadlinesByDay[day.dayKey] ?? [];
+                const overlappingDeadlineIds = new Set(
+                  overlappingDeadlines.map((entry) => entry.item.id),
+                );
+                const gridItems = dayItems.filter(
+                  (entry) =>
+                    entry.item.itemType !== 'task_deadline' ||
+                    !overlappingDeadlineIds.has(entry.item.id),
                 );
                 const showNowLine = nowIndicator !== null && nowIndicator.dayKey === day.dayKey;
 
@@ -298,17 +418,28 @@ export function WeekGridView({
                       />
                     )}
 
-                    {/* Các khối sự kiện / deadline / khung học */}
-                    {dayItems.map((entry) => {
+                    {/* Vạch mốc mảnh đánh dấu giờ hạn chót đã tách lên hàng Hạn chót (không che nội dung sự kiện cùng giờ) */}
+                    {overlappingDeadlines.map((entry) => {
+                      const clampedDue = Math.min(
+                        GRID_END_MINUTES,
+                        Math.max(GRID_START_MINUTES, entry.actualStartMinutes),
+                      );
+                      const markerTopPercent =
+                        ((clampedDue - GRID_START_MINUTES) / GRID_TOTAL_MINUTES) * 100;
+                      return (
+                        <div
+                          key={`deadline-marker-${entry.dayKey}-${entry.item.id}`}
+                          aria-hidden="true"
+                          style={{ top: `${markerTopPercent}%` }}
+                          className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-brand-primary/55"
+                        />
+                      );
+                    })}
+
+                    {/* Các khối sự kiện / deadline không trùng giờ / khung học */}
+                    {gridItems.map((entry) => {
                       const style = CATEGORY_STYLES[entry.item.category];
                       const isDeadline = entry.item.itemType === 'task_deadline';
-                      const deadlineOverlapsTimed =
-                        isDeadline &&
-                        timedEvents.some(
-                          (ev) =>
-                            ev.startMinutes < entry.endMinutes &&
-                            ev.endMinutes > entry.startMinutes,
-                        );
 
                       // Xếp gối lệch tầng kiểu Google Calendar cho các khối có khung giờ (deadline không chiếm cột)
                       const isOverlappingCluster = !isDeadline && entry.totalColumns > 1;
@@ -322,24 +453,16 @@ export function WeekGridView({
                         : 0;
                       const leftPct = entry.columnIndex * stepPct;
                       const horizontalInset = isOverlappingCluster ? 2 : 3;
-                      const isCompact = entry.heightPercent < 6 || deadlineOverlapsTimed;
+                      const isCompact = entry.heightPercent < 6;
                       const isSingleHourOrLess = entry.heightPercent <= 7;
 
-                      // Nếu hạn chót trùng khung với sự kiện thật, thu gọn thành thẻ nổi nhỏ ở mép dưới để không che sự kiện thật
-                      const buttonPositionStyle = deadlineOverlapsTimed
-                        ? {
-                            top: `${Math.max(0, entry.topPercent + entry.heightPercent * 0.48)}%`,
-                            right: '3px',
-                            maxWidth: '78%',
-                            zIndex: 25,
-                          }
-                        : {
-                            top: `${entry.topPercent}%`,
-                            height: `${entry.heightPercent}%`,
-                            left: `calc(${leftPct}% + ${horizontalInset}px)`,
-                            width: `calc(${widthPct}% - ${horizontalInset * 2}px)`,
-                            zIndex: isDeadline ? 24 : 10 + entry.columnIndex,
-                          };
+                      const buttonPositionStyle = {
+                        top: `${entry.topPercent}%`,
+                        height: `${entry.heightPercent}%`,
+                        left: `calc(${leftPct}% + ${horizontalInset}px)`,
+                        width: `calc(${widthPct}% - ${horizontalInset * 2}px)`,
+                        zIndex: isDeadline ? 24 : 10 + entry.columnIndex,
+                      };
 
                       return (
                         <button
@@ -350,11 +473,7 @@ export function WeekGridView({
                           title={`${entry.item.title} (${entry.displayTimeRange})`}
                           className={[
                             'absolute flex flex-col justify-start overflow-hidden rounded-[9px] text-left transition-all duration-150 cursor-pointer hover:!z-30 focus-visible:!z-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary',
-                            deadlineOverlapsTimed
-                              ? 'border-dashed border-brand-primary/70 bg-brand-surfaceCard/95 px-2 py-1 shadow-md'
-                              : isOverlappingCluster
-                                ? 'px-1.5 py-1 shadow-md'
-                                : 'px-2 py-1',
+                            isOverlappingCluster ? 'px-1.5 py-1 shadow-md' : 'px-2 py-1',
                             style.blockClass,
                             entry.isOutsideGridHours ? 'border-dashed' : '',
                             entry.item.hasOverlap

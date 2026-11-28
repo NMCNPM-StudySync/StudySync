@@ -5,18 +5,21 @@ export class ApiError extends Error {
   public readonly status: number;
   public readonly code: string;
   public readonly details?: ApiErrorDetail[];
+  public readonly totalErrors?: number;
 
   constructor(
     message: string,
     status: number,
     code: string = 'UNKNOWN_ERROR',
     details?: ApiErrorDetail[],
+    totalErrors?: number,
   ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.totalErrors = totalErrors;
     Object.setPrototypeOf(this, ApiError.prototype);
   }
 
@@ -38,6 +41,14 @@ export class ApiError extends Error {
 
   get isConflict(): boolean {
     return this.status === 409 || this.code === 'CONFLICT';
+  }
+
+  get isPayloadTooLarge(): boolean {
+    return this.status === 413 || this.code === 'FILE_TOO_LARGE';
+  }
+
+  get isUnprocessableEntity(): boolean {
+    return this.status === 422 || this.code === 'FILE_INVALID';
   }
 }
 
@@ -181,6 +192,7 @@ export const apiClient = {
             code?: string;
             message?: string;
             details?: ApiErrorDetail[];
+            totalErrors?: number;
           };
           message?: string;
         };
@@ -191,6 +203,7 @@ export const apiClient = {
             response.status,
             errorJson.error.code || 'UNKNOWN_ERROR',
             errorJson.error.details,
+            errorJson.error.totalErrors,
           );
         }
 

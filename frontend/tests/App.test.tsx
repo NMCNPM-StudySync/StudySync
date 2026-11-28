@@ -154,6 +154,7 @@ describe('App navigation and layout', () => {
   it('hiển thị đúng tiêu đề các trang module khi đã đăng nhập', async () => {
     const testCases = [
       { route: '/calendar', title: 'LỊCH CỦA TÔI' },
+      { route: '/calendar/import', title: 'NHẬP LỊCH' },
       { route: '/groups', title: 'Nhóm (TV1)' },
       { route: '/scheduler', title: 'Xếp lịch tự động' },
       { route: '/meetings', title: 'TÌM GIỜ HỌP' },
@@ -171,6 +172,14 @@ describe('App navigation and layout', () => {
       );
 
       expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+
+      if (route === '/calendar/import') {
+        const nav = screen.getByRole('navigation', { name: 'Thanh điều hướng chính' });
+        expect(within(nav).getByRole('link', { name: /^Lịch$/i })).toHaveAttribute(
+          'aria-current',
+          'page',
+        );
+      }
 
       if (route === '/groups/group-001/meetings') {
         const nav = screen.getByRole('navigation', { name: 'Thanh điều hướng chính' });
@@ -241,6 +250,29 @@ describe('App navigation and layout', () => {
     ).toBeInTheDocument();
     // Đảm bảo không chứa MSSV của thành viên theo Mục 4.15
     expect(within(footer).queryByText(/2412\d{4}/)).not.toBeInTheDocument();
+  });
+
+  it('hiển thị viên thuốc mục đang chọn nền xanh đậm chữ trắng và lướt màu nhạt khi rê qua mục khác', () => {
+    render(
+      <MemoryRouter initialEntries={['/calendar']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    const desktopNav = screen.getByRole('navigation', { name: 'Thanh điều hướng chính' });
+    const slidingPill = desktopNav.querySelector('div[aria-hidden="true"]');
+    expect(slidingPill).toHaveClass('bg-brand-primary');
+
+    const activeCalendarLink = within(desktopNav).getByRole('link', { name: 'Lịch' });
+    expect(activeCalendarLink).toHaveClass('text-brand-textInverse');
+
+    const groupsLink = within(desktopNav).getByRole('link', { name: 'Nhóm' });
+    fireEvent.mouseEnter(groupsLink);
+    expect(slidingPill).toHaveClass('bg-brand-surface');
+    expect(activeCalendarLink).toHaveClass('bg-brand-primary', 'text-brand-textInverse');
+
+    fireEvent.mouseLeave(desktopNav);
+    expect(slidingPill).toHaveClass('bg-brand-primary');
   });
 
   describe('Định tuyến xác thực (Auth Routing)', () => {

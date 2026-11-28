@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { CalendarEmptyState } from '../../components/calendar/CalendarEmptyState';
 import { CalendarSidebar } from '../../components/calendar/CalendarSidebar';
 import { CalendarSkeleton } from '../../components/calendar/CalendarSkeleton';
 import {
   EventDetailModal,
   type CalendarModalState,
+  type NoticeTone,
 } from '../../components/calendar/EventDetailModal';
 import { SessionGridView } from '../../components/calendar/SessionGridView';
 import { WeekGridView } from '../../components/calendar/WeekGridView';
@@ -17,6 +18,7 @@ import type {
   CalendarViewMode,
   WeekScheduleData,
 } from '../../types/calendar';
+import { stripInternalRuleCodes } from '../../utils/calendar-import';
 import {
   buildPositionedItemsByDay,
   filterCalendarItems,
@@ -96,7 +98,11 @@ export function CalendarPage() {
   const [selectedDayKey, setSelectedDayKey] = useState<string>(
     () => getVnDateParts(new Date()).dayKey,
   );
+  const location = useLocation();
   const navigate = useNavigate();
+  const initialImportNotice =
+    (location.state as { importNotice?: { message: string; tone: NoticeTone } } | null)
+      ?.importNotice ?? null;
   const [modalState, setModalState] = useState<CalendarModalState>(null);
   const handleSelectItem = useCallback(
     (item: CalendarGridItem) => {
@@ -108,8 +114,16 @@ export function CalendarPage() {
     },
     [navigate],
   );
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ message: string; tone: NoticeTone } | null>(
+    () => initialImportNotice,
+  );
   const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    if (initialImportNotice) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [initialImportNotice, location.pathname, navigate]);
 
   const weekDays = useMemo(() => getWeekDaysInVietnam(weekStartIso, now), [weekStartIso, now]);
   const weekNumber = useMemo(() => getIsoWeekNumberInVietnam(weekStartIso), [weekStartIso]);
@@ -137,7 +151,15 @@ export function CalendarPage() {
       } catch (err: unknown) {
         if (isCancelled) return;
         if (err instanceof ApiError) {
-          setErrorMessage(err.message || 'Không thể tải dữ liệu lịch tuần.');
+          if (err.code === 'NETWORK_ERROR' || err.status === 0) {
+            setErrorMessage(
+              'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.',
+            );
+          } else {
+            setErrorMessage(
+              stripInternalRuleCodes(err.message || 'Không thể tải dữ liệu lịch tuần.'),
+            );
+          }
         } else {
           setErrorMessage('Không thể kết nối đến máy chủ. Vui lòng thử lại.');
         }
@@ -202,11 +224,10 @@ export function CalendarPage() {
     setReloadNonce((n) => n + 1);
   }, []);
 
-  const handlePendingFeatureNotice = useCallback((featureName: string) => {
-    setActionNotice(
-      `Chức năng "${featureName}" sẽ được kết nối trực tiếp trong bước tiếp theo của module Lịch cá nhân.`,
-    );
-  }, []);
+  const existingFixedEvents = useMemo(
+    () => normalizedItems.filter((item) => item.itemType === 'fixed_event'),
+    [normalizedItems],
+  );
 
   const overlappingItemsForModal = useMemo(() => {
     if (modalState?.kind !== 'item' || modalState.item.itemType !== 'fixed_event') {
@@ -215,22 +236,29 @@ export function CalendarPage() {
     const target = modalState.item;
     const targetStart = new Date(target.startsAt).getTime();
     const targetEnd = new Date(target.endsAt).getTime();
-    return normalizedItems.filter((other) => {
-      if (other.itemType !== 'fixed_event' || other.id === target.id) return false;
+    return existingFixedEvents.filter((other) => {
+      if (other.id === target.id) return false;
       const otherStart = new Date(other.startsAt).getTime();
       const otherEnd = new Date(other.endsAt).getTime();
       return otherStart < targetEnd && targetStart < otherEnd;
     });
-  }, [modalState, normalizedItems]);
+  }, [modalState, existingFixedEvents]);
 
-  const handleModalSaved = useCallback((notice?: string) => {
+  const handleModalSaved = useCallback((notice?: string, tone: NoticeTone = 'success') => {
     setModalState(null);
     if (notice) {
-      setActionNotice(notice);
+      setActionNotice({ message: notice, tone });
     }
     setNow(new Date());
     setReloadNonce((n) => n + 1);
   }, []);
+
+  const noticeToneClass =
+    actionNotice?.tone === 'warning'
+      ? 'border-brand-warningText/30 bg-brand-warning text-brand-warningText'
+      : actionNotice?.tone === 'success'
+        ? 'border-brand-mintText/25 bg-brand-mint text-brand-mintText'
+        : 'border-brand-borderDefault bg-brand-surfaceCard text-brand-slate';
 
   return (
     <div className="space-y-5 pb-6">
@@ -245,7 +273,7 @@ export function CalendarPage() {
             variant="secondary"
             size="sm"
             className="!text-brand-navy shadow-sm"
-            onClick={() => handlePendingFeatureNotice('Nhập lịch (.ics / .csv)')}
+            onClick={() => navigate('/calendar/import')}
           >
             Nhập lịch
           </Button>
@@ -266,17 +294,17 @@ export function CalendarPage() {
         </div>
       </div>
 
-      {/* Thông báo thao tác (khi bấm nút bước đệm) */}
+      {/* Thông báo kết quả thao tác */}
       {actionNotice && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-4 py-2.5 text-xs text-brand-slate shadow-sm"
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-sm ${noticeToneClass}`}
         >
-          <span>{actionNotice}</span>
+          <span>{actionNotice.message}</span>
           <button
             type="button"
             onClick={() => setActionNotice(null)}
-            className="font-semibold text-brand-primary hover:underline cursor-pointer shrink-0"
+            className="font-bold hover:underline cursor-pointer shrink-0"
           >
             Ẩn
           </button>
@@ -482,7 +510,7 @@ export function CalendarPage() {
                   hasActiveFilter={categoryFilter !== 'all'}
                   onResetFilter={() => setCategoryFilter('all')}
                   onJumpToday={handleToday}
-                  onImportSchedule={() => handlePendingFeatureNotice('Nhập lịch (.ics / .csv)')}
+                  onImportSchedule={() => navigate('/calendar/import')}
                   onCreateTask={() =>
                     setModalState({
                       kind: 'create',
@@ -533,10 +561,11 @@ export function CalendarPage() {
         )
       )}
 
-      {/* 3 Popup cho sự kiện cố định, việc cần làm và drawer chi tiết */}
+      {/* Popup tạo/sửa sự kiện cố định và việc cần làm */}
       <EventDetailModal
         modalState={modalState}
         overlappingItems={overlappingItemsForModal}
+        existingFixedEvents={existingFixedEvents}
         onClose={() => setModalState(null)}
         onChangeModalState={setModalState}
         onSaved={handleModalSaved}
