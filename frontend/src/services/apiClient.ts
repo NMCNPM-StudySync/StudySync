@@ -60,17 +60,18 @@ async function refreshSession(): Promise<boolean> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
-        // credentials: 'include' để gửi cookie HttpOnly refresh token khi gọi khác origin.
         const res = await apiClient.post<AuthResponseData>('/auth/refresh', undefined, {
           retried: true,
-          credentials: 'include',
         });
         const { token, user, expiresAt } = res.data;
         tokenStorage.setAuth(token, user, expiresAt);
         return true;
-      } catch {
-        // Gọi trong single-flight nên sự kiện hết phiên chỉ phát một lần cho nhiều request song song.
-        expireSession();
+      } catch (err: unknown) {
+        // Chỉ đăng xuất khi máy chủ từ chối refresh token (401/403); lỗi mạng hoặc 5xx tạm thời
+        // giữ nguyên phiên. Gọi trong single-flight nên sự kiện chỉ phát một lần.
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          expireSession();
+        }
         return false;
       }
     })().finally(() => {
@@ -147,6 +148,11 @@ export const apiClient = {
 
     let attachedToken = false;
     if (!skipAuth && !headers.has('Authorization')) {
+      // Có refresh đang chạy (do request khác kích hoạt): chờ xong để dùng token mới,
+      // tránh gửi request song song không kèm token.
+      if (refreshInFlight && !retried) {
+        await refreshInFlight;
+      }
       // Đọc token thô trước: getToken() tự xóa storage khi token đã quá hạn.
       const hadStoredToken = tokenStorage.getRawToken() !== null;
       let token = tokenStorage.getToken();
@@ -182,6 +188,8 @@ export const apiClient = {
     let response: Response;
     try {
       response = await fetch(url, {
+        // Mặc định gửi kèm cookie để nhận/gửi refresh token HttpOnly khi frontend và backend khác origin.
+        credentials: 'include',
         ...customInit,
         headers,
         body: serializedBody,

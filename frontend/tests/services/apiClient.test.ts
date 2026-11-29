@@ -321,4 +321,51 @@ describe('apiClient – làm mới token khi gặp 401', () => {
     expect(onExpired).toHaveBeenCalledTimes(1);
     window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   });
+  it('hai request song song khi token vừa hết hạn: request sau chờ refresh rồi gửi kèm token mới', async () => {
+    localStorage.setItem('studysync_token_expiry', new Date(Date.now() - 1000).toISOString());
+    const newExpiry = new Date(Date.now() + 7200_000).toISOString();
+    const mockFetch = vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
+      if (String(url).includes('/auth/refresh')) {
+        await new Promise((r) => setTimeout(r, 10));
+        return json(200, { data: { token: 'new-token', expiresAt: newExpiry, user } });
+      }
+      const auth = (init.headers as Headers).get('Authorization');
+      return auth === 'Bearer new-token'
+        ? json(200, { data: { ok: true } })
+        : json(401, { error: { code: 'UNAUTHORIZED', message: 'thiếu token' } });
+    });
+    global.fetch = mockFetch;
+
+    const [a, b] = await Promise.all([
+      apiClient.get<{ ok: boolean }>('/a'),
+      apiClient.get<{ ok: boolean }>('/b'),
+    ]);
+
+    expect(a.data.ok).toBe(true);
+    expect(b.data.ok).toBe(true);
+    const refreshCalls = mockFetch.mock.calls.filter((c) => String(c[0]).includes('/auth/refresh'));
+    expect(refreshCalls).toHaveLength(1);
+  });
+
+  it('refresh lỗi mạng: không đăng xuất, giữ nguyên phiên', async () => {
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await expect(apiClient.get('/data')).rejects.toBeInstanceOf(ApiError);
+
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(tokenStorage.getRawToken()).toBe('old-token');
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  });
+
+  it('gửi kèm credentials: include mặc định', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(json(200, { data: {} }));
+    global.fetch = mockFetch;
+    await apiClient.post('/auth/login', {}, { skipAuth: true });
+    expect((mockFetch.mock.calls[0]![1] as RequestInit).credentials).toBe('include');
+  });
 });

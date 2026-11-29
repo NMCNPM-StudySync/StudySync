@@ -29,7 +29,10 @@ describe('ForgotPasswordPage', () => {
   });
 
   it('gửi yêu cầu thành công thì hiện thông báo', async () => {
-    const mockFetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: { message: 'Đã gửi' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
     global.fetch = mockFetch;
     setup();
     typeEmail('an@example.com');

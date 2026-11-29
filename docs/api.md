@@ -100,6 +100,7 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | 409 | CONFLICT | Khung giờ do hệ thống xếp trùng lịch cố định (BR-01) hoặc dữ liệu bị trùng; hai sự kiện cố định chồng nhau (nhập tay hoặc import) không trả lỗi này mà chỉ cảnh báo |
 | 413 | FILE_TOO_LARGE | File import (.ics, .csv, ảnh) vượt 5 MB, tính 1 MB = 1024 × 1024 byte (BR-05) |
 | 422 | FILE_INVALID | File import sai định dạng hoặc có dòng không hợp lệ (kể cả tên việc quá 200 ký tự, BR-08); trả kèm tối đa 20 dòng lỗi đầu tiên (BR-06); với .ics báo theo sự kiện kèm số dòng bắt đầu khối VEVENT; lỗi gồm thiếu tên hoặc giờ bắt đầu, giờ kết thúc không sau giờ bắt đầu, TZID không nhận ra được, tệp không có sự kiện nào; mỗi phần tử details có dạng `{line?, issue}`: `line` bỏ trống khi lỗi cấp tệp (tệp rỗng, không có sự kiện, sai định dạng, ảnh), còn lỗi trong một VEVENT vẫn có `line` là dòng bắt đầu khối |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần trong thời gian ngắn (ví dụ yêu cầu đặt lại mật khẩu) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ, không lộ chi tiết kỹ thuật cho người dùng |
 
 ## Danh sách endpoint theo module (tổng quan, điền dần)
@@ -109,6 +110,7 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV1 | POST /api/auth/register | Đăng ký tài khoản mới | Nháp |
 | TV1 | POST /api/auth/login | Đăng nhập hệ thống | Nháp |
 | TV1 | POST /api/auth/refresh | Làm mới token | Nháp |
+| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Nháp |
 | TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Nháp |
 | TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Nháp |
 | TV1 | PATCH /api/users/me | Cập nhật tên hiển thị | Nháp |
@@ -264,6 +266,7 @@ Member:
 | POST /api/auth/register | Đăng ký | US-01 | Công khai | Nháp |
 | POST /api/auth/login | Đăng nhập | US-02 | Công khai | Nháp |
 | POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Nháp |
+| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Nháp |
 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Nháp |
 | GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Nháp |
 | PATCH /api/users/me | Cập nhật tên hiển thị | US-06 | Đã đăng nhập | Nháp |
@@ -325,6 +328,19 @@ Quyền: công khai.
 ```
 
 `expiresAt` là thời điểm token hết hạn, bằng lúc cấp cộng 7 ngày. Ví dụ trên đã chuẩn hóa email về chữ thường.
+
+**Cookie refresh token (Set-Cookie):** khi thành công, backend đặt thêm cookie refresh token (không nằm trong body):
+
+| Thuộc tính | Giá trị |
+| --- | --- |
+| Tên | `refresh_token` |
+| HttpOnly | Có (JavaScript không đọc được) |
+| Secure | Có ở production (HTTPS); tắt khi chạy local |
+| SameSite | `Lax` khi chạy local (localhost khác cổng vẫn cùng site); `None` ở production nếu frontend và backend khác domain |
+| Path | `/api/auth` |
+| Thời hạn | 30 ngày |
+
+Client phải gọi với `credentials: 'include'` (mặc định của `apiClient`) thì trình duyệt mới lưu cookie này; backend cần CORS `Access-Control-Allow-Credentials: true` và `Access-Control-Allow-Origin` là origin cụ thể, không dùng `*`.
 
 **Lỗi có thể gặp**
 
@@ -405,6 +421,19 @@ Quyền: công khai.
 }
 ```
 
+**Cookie refresh token (Set-Cookie):** khi thành công, backend đặt thêm cookie refresh token (không nằm trong body):
+
+| Thuộc tính | Giá trị |
+| --- | --- |
+| Tên | `refresh_token` |
+| HttpOnly | Có (JavaScript không đọc được) |
+| Secure | Có ở production (HTTPS); tắt khi chạy local |
+| SameSite | `Lax` khi chạy local (localhost khác cổng vẫn cùng site); `None` ở production nếu frontend và backend khác domain |
+| Path | `/api/auth` |
+| Thời hạn | 30 ngày |
+
+Client phải gọi với `credentials: 'include'` (mặc định của `apiClient`) thì trình duyệt mới lưu cookie này; backend cần CORS `Access-Control-Allow-Credentials: true` và `Access-Control-Allow-Origin` là origin cụ thể, không dùng `*`.
+
 **Lỗi có thể gặp**
 
 | Mã HTTP | error.code | Điều kiện |
@@ -436,6 +465,8 @@ Quyền: công khai, xác thực bằng refresh token.
 
 **Cách gửi refresh token:** cookie `HttpOnly` do backend đặt khi đăng nhập; client gọi với `credentials: 'include'` (cần CORS `Access-Control-Allow-Credentials: true` và origin cụ thể, vì frontend `localhost:5173` gọi `localhost:3000`). Không gửi trong body.
 
+**Chống CSRF:** vì xác thực bằng cookie, backend phải kiểm tra header `Origin` (chỉ chấp nhận origin frontend được cấu hình); dùng `SameSite=Lax` hoặc `Strict` khi cùng site, còn `SameSite=None` thì bắt buộc kiểm tra `Origin`. Mỗi lần refresh nên xoay vòng (cấp cookie mới, thu hồi cookie cũ).
+
 **Body:** không có.
 
 **Kết quả thành công (200):** cùng cấu trúc với `POST /api/auth/login` (`data.token`, `data.expiresAt`, `data.user`).
@@ -445,6 +476,20 @@ Quyền: công khai, xác thực bằng refresh token.
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
 | 401 | UNAUTHORIZED | Thiếu, sai hoặc hết hạn refresh token. Client xóa phiên và chuyển về /login |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### POST /api/auth/logout
+
+Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)
+Mô tả: đăng xuất, thu hồi refresh token và xóa cookie `refresh_token` (`Set-Cookie` với `Max-Age=0`).
+Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi với `credentials: 'include'`.
+
+**Body:** không có. **Kết quả thành công:** 204, không có nội dung; trả 204 cả khi cookie thiếu hoặc đã hết hạn.
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---
@@ -472,7 +517,7 @@ Quyền: công khai.
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
 | 400 | VALIDATION_ERROR | Thiếu email hoặc sai định dạng |
-| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần (xem bảng mã lỗi dùng chung) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---
