@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
+      - '.github/workflows/deploy-frontend.yml'
   workflow_dispatch:
 
 permissions:
@@ -21,11 +22,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+
+      - name: Strip Git metadata before Vercel deploy
+        run: rm -rf .git
 
       - name: Install Vercel CLI and Deploy
         run: npx --yes vercel@latest --prod --yes --token=${{ secrets.VERCEL_TOKEN }}
