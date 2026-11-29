@@ -11,5 +11,19 @@ export function createGroupRouter(authenticate: RequestHandler, service?: GroupS
   router.get('/:groupId', authenticate, controller.detail);
   router.post('/:groupId/invite-link', authenticate, controller.inviteLink);
   router.post('/:groupId/invite-link/regenerate', authenticate, controller.regenerateInviteLink);
+  router.put('/:groupId/leader', authenticate, controller.transferLeader);
+  router.post('/:groupId/leave', authenticate, controller.leave);
+  return router;
+}
+
+/** Mount tại `/api/invitations`; xem lời mời là công khai, tham gia cần đăng nhập. */
+export function createInvitationRouter(
+  authenticate: RequestHandler,
+  service?: GroupService,
+): Router {
+  const router = Router();
+  const controller = new GroupController(service);
+  router.get('/:token', controller.invitationInfo);
+  router.post('/:token/join', authenticate, controller.joinInvitation);
   return router;
 }

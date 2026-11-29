@@ -13,7 +13,7 @@ import { createAuthMiddleware } from '../middlewares/authenticate';
 import { requireAuthenticatedUser } from '../middlewares/require-user';
 import { createAuthRouter, createUserRouter } from '../modules/auth/auth.routes';
 import type { AuthService } from '../modules/auth/auth.service';
-import { createGroupRouter } from '../modules/groups/group.routes';
+import { createGroupRouter, createInvitationRouter } from '../modules/groups/group.routes';
 import type { GroupService } from '../modules/groups/group.service';
 import { createSampleRouter } from '../modules/sample/sample.routes';
 import type { SampleService } from '../modules/sample/sample.service';
@@ -94,6 +94,7 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
 
   if (options?.groups && authenticate) {
     router.use('/groups', createGroupRouter(authenticate, options.groups));
+    router.use('/invitations', createInvitationRouter(authenticate, options.groups));
   }
 
   // TV4 Modules: Họp nhóm, lời mời, nhắc việc (US-24 đến US-28)

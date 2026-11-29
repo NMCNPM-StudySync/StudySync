@@ -70,4 +70,56 @@ export class GroupMemberRepository {
     const row = res.rows[0];
     return row ? toMemberInfo(row as Record<string, unknown>) : null;
   }
+
+  /** Thêm Thành viên nhóm; trả `false` nếu đã có dòng (ràng buộc duy nhất group_id + user_id). */
+  public async addMember(groupId: string, userId: string, db: Queryable): Promise<boolean> {
+    const res = await db.query(
+      `INSERT INTO group_members (group_id, user_id, role)
+       VALUES ($1, $2, 'member')
+       ON CONFLICT (group_id, user_id) DO NOTHING
+       RETURNING user_id`,
+      [groupId, userId],
+    );
+    return res.rows.length > 0;
+  }
+
+  public async countMembers(groupId: string, db: Queryable): Promise<number> {
+    const res = await db.query('SELECT COUNT(*) AS total FROM group_members WHERE group_id = $1', [
+      groupId,
+    ]);
+    return Number((res.rows[0] as Record<string, unknown>).total);
+  }
+
+  /** Đổi vai trò; Trưởng nhóm luôn có `can_organize_meetings = false`. */
+  public async setRole(
+    groupId: string,
+    userId: string,
+    role: 'leader' | 'member',
+    db: Queryable,
+  ): Promise<void> {
+    await db.query(
+      `UPDATE group_members SET role = $3, can_organize_meetings = false
+        WHERE group_id = $1 AND user_id = $2`,
+      [groupId, userId, role],
+    );
+  }
+
+  /** Xóa thành viên khỏi nhóm kèm dữ liệu gắn với nhóm: thẻ Kanban về chưa giao, lời mời họp của nhóm. */
+  public async removeMember(groupId: string, userId: string, db: Queryable): Promise<void> {
+    await db.query(
+      `UPDATE kanban_cards SET assigned_to_user_id = NULL
+        WHERE group_id = $1 AND assigned_to_user_id = $2`,
+      [groupId, userId],
+    );
+    await db.query(
+      `DELETE FROM meeting_invitations
+        WHERE user_id = $2
+          AND meeting_proposal_id IN (SELECT id FROM meeting_proposals WHERE group_id = $1)`,
+      [groupId, userId],
+    );
+    await db.query('DELETE FROM group_members WHERE group_id = $1 AND user_id = $2', [
+      groupId,
+      userId,
+    ]);
+  }
 }
