@@ -157,7 +157,7 @@ export function GroupDetailPanel({ groupId }: GroupDetailPanelProps) {
                 aria-label="Liên kết mời"
                 value={invite.inviteUrl}
                 onFocus={(e) => e.currentTarget.select()}
-                className="h-10 w-full rounded-lg border border-brand-borderDefault bg-gray-50 px-3 text-sm text-brand-navy"
+                className="h-10 w-full rounded-lg border border-brand-borderDefault bg-brand-bg/50 px-3 text-sm text-brand-navy"
               />
               <p className="text-xs text-brand-muted">
                 Hết hạn: {formatVietnamDateTime(invite.expiresAt)}. Tạo lại liên kết sẽ vô hiệu liên

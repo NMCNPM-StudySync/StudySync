@@ -120,4 +120,24 @@ describe('ProfilePage', () => {
     expect(logout).toHaveBeenCalled();
     expect(await screen.findByText('Trang đăng nhập')).toBeInTheDocument();
   });
+
+  it('tải thông tin lỗi thì có nút "Thử lại"', async () => {
+    users.getMe.mockRejectedValueOnce(new ApiError('Lỗi máy chủ', 500, 'INTERNAL_ERROR'));
+    renderPage();
+    expect(await screen.findByText('Lỗi máy chủ')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Tham gia ngày 05/11/2026')).toBeInTheDocument();
+    expect(screen.queryByText('Lỗi máy chủ')).not.toBeInTheDocument();
+  });
+
+  it('không ghi đè tên người dùng đã gõ khi getMe trả về muộn', async () => {
+    let resolve!: (u: typeof me) => void;
+    users.getMe.mockReturnValue(new Promise((r) => (resolve = r)));
+    renderPage();
+    const input = screen.getByLabelText(/Tên hiển thị/);
+    fireEvent.change(input, { target: { value: 'Tên đang gõ' } });
+    resolve(me);
+    await screen.findByText('Tham gia ngày 05/11/2026');
+    expect(input).toHaveValue('Tên đang gõ');
+  });
 });

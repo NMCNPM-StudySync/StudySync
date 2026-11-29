@@ -48,7 +48,7 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function
 ) {
   const inputId = id || (label ? `input-${label.toLowerCase().replace(/\s+/g, '-')}` : undefined);
   const limit = maxLength ?? countLimit;
-  const currentLength = typeof value === 'string' ? [...value].length : 0;
+  const currentLength = typeof value === 'string' ? [...value.normalize('NFC').trim()].length : 0;
   const hasError = Boolean(error);
 
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, InputField } from '../../components/ui';
 import { useAuth } from '../../contexts/useAuth';
@@ -20,20 +20,33 @@ export function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
+  const nameTouched = useRef(false);
+
+  const loadProfile = useCallback(() => {
     let cancelled = false;
     userService
       .getMe()
       .then((me) => {
         if (cancelled) return;
         setProfile(me);
-        setDisplayName(me.displayName);
+        setLoadError(null);
+        // Không ghi đè nếu người dùng đã gõ trong lúc chờ phản hồi
+        if (!nameTouched.current) setDisplayName(me.displayName);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
           setLoadError(err instanceof ApiError ? err.message : 'Không thể tải thông tin tài khoản');
         }
       });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => loadProfile(), [loadProfile]);
+
+  useEffect(() => {
+    let cancelled = false;
     groupService
       .list()
       .then((list) => {
@@ -80,9 +93,12 @@ export function ProfilePage() {
       <h1 className="font-heading text-[24px] font-bold text-brand-navy">Hồ sơ cá nhân</h1>
 
       {loadError && (
-        <p role="alert" className="text-sm font-medium text-brand-alertText">
-          {loadError}
-        </p>
+        <div role="alert" className="flex items-center gap-3 text-sm text-brand-alertText">
+          <span className="font-medium">{loadError}</span>
+          <Button size="sm" variant="secondary" onClick={loadProfile}>
+            Thử lại
+          </Button>
+        </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -114,6 +130,7 @@ export function ProfilePage() {
               showCount
               error={nameError}
               onChange={(e) => {
+                nameTouched.current = true;
                 setDisplayName(e.target.value);
                 setNameError(undefined);
                 setSaved(false);
