@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Button, InputField, Modal } from '../../../components/ui';
 import { ApiError, GROUP_NAME_MAX_LENGTH, groupService } from '../../../services';
 import type { GroupSummary } from '../../../types/group';
+import { validateName } from '../../../utils/name-validation';
 
 interface CreateGroupModalProps {
   isOpen: boolean;
@@ -23,13 +24,13 @@ export function CreateGroupModal({ isOpen, onClose, onCreated }: CreateGroupModa
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed.length === 0) {
-      setError('Tên nhóm không được để trống');
-      return;
-    }
-    if (trimmed.length > GROUP_NAME_MAX_LENGTH) {
-      setError(`Tên nhóm tối đa ${GROUP_NAME_MAX_LENGTH} ký tự`);
+    const { value: trimmed, error: validationError } = validateName(
+      name,
+      'Tên nhóm',
+      GROUP_NAME_MAX_LENGTH,
+    );
+    if (validationError) {
+      setError(validationError);
       return;
     }
     setSubmitting(true);
@@ -68,11 +69,14 @@ export function CreateGroupModal({ isOpen, onClose, onCreated }: CreateGroupModa
           required
           autoFocus
           value={name}
-          maxLength={GROUP_NAME_MAX_LENGTH}
+          countLimit={GROUP_NAME_MAX_LENGTH}
           showCount
           placeholder="Ví dụ: Đồ án NMCNPM nhóm 04"
           error={error}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(undefined);
+          }}
         />
       </form>
     </Modal>

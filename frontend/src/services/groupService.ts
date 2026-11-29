@@ -1,7 +1,7 @@
 import type { GroupDetail, GroupSummary, InviteLink } from '../types/group';
 import { apiClient } from './apiClient';
 
-export const GROUP_NAME_MAX_LENGTH = 100;
+export { GROUP_NAME_MAX_LENGTH } from '../utils/name-validation';
 
 export const groupService = {
   async list(): Promise<GroupSummary[]> {

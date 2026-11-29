@@ -1,4 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../../contexts/useAuth';
+import { getInitials } from '../../utils/name-validation';
 import { useEffect, useRef, useState } from 'react';
 
 interface NavItem {
@@ -130,6 +132,9 @@ const navItems: NavItem[] = [
 
 export function Header() {
   const location = useLocation();
+  const { user } = useAuth();
+  const userName = user?.displayName ?? 'Tài khoản';
+  const userInitials = getInitials(user?.displayName);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isInitialMount, setIsInitialMount] = useState(true);
   const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -282,15 +287,15 @@ export function Header() {
               </svg>
             </button>
 
-            {/* Mock user profile: Dữ liệu giả lập tạm thời (Trung Kiên / TK) trước khi TV1 triển khai module đăng nhập */}
-            <button
-              type="button"
+            {/* Hồ sơ người dùng lấy từ AuthContext */}
+            <Link
+              to="/profile"
               aria-label="Hồ sơ người dùng"
-              title="Hồ sơ người dùng (Trung Kiên)"
+              title={`Hồ sơ người dùng (${userName})`}
               className="flex h-8 w-8 items-center justify-center rounded-full border border-brand-surface bg-brand-surface/70 font-heading text-xs font-bold text-brand-primary shadow-sm hover:bg-brand-surface transition-colors focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
             >
-              TK
-            </button>
+              {userInitials}
+            </Link>
           </div>
         </div>
 
@@ -330,18 +335,18 @@ export function Header() {
 
         {/* Hàng 4: Thông tin hồ sơ người dùng ở đáy card (Mock user tạm thời trước khi TV1 triển khai Auth) */}
         <div className="flex items-center justify-between border-t border-brand-bg pt-2.5 px-0.5 text-[13px]">
-          <span className="font-sans font-medium text-brand-muted">Trung Kiên</span>
-          <button
-            type="button"
+          <span className="font-sans font-medium text-brand-muted">{userName}</span>
+          <Link
+            to="/profile"
             aria-label="Hồ sơ cá nhân"
-            title="Hồ sơ cá nhân (Trung Kiên)"
+            title={`Hồ sơ cá nhân (${userName})`}
             className="font-sans font-semibold text-brand-primary hover:text-brand-hover inline-flex items-center space-x-1 focus:outline-none"
           >
             <span>Hồ sơ cá nhân</span>
             <span aria-hidden="true" className="text-sm font-bold">
               ›
             </span>
-          </button>
+          </Link>
         </div>
       </div>
 
@@ -475,19 +480,19 @@ export function Header() {
             </svg>
           </button>
 
-          {/* Mock user profile: Dữ liệu giả lập tạm thời (Trung Kiên / TK) trước khi TV1 triển khai module đăng nhập */}
-          <button
-            type="button"
+          {/* Hồ sơ người dùng lấy từ AuthContext */}
+          <Link
+            to="/profile"
             aria-label="Hồ sơ người dùng"
-            title="Hồ sơ người dùng (Trung Kiên)"
+            title={`Hồ sơ người dùng (${userName})`}
             className="flex items-center space-x-2 rounded-2xl border border-brand-surface bg-white p-1 xl:py-1.5 xl:pl-2 xl:pr-3.5 shadow-sm hover:bg-brand-surface/40 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
           >
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-surface font-heading text-xs font-bold text-brand-primary">
-              TK
+              {userInitials}
             </div>
             <div className="hidden xl:block text-left">
               <p className="font-sans text-[13px] font-bold leading-tight text-brand-navy">
-                Trung Kiên
+                {userName}
               </p>
               <p className="font-sans text-[11px] font-normal leading-tight text-brand-muted">
                 Hồ sơ cá nhân
@@ -502,7 +507,7 @@ export function Header() {
             >
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
             </svg>
-          </button>
+          </Link>
         </div>
       </div>
     </header>

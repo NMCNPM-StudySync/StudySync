@@ -20,6 +20,8 @@ export interface InputFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   showCount?: boolean;
+  /** Giới hạn chỉ để đếm/báo đỏ (không chặn gõ như `maxLength`); đếm theo code point Unicode. */
+  countLimit?: number;
   fullWidth?: boolean;
 }
 
@@ -31,6 +33,7 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function
     leftIcon,
     rightIcon,
     showCount = false,
+    countLimit,
     maxLength,
     value,
     defaultValue,
@@ -44,7 +47,8 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function
   ref,
 ) {
   const inputId = id || (label ? `input-${label.toLowerCase().replace(/\s+/g, '-')}` : undefined);
-  const currentLength = typeof value === 'string' ? value.length : 0;
+  const limit = maxLength ?? countLimit;
+  const currentLength = typeof value === 'string' ? [...value].length : 0;
   const hasError = Boolean(error);
 
   return (
@@ -58,15 +62,13 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function
             {label}
             {required && <span className="text-brand-alertText ml-0.5">*</span>}
           </span>
-          {showCount && maxLength && (
+          {showCount && limit && (
             <span
               className={`text-[11px] font-normal ${
-                currentLength > maxLength
-                  ? 'text-brand-alertText font-semibold'
-                  : 'text-brand-muted'
+                currentLength > limit ? 'text-brand-alertText font-semibold' : 'text-brand-muted'
               }`}
             >
-              {currentLength}/{maxLength}
+              {currentLength}/{limit}
             </span>
           )}
         </label>

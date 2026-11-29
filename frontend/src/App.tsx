@@ -9,6 +9,7 @@ import { GroupsPage } from './pages/groups/GroupsPage';
 import { KanbanPage } from './pages/kanban/KanbanPage';
 import { MeetingsPage } from './pages/meetings/MeetingsPage';
 import { NotFoundPage } from './pages/not-found/NotFoundPage';
+import { ProfilePage } from './pages/profile/ProfilePage';
 import { SchedulerPage } from './pages/scheduler/SchedulerPage';
 import { StatsPage } from './pages/stats/StatsPage';
 
@@ -27,7 +28,9 @@ export function App() {
             <Route path="/meetings" element={<MeetingsPage />} />
             <Route path="/groups/:id/meetings" element={<MeetingsPage />} />
             <Route path="/kanban" element={<KanbanPage />} />
+            <Route path="/groups/:groupId/kanban" element={<KanbanPage />} />
             <Route path="/stats" element={<StatsPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
           </Route>
         </Route>
         <Route element={<Layout />}>

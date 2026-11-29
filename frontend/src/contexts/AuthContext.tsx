@@ -58,6 +58,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setUser(null);
   }, []);
 
+  const updateUser = useCallback((nextUser: User) => {
+    const storedToken = tokenStorage.getRawToken();
+    const expiresAt = tokenStorage.getExpiresAt();
+    if (storedToken && expiresAt) {
+      tokenStorage.setAuth(storedToken, nextUser, expiresAt);
+    }
+    setUser(nextUser);
+  }, []);
+
   const contextValue = useMemo<AuthContextType>(
     () => ({
       user,
@@ -67,8 +76,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       login,
       register,
       logout,
+      updateUser,
     }),
-    [user, token, isLoading, login, register, logout],
+    [user, token, isLoading, login, register, logout, updateUser],
   );
 
   return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;

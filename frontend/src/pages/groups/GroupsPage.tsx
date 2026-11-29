@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Badge, Button, Card } from '../../components/ui';
 import { ApiError, groupService } from '../../services';
 import type { GroupSummary } from '../../types/group';
+import { getInitials } from '../../utils/name-validation';
 import { CreateGroupModal } from './components/CreateGroupModal';
 import { GroupDetailPanel } from './components/GroupDetailPanel';
 
@@ -12,24 +13,39 @@ export function GroupsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  const loadGroups = useCallback(async () => {
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Chỉ kết quả của request mới nhất được ghi vào state (tránh ghi đè khi bấm "Thử lại" nhiều lần
+  // hoặc khi component đã unmount).
+  useEffect(() => {
+    let cancelled = false;
+    const isCurrent = () => !cancelled;
+    (async () => {
+      try {
+        const data = await groupService.list();
+        if (!isCurrent()) return;
+        setGroups(data);
+        setSelectedId((cur) =>
+          cur !== null && data.some((g) => g.id === cur) ? cur : (data[0]?.id ?? null),
+        );
+        setError(null);
+      } catch (err) {
+        if (!isCurrent()) return;
+        setError(err instanceof ApiError ? err.message : 'Không thể tải danh sách nhóm');
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  const loadGroups = () => {
     setLoading(true);
     setError(null);
-    try {
-      const data = await groupService.list();
-      setGroups(data);
-      setSelectedId((cur) => cur ?? data[0]?.id ?? null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Không thể tải danh sách nhóm');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- tải dữ liệu lần đầu khi mount
-    void loadGroups();
-  }, [loadGroups]);
+    setReloadKey((k) => k + 1);
+  };
 
   const handleCreated = (group: GroupSummary) => {
     setGroups((prev) => [group, ...prev]);
@@ -44,12 +60,25 @@ export function GroupsPage() {
         <Button onClick={() => setCreateOpen(true)}>Tạo nhóm mới</Button>
       </div>
 
-      {loading && <p className="text-sm text-brand-muted">Đang tải danh sách nhóm...</p>}
+      {!loading && !error && groups.length > 0 && (
+        <p className="text-sm text-brand-muted">
+          Bạn đang tham gia {groups.length} nhóm, trong đó làm Trưởng nhóm{' '}
+          {groups.filter((g) => g.myRole === 'leader').length} nhóm.
+        </p>
+      )}
+
+      {loading && (
+        <div className="flex flex-col gap-3" role="status" aria-label="Đang tải danh sách nhóm">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-16 animate-pulse rounded-xl bg-brand-surface/60" />
+          ))}
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="flex items-center gap-3 text-sm text-brand-alertText">
           <span className="font-medium">{error}</span>
-          <Button size="sm" variant="secondary" onClick={() => void loadGroups()}>
+          <Button size="sm" variant="secondary" onClick={loadGroups}>
             Thử lại
           </Button>
         </div>
@@ -60,40 +89,48 @@ export function GroupsPage() {
           <p className="text-sm text-brand-navy">
             Bạn chưa tham gia nhóm nào. Hãy tạo nhóm mới hoặc dùng liên kết mời từ Trưởng nhóm.
           </p>
+          <Button className="mt-3" size="sm" onClick={() => setCreateOpen(true)}>
+            Tạo nhóm mới
+          </Button>
         </Card>
       )}
 
-      {groups.length > 0 && (
+      {!loading && groups.length > 0 && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <ul className="flex flex-col gap-3" aria-label="Danh sách nhóm">
             {groups.map((g) => (
               <li key={g.id}>
-                <Card
-                  variant="interactive"
-                  role="button"
-                  tabIndex={0}
+                <button
+                  type="button"
                   aria-pressed={g.id === selectedId}
-                  className={
-                    g.id === selectedId ? 'border-brand-primary ring-1 ring-brand-primary' : ''
-                  }
                   onClick={() => setSelectedId(g.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedId(g.id);
-                    }
-                  }}
+                  className={`w-full rounded-xl border bg-white p-4 text-left text-brand-navy shadow-sm transition-all hover:border-brand-primary/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${
+                    g.id === selectedId
+                      ? 'border-brand-primary ring-1 ring-brand-primary'
+                      : 'border-brand-borderDefault'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-heading font-semibold">{g.name}</p>
-                      <p className="text-xs text-brand-muted">{g.memberCount} thành viên</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-surface font-heading text-sm font-bold text-brand-primary"
+                      >
+                        {getInitials(g.name)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-heading font-semibold">{g.name}</p>
+                        <p className="text-xs text-brand-muted">{g.memberCount} thành viên</p>
+                      </div>
                     </div>
-                    <Badge variant={g.myRole === 'leader' ? 'default' : 'neutral'}>
+                    <Badge
+                      variant={g.myRole === 'leader' ? 'default' : 'neutral'}
+                      className="shrink-0 whitespace-nowrap"
+                    >
                       {g.myRole === 'leader' ? 'Trưởng nhóm' : 'Thành viên'}
                     </Badge>
                   </div>
-                </Card>
+                </button>
               </li>
             ))}
           </ul>

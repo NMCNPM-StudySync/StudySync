@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -23,6 +23,8 @@ vi.mock('../src/services/meetingsApi', () => ({
 const mockedMeetingsApi = vi.mocked(meetingsApi);
 
 describe('App navigation and layout', () => {
+  const originalFetch = globalThis.fetch;
+
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
@@ -88,7 +90,8 @@ describe('App navigation and layout', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
         if (/\/groups(\?|$)/.test(url)) {
           return new Response(JSON.stringify({ data: { groups: [] } }), {
             status: 200,
@@ -109,11 +112,28 @@ describe('App navigation and layout', () => {
       },
       futureExpiry,
     );
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            weekStart: '2026-11-22T17:00:00.000Z',
+            weekEnd: '2026-11-29T17:00:00.000Z',
+            fixedEvents: [],
+            tasks: [],
+            studySlots: [],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
   });
 
   it('hiển thị đầy đủ thương hiệu StudySync và các mục điều hướng module', () => {
@@ -136,26 +156,27 @@ describe('App navigation and layout', () => {
     expect(within(nav).getByRole('link', { name: /^Thống kê$/i })).toBeInTheDocument();
   });
 
-  it('tự động chuyển hướng từ / sang /calendar', () => {
+  it('tự động chuyển hướng từ / sang /calendar', async () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Lịch cá nhân (TV2)' }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'LỊCH CỦA TÔI' })).toBeInTheDocument();
+    });
   });
 
   it('hiển thị đúng tiêu đề các trang module khi đã đăng nhập', async () => {
     const testCases = [
-      { route: '/calendar', title: 'Lịch cá nhân (TV2)' },
+      { route: '/calendar', title: 'LỊCH CỦA TÔI' },
       { route: '/groups', title: 'Nhóm của tôi' },
-      { route: '/scheduler', title: 'Xếp lịch (TV3)' },
+      { route: '/scheduler', title: 'Xếp lịch tự động' },
       { route: '/meetings', title: 'TÌM GIỜ HỌP' },
       { route: '/groups/group-001/meetings', title: 'TÌM GIỜ HỌP' },
-      { route: '/kanban', title: 'Kanban (TV5)' },
+      { route: '/kanban', title: 'Bảng Kanban công việc nhóm' },
+      { route: '/groups/test-group-id/kanban', title: 'Bảng Kanban công việc nhóm' },
       { route: '/stats', title: 'Thống kê giờ học' },
     ];
 
@@ -180,16 +201,16 @@ describe('App navigation and layout', () => {
     }
   });
 
-  it('chuyển đổi trang khi người dùng bấm vào các mục trên thanh điều hướng', () => {
+  it('chuyển đổi trang khi người dùng bấm vào các mục trên thanh điều hướng', async () => {
     render(
       <MemoryRouter initialEntries={['/calendar']}>
         <App />
       </MemoryRouter>,
     );
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Lịch cá nhân (TV2)' }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'LỊCH CỦA TÔI' })).toBeInTheDocument();
+    });
 
     const nav = screen.getByRole('navigation', { name: 'Thanh điều hướng chính' });
     const groupsLink = within(nav).getByRole('link', { name: /^Nhóm$/i });
@@ -218,12 +239,16 @@ describe('App navigation and layout', () => {
     expect(activeTabLabels.length).toBe(0);
   });
 
-  it('hiển thị chân trang với bản quyền và không chứa thông tin MSSV', () => {
+  it('hiển thị chân trang với bản quyền và không chứa thông tin MSSV', async () => {
     render(
       <MemoryRouter initialEntries={['/calendar']}>
         <App />
       </MemoryRouter>,
     );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'LỊCH CỦA TÔI' })).toBeInTheDocument();
+    });
 
     const footer = screen.getByRole('contentinfo');
     expect(footer).toBeInTheDocument();
