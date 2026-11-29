@@ -231,8 +231,9 @@ sequenceDiagram
 ### 6.1. Quy trình Tự động Deploy Frontend qua GitHub Actions (Quyết định D8)
 
 Nhằm tuân thủ quy tắc 1 repo duy nhất (**Quyết định D8** của dự án) đã thẩm định tại [docs/infrastructure-evaluation-and-cicd.md](./infrastructure-evaluation-and-cicd.md), do Vercel gói Hobby hạn chế tự động webhook đối với repository thuộc GitHub Organization, hệ thống triển khai tệp workflow tự động [.github/workflows/deploy-frontend.yml](../.github/workflows/deploy-frontend.yml):
-- **Cơ chế:** Kích hoạt tự động khi có commit vào nhánh `main` tác động tới thư mục `frontend/**`.
-- **Thực thi:** Sử dụng Vercel CLI (`npx vercel --prod`) chạy trực tiếp từ thư mục gốc của repository với các secret được quản trị trong GitHub Repository Secrets:
+- **Cơ chế:** Kích hoạt tự động khi có commit vào nhánh `main` tác động tới thư mục `frontend/**` hoặc tệp `.github/workflows/deploy-frontend.yml`, đồng thời hỗ trợ chạy thủ công qua `workflow_dispatch`.
+- **Xử lý giới hạn tác giả commit trên gói Hobby (`TEAM_ACCESS_REQUIRED`):** Do tài khoản Vercel gói Hobby chỉ cho phép 1 thành viên duy nhất, Vercel CLI sẽ bị chặn nếu tự đọc metadata tác giả commit từ thư mục `.git` khi thành viên khác trong nhóm merge PR vào `main`. Workflow đặt `persist-credentials: false` tại bước checkout và xóa thư mục `.git` tạm thời trên runner (`rm -rf .git`) ngay trước bước triển khai để Vercel CLI triển khai thuần theo `VERCEL_TOKEN`.
+- **Thực thi:** Sử dụng Vercel CLI (`npx --yes vercel@latest --prod --yes`) chạy trực tiếp từ thư mục gốc của repository với các secret được quản trị trong GitHub Repository Secrets:
   - `VERCEL_TOKEN`: Mã xác thực tài khoản Vercel.
   - `VERCEL_ORG_ID`: ID tài khoản/team Vercel.
   - `VERCEL_PROJECT_ID`: ID dự án `studysync-frontend` trên Vercel.
