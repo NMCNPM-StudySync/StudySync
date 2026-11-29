@@ -59,12 +59,21 @@ export function ForgotPasswordPage() {
                 Nếu email <strong>{email.trim()}</strong> tồn tại trong hệ thống, chúng tôi đã gửi
                 hướng dẫn đặt lại mật khẩu. Vui lòng kiểm tra hộp thư.
               </p>
-              <Link
-                to="/login"
-                className="text-xs font-semibold text-brand-primary hover:underline"
-              >
-                Quay lại đăng nhập
-              </Link>
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsSent(false)}
+                  className="text-xs font-semibold text-brand-primary hover:underline"
+                >
+                  Gửi lại / thử email khác
+                </button>
+                <Link
+                  to="/login"
+                  className="text-xs font-semibold text-brand-primary hover:underline"
+                >
+                  Quay lại đăng nhập
+                </Link>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>

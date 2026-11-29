@@ -288,4 +288,37 @@ describe('apiClient – làm mới token khi gặp 401', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(tokenStorage.getToken()).toBe('old-token');
   });
+  it('token đã quá hạn phía client: refresh rồi gửi request với token mới', async () => {
+    localStorage.setItem('studysync_token_expiry', new Date(Date.now() - 1000).toISOString());
+    const newExpiry = new Date(Date.now() + 7200_000).toISOString();
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        json(200, { data: { token: 'new-token', expiresAt: newExpiry, user } }),
+      )
+      .mockResolvedValueOnce(json(200, { data: { ok: true } }));
+    global.fetch = mockFetch;
+
+    const res = await apiClient.get<{ ok: boolean }>('/data');
+
+    expect(res.data.ok).toBe(true);
+    expect(String(mockFetch.mock.calls[0]![0])).toContain('/auth/refresh');
+    expect((mockFetch.mock.calls[0]![1] as RequestInit).credentials).toBe('include');
+    const headers = (mockFetch.mock.calls[1]![1] as RequestInit).headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer new-token');
+  });
+
+  it('token đã quá hạn và refresh thất bại: phát sự kiện hết phiên đúng một lần', async () => {
+    localStorage.setItem('studysync_token_expiry', new Date(Date.now() - 1000).toISOString());
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }));
+
+    await expect(apiClient.get('/data')).rejects.toBeInstanceOf(ApiError);
+
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  });
 });

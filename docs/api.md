@@ -108,6 +108,8 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | --- | --- | --- | --- |
 | TV1 | POST /api/auth/register | Đăng ký tài khoản mới | Nháp |
 | TV1 | POST /api/auth/login | Đăng nhập hệ thống | Nháp |
+| TV1 | POST /api/auth/refresh | Làm mới token | Nháp |
+| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Nháp |
 | TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Nháp |
 | TV1 | PATCH /api/users/me | Cập nhật tên hiển thị | Nháp |
 | TV1 | POST /api/groups | Tạo nhóm đồ án mới | Nháp |
@@ -261,6 +263,8 @@ Member:
 | --- | --- | --- | --- | --- |
 | POST /api/auth/register | Đăng ký | US-01 | Công khai | Nháp |
 | POST /api/auth/login | Đăng nhập | US-02 | Công khai | Nháp |
+| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Nháp |
+| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Nháp |
 | GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Nháp |
 | PATCH /api/users/me | Cập nhật tên hiển thị | US-06 | Đã đăng nhập | Nháp |
 | POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Nháp |
@@ -421,6 +425,55 @@ Ví dụ lỗi 401:
 ```
 
 **Ghi chú:** không nêu cụ thể email hay mật khẩu sai, và không đặt `details` cho lỗi này, để không lộ email nào đã đăng ký. Thời gian xử lý của hai trường hợp (email không tồn tại, mật khẩu sai) nên tương đương nhau, tức vẫn so khớp với một bản băm giả khi không tìm thấy email.
+
+---
+
+### POST /api/auth/refresh
+
+Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)  
+Mô tả: cấp token truy cập mới khi token cũ hết hạn hoặc bị trả 401.  
+Quyền: công khai, xác thực bằng refresh token.
+
+**Cách gửi refresh token:** cookie `HttpOnly` do backend đặt khi đăng nhập; client gọi với `credentials: 'include'` (cần CORS `Access-Control-Allow-Credentials: true` và origin cụ thể, vì frontend `localhost:5173` gọi `localhost:3000`). Không gửi trong body.
+
+**Body:** không có.
+
+**Kết quả thành công (200):** cùng cấu trúc với `POST /api/auth/login` (`data.token`, `data.expiresAt`, `data.user`).
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 401 | UNAUTHORIZED | Thiếu, sai hoặc hết hạn refresh token. Client xóa phiên và chuyển về /login |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### POST /api/auth/forgot-password
+
+Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)  
+Mô tả: yêu cầu gửi email hướng dẫn đặt lại mật khẩu.  
+Quyền: công khai.
+
+**Body**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| email | string | Có | Email tài khoản. Backend chuẩn hóa chữ thường và cắt khoảng trắng |
+
+**Kết quả thành công (200):** luôn trả 200 dù email có tồn tại hay không, để không lộ email nào đã đăng ký.
+
+```json
+{ "data": { "message": "Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi" } }
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Thiếu email hoặc sai định dạng |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---
 

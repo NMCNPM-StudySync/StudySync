@@ -60,13 +60,17 @@ async function refreshSession(): Promise<boolean> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
+        // credentials: 'include' để gửi cookie HttpOnly refresh token khi gọi khác origin.
         const res = await apiClient.post<AuthResponseData>('/auth/refresh', undefined, {
           retried: true,
+          credentials: 'include',
         });
         const { token, user, expiresAt } = res.data;
         tokenStorage.setAuth(token, user, expiresAt);
         return true;
       } catch {
+        // Gọi trong single-flight nên sự kiện hết phiên chỉ phát một lần cho nhiều request song song.
+        expireSession();
         return false;
       }
     })().finally(() => {
@@ -143,7 +147,15 @@ export const apiClient = {
 
     let attachedToken = false;
     if (!skipAuth && !headers.has('Authorization')) {
-      const token = tokenStorage.getToken();
+      // Đọc token thô trước: getToken() tự xóa storage khi token đã quá hạn.
+      const hadStoredToken = tokenStorage.getRawToken() !== null;
+      let token = tokenStorage.getToken();
+      if (!token && hadStoredToken && !retried) {
+        // Token đã hết hạn phía client: thử làm mới, thất bại thì refreshSession() sẽ đăng xuất.
+        if (await refreshSession()) {
+          token = tokenStorage.getToken();
+        }
+      }
       if (token) {
         headers.set('Authorization', `Bearer ${token}`);
         attachedToken = true;
@@ -188,7 +200,6 @@ export const apiClient = {
       if (await refreshSession()) {
         return this.request<T>(endpoint, { ...options, retried: true });
       }
-      expireSession();
     }
 
     // Xử lý HTTP 204 No Content
