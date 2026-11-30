@@ -3,6 +3,7 @@ import type {
   CalendarTaskDto,
   FixedEventDto,
   FixedEventKind,
+  ImportCalendarResultDto,
   TaskDifficulty,
   TaskPriority,
   WeekScheduleData,
@@ -35,7 +36,7 @@ export interface CreateTaskPayload {
   dueAt: string;
   priority: TaskPriority;
   difficulty: TaskDifficulty;
-  durationMinutes: number;
+  durationMinutes?: number | null;
 }
 
 export interface UpdateTaskPayload {
@@ -43,7 +44,7 @@ export interface UpdateTaskPayload {
   dueAt?: string;
   priority?: TaskPriority;
   difficulty?: TaskDifficulty;
-  durationMinutes?: number;
+  durationMinutes?: number | null;
   isDone?: boolean;
 }
 
@@ -97,5 +98,14 @@ export const calendarApi = {
 
   deleteTask(taskId: string): Promise<ApiResponse<null>> {
     return apiClient.delete<null>(`/tasks/${taskId}`);
+  },
+
+  /**
+   * Nạp trực tiếp tệp lịch iCalendar (.ics) qua multipart/form-data.
+   */
+  importIcs(file: File): Promise<ApiResponse<ImportCalendarResultDto>> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return apiClient.post<ImportCalendarResultDto>('/events/import/ics', formData);
   },
 };

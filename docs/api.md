@@ -2007,6 +2007,9 @@ Không có.
         "location": "Phòng C.42, CS1",
         "notes": "Buổi học lý thuyết hàng tuần",
         "source": "manual",
+        "recurringRuleId": "33333333-4444-4555-8666-777777777777",
+        "recurringTotalCount": 12,
+        "recurringFollowingCount": 11,
         "hasOverlap": false
       }
     ],
@@ -2043,7 +2046,7 @@ Không có.
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-Ghi chú: Lịch tuần được tính theo khoảng nửa mở 7 ngày `[weekStart, weekEnd)`. Tiêu chuẩn sắp xếp: `fixedEvents` sắp theo `starts_at ASC, ends_at ASC, id ASC`; `tasks` sắp theo `due_at ASC, created_at ASC, id ASC`; `studySlots` sắp theo `starts_at ASC, ends_at ASC, id ASC`. Frontend nhận dữ liệu UTC và tự động phân bổ vào 7 cột Thứ Hai đến Chủ Nhật theo giờ địa phương Việt Nam (`Asia/Ho_Chi_Minh`, UTC+7).
+Ghi chú: Lịch tuần được tính theo khoảng nửa mở 7 ngày `[weekStart, weekEnd)`. Tiêu chuẩn sắp xếp: `fixedEvents` sắp theo `starts_at ASC, ends_at ASC, id ASC`; `tasks` sắp theo `due_at ASC, created_at ASC, id ASC`; `studySlots` sắp theo `starts_at ASC, ends_at ASC, id ASC`. Với các phần tử `fixedEvents` thuộc chuỗi lặp (`recurringRuleId != null`), backend tính thêm hai trường tùy chọn: `recurringTotalCount` (`integer`, tổng số buổi hiện có thuộc cùng `recurringRuleId`, gồm cả các buổi đã qua) và `recurringFollowingCount` (`integer`, số buổi lặp diễn ra sau mốc `startsAt` của buổi hiện tại). Frontend nhận dữ liệu UTC và tự động phân bổ vào 7 cột Thứ Hai đến Chủ Nhật theo giờ địa phương Việt Nam (`Asia/Ho_Chi_Minh`, UTC+7).
 
 ---
 

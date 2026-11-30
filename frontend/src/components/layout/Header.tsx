@@ -6,16 +6,21 @@ import { useEffect, useRef, useState } from 'react';
 interface NavItem {
   to: string;
   label: string;
-  icon: (active: boolean) => React.ReactNode;
+  icon: (active: boolean, inverse?: boolean) => React.ReactNode;
+}
+
+function getNavIconClass(active: boolean, inverse?: boolean): string {
+  if (inverse) return 'h-5 w-5 shrink-0 transition-colors text-brand-textInverse';
+  return `h-5 w-5 shrink-0 transition-colors ${active ? 'text-brand-primary' : 'text-brand-muted'}`;
 }
 
 const navItems: NavItem[] = [
   {
     to: '/calendar',
     label: 'Lịch',
-    icon: (active: boolean) => (
+    icon: (active: boolean, inverse?: boolean) => (
       <svg
-        className={`h-5 w-5 shrink-0 transition-colors ${active ? 'text-brand-primary' : 'text-brand-muted'}`}
+        className={getNavIconClass(active, inverse)}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -36,9 +41,9 @@ const navItems: NavItem[] = [
   {
     to: '/groups',
     label: 'Nhóm',
-    icon: (active: boolean) => (
+    icon: (active: boolean, inverse?: boolean) => (
       <svg
-        className={`h-5 w-5 shrink-0 transition-colors ${active ? 'text-brand-primary' : 'text-brand-muted'}`}
+        className={getNavIconClass(active, inverse)}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -56,9 +61,9 @@ const navItems: NavItem[] = [
   {
     to: '/scheduler',
     label: 'Xếp lịch',
-    icon: (active: boolean) => (
+    icon: (active: boolean, inverse?: boolean) => (
       <svg
-        className={`h-5 w-5 shrink-0 transition-colors ${active ? 'text-brand-primary' : 'text-brand-muted'}`}
+        className={getNavIconClass(active, inverse)}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -74,9 +79,9 @@ const navItems: NavItem[] = [
   {
     to: '/meetings',
     label: 'Giờ chung',
-    icon: (active: boolean) => (
+    icon: (active: boolean, inverse?: boolean) => (
       <svg
-        className={`h-5 w-5 shrink-0 transition-colors ${active ? 'text-brand-primary' : 'text-brand-muted'}`}
+        className={getNavIconClass(active, inverse)}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -93,9 +98,9 @@ const navItems: NavItem[] = [
   {
     to: '/kanban',
     label: 'Kanban',
-    icon: (active: boolean) => (
+    icon: (active: boolean, inverse?: boolean) => (
       <svg
-        className={`h-5 w-5 shrink-0 transition-colors ${active ? 'text-brand-primary' : 'text-brand-muted'}`}
+        className={getNavIconClass(active, inverse)}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -112,9 +117,9 @@ const navItems: NavItem[] = [
   {
     to: '/stats',
     label: 'Thống kê',
-    icon: (active: boolean) => (
+    icon: (active: boolean, inverse?: boolean) => (
       <svg
-        className={`h-5 w-5 shrink-0 transition-colors ${active ? 'text-brand-primary' : 'text-brand-muted'}`}
+        className={getNavIconClass(active, inverse)}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -163,6 +168,7 @@ export function Header() {
     return location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
   });
 
+  const isHoveringOther = hoveredIndex !== null && hoveredIndex !== activeIndex;
   const targetIndex = hoveredIndex !== null ? hoveredIndex : activeIndex;
 
   const [pillStyle, setPillStyle] = useState<{
@@ -320,11 +326,11 @@ export function Header() {
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex h-10 items-center justify-center space-x-1.5 rounded-xl px-1 transition-all duration-200 focus:outline-none ${
                   isActive
-                    ? 'bg-brand-surface text-brand-primary font-semibold shadow-sm'
+                    ? 'bg-brand-primary text-brand-textInverse font-semibold shadow-sm'
                     : 'text-brand-navy/80 hover:bg-brand-surface/40 hover:text-brand-primary'
                 }`}
               >
-                <span className="shrink-0">{item.icon(isActive)}</span>
+                <span className="shrink-0">{item.icon(isActive, isActive)}</span>
                 <span className="font-sans text-[13px] font-semibold whitespace-nowrap">
                   {item.label}
                 </span>
@@ -396,10 +402,12 @@ export function Header() {
           onMouseLeave={() => setHoveredIndex(null)}
           className="relative flex items-center space-x-1 lg:space-x-1.5 shrink-0"
         >
-          {/* Vệt màu viên thuốc lướt theo khi rê chuột */}
+          {/* Vệt màu viên thuốc lướt theo: xanh đậm ở mục đang chọn, xanh nhạt khi rê qua mục khác */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute top-0 left-0 h-10 rounded-xl bg-brand-surface shadow-sm ${
+            className={`pointer-events-none absolute top-0 left-0 h-10 rounded-xl shadow-sm ${
+              isHoveringOther ? 'bg-brand-surface' : 'bg-brand-primary'
+            } ${
               isInitialMount ? '' : 'transition-all duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]'
             }`}
             style={{
@@ -428,17 +436,19 @@ export function Header() {
                 onBlur={() => setHoveredIndex(null)}
                 className={`group relative z-10 flex h-10 items-center justify-center rounded-xl px-2 sm:px-2.5 lg:px-3 transition-colors duration-200 focus:outline-none ${
                   isActive && !isPillTarget
-                    ? 'bg-brand-surface/40 text-brand-primary font-semibold'
-                    : isPillTarget
-                      ? 'text-brand-primary font-semibold'
-                      : 'text-brand-muted hover:text-brand-primary'
+                    ? 'bg-brand-primary text-brand-textInverse font-semibold shadow-sm'
+                    : isActive
+                      ? 'text-brand-textInverse font-semibold'
+                      : isPillTarget
+                        ? 'text-brand-primary font-semibold'
+                        : 'text-brand-muted hover:text-brand-primary'
                 }`}
               >
                 <span className="shrink-0 transition-transform duration-200 group-hover:scale-105">
-                  {item.icon(isPillTarget || isActive)}
+                  {item.icon(isPillTarget || isActive, isActive)}
                 </span>
                 {isActive && (
-                  <span className="ml-1.5 lg:ml-2 font-sans text-[13px] lg:text-[14px] font-semibold text-brand-primary whitespace-nowrap">
+                  <span className="ml-1.5 lg:ml-2 font-sans text-[13px] lg:text-[14px] font-semibold text-brand-textInverse whitespace-nowrap">
                     {item.label}
                   </span>
                 )}
