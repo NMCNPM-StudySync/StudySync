@@ -1,4 +1,4 @@
-export { ApiError, apiClient } from './apiClient';
+export { ApiError, SESSION_EXPIRED_EVENT, apiClient } from './apiClient';
 export type { RequestOptions } from './apiClient';
 export { calendarApi } from './calendarApi';
 export { getProposalConflictIssue, schedulerApi } from './schedulerApi';

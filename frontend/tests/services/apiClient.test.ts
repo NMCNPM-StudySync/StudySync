@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, apiClient } from '../../src/services/apiClient';
+import { ApiError, SESSION_EXPIRED_EVENT, apiClient } from '../../src/services/apiClient';
 import { tokenStorage } from '../../src/services/tokenStorage';
 
 describe('apiClient', () => {
@@ -281,5 +281,153 @@ describe('apiClient', () => {
       expect(apiErr.totalErrors).toBe(25);
       expect(apiErr.details).toEqual([{ line: 9, issue: 'Thiếu DTSTART' }]);
     }
+  });
+});
+
+describe('apiClient – làm mới token khi gặp 401', () => {
+  const originalFetch = global.fetch;
+  const user = { id: '1', email: 'a@b.com', displayName: 'A' };
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  beforeEach(() => {
+    localStorage.clear();
+    tokenStorage.setAuth('old-token', user, new Date(Date.now() + 3600_000).toISOString());
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    localStorage.clear();
+  });
+
+  it('gọi /auth/refresh rồi gửi lại request với token mới', async () => {
+    const newExpiry = new Date(Date.now() + 7200_000).toISOString();
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }))
+      .mockResolvedValueOnce(
+        json(200, { data: { token: 'new-token', expiresAt: newExpiry, user } }),
+      )
+      .mockResolvedValueOnce(json(200, { data: { ok: true } }));
+    global.fetch = mockFetch;
+
+    const res = await apiClient.get<{ ok: boolean }>('/data');
+
+    expect(res.data.ok).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(String(mockFetch.mock.calls[1]![0])).toContain('/auth/refresh');
+    const retryHeaders = (mockFetch.mock.calls[2]![1] as RequestInit).headers as Headers;
+    expect(retryHeaders.get('Authorization')).toBe('Bearer new-token');
+    expect(tokenStorage.getToken()).toBe('new-token');
+  });
+
+  it('refresh thất bại: xóa token và phát sự kiện phiên hết hạn', async () => {
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }));
+
+    await expect(apiClient.get('/data')).rejects.toBeInstanceOf(ApiError);
+
+    expect(tokenStorage.getToken()).toBeNull();
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  });
+
+  it('không refresh với request skipAuth (đăng nhập sai mật khẩu)', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(json(401, { error: { code: 'UNAUTHORIZED', message: 'Sai mật khẩu' } }));
+    global.fetch = mockFetch;
+
+    await expect(apiClient.post('/auth/login', {}, { skipAuth: true })).rejects.toThrow(
+      'Sai mật khẩu',
+    );
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(tokenStorage.getToken()).toBe('old-token');
+  });
+  it('token đã quá hạn phía client: refresh rồi gửi request với token mới', async () => {
+    localStorage.setItem('studysync_token_expiry', new Date(Date.now() - 1000).toISOString());
+    const newExpiry = new Date(Date.now() + 7200_000).toISOString();
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        json(200, { data: { token: 'new-token', expiresAt: newExpiry, user } }),
+      )
+      .mockResolvedValueOnce(json(200, { data: { ok: true } }));
+    global.fetch = mockFetch;
+
+    const res = await apiClient.get<{ ok: boolean }>('/data');
+
+    expect(res.data.ok).toBe(true);
+    expect(String(mockFetch.mock.calls[0]![0])).toContain('/auth/refresh');
+    expect((mockFetch.mock.calls[0]![1] as RequestInit).credentials).toBe('include');
+    const headers = (mockFetch.mock.calls[1]![1] as RequestInit).headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer new-token');
+  });
+
+  it('token đã quá hạn và refresh thất bại: phát sự kiện hết phiên đúng một lần', async () => {
+    localStorage.setItem('studysync_token_expiry', new Date(Date.now() - 1000).toISOString());
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }));
+
+    await expect(apiClient.get('/data')).rejects.toBeInstanceOf(ApiError);
+
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  });
+  it('hai request song song khi token vừa hết hạn: request sau chờ refresh rồi gửi kèm token mới', async () => {
+    localStorage.setItem('studysync_token_expiry', new Date(Date.now() - 1000).toISOString());
+    const newExpiry = new Date(Date.now() + 7200_000).toISOString();
+    const mockFetch = vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
+      if (String(url).includes('/auth/refresh')) {
+        await new Promise((r) => setTimeout(r, 10));
+        return json(200, { data: { token: 'new-token', expiresAt: newExpiry, user } });
+      }
+      const auth = (init.headers as Headers).get('Authorization');
+      return auth === 'Bearer new-token'
+        ? json(200, { data: { ok: true } })
+        : json(401, { error: { code: 'UNAUTHORIZED', message: 'thiếu token' } });
+    });
+    global.fetch = mockFetch;
+
+    const [a, b] = await Promise.all([
+      apiClient.get<{ ok: boolean }>('/a'),
+      apiClient.get<{ ok: boolean }>('/b'),
+    ]);
+
+    expect(a.data.ok).toBe(true);
+    expect(b.data.ok).toBe(true);
+    const refreshCalls = mockFetch.mock.calls.filter((c) => String(c[0]).includes('/auth/refresh'));
+    expect(refreshCalls).toHaveLength(1);
+  });
+
+  it('refresh lỗi mạng: không đăng xuất, giữ nguyên phiên', async () => {
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await expect(apiClient.get('/data')).rejects.toBeInstanceOf(ApiError);
+
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(tokenStorage.getRawToken()).toBe('old-token');
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  });
+
+  it('gửi kèm credentials: include mặc định', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(json(200, { data: {} }));
+    global.fetch = mockFetch;
+    await apiClient.post('/auth/login', {}, { skipAuth: true });
+    expect((mockFetch.mock.calls[0]![1] as RequestInit).credentials).toBe('include');
   });
 });
