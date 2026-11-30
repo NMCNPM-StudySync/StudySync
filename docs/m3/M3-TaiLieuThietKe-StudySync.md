@@ -62,15 +62,79 @@ Mức độ đóng góp của các thành viên Nhóm 04 trong giai đoạn thi�
 
 ## 2. Mô hình quan niệm
 
-<!--
-Phụ trách: Issue #174 — Thư Q.A. (@matchalatte71) | Reviewer: Nhi (@HuynhNhi-311)
-Dải đánh số quy ước:
-- Hình: Hình 2.1 – Hình 2.x (mặc định Hình 2.1: Sơ đồ mô hình quan niệm EER của hệ thống StudySync, lưu tại ./images/hinh-2.1-mo-hinh-quan-niem.png; chú thích đặt dưới hình, căn giữa: *Hình 2.1: ...*)
-- Bảng: Bảng 2.1 – Bảng 2.x (nếu có bảng tóm tắt thực thể/quan hệ; chú thích đặt trên bảng, tiêu đề cột in đậm: **Bảng 2.1: ...**)
-Nội dung yêu cầu:
-- Trình bày sơ đồ EER mức quan niệm cho 14 thực thể của StudySync (lọc bỏ chi tiết vật lý SQL như uuid, varchar, btrim, trigger, tên ràng buộc vật lý).
-- Diễn giải ngữ nghĩa nghiệp vụ của từng thực thể, thuộc tính cốt lõi và bản số quan hệ (1-N, N-N), đối chiếu nhất quán với docs/m3/0-M3-StudySync.md (Mục 2.2, 4.7) và Báo cáo M2.
--->
+Mô hình quan niệm biểu diễn miền dữ liệu nghiệp vụ của hệ thống StudySync bằng Mô hình Thực thể - Quan hệ mở rộng (Enhanced Entity-Relationship, EER) ở mức ngữ nghĩa, độc lập với hệ quản trị cơ sở dữ liệu (CSDL) và các chi tiết cài đặt vật lý. Từ các yêu cầu chức năng và quy định nghiệp vụ đã chốt ở Báo cáo Yêu cầu (M2), nhóm xác định 14 thực thể ngữ nghĩa và 24 mối quan hệ chia theo 5 phân hệ (Module TV1 đến TV5). Các thực thể này tương ứng một-một với 14 bảng dữ liệu vật lý ở mục 4.2 và 14 lớp thực thể miền ở Phụ lục B.
+
+### 2.1 Sơ đồ mô hình quan niệm (EER)
+
+Sơ đồ EER của toàn hệ thống StudySync thể hiện 14 thực thể, thuộc tính định danh, các thuộc tính ngữ nghĩa cốt lõi và bản số quan hệ theo ký pháp Crow's Foot (xem Hình 2.1). Hai quan hệ nhiều-nhiều có mang thuộc tính nghiệp vụ riêng được biểu diễn tường minh bằng thực thể kết hợp viền đôi là Thành viên nhóm và Lời mời.
+
+<p align="center">
+  <img src="./images/hinh-2.1-mo-hinh-quan-niem.png" alt="Sơ đồ mô hình quan niệm EER của hệ thống StudySync" width="100%">
+</p>
+<p align="center"><em>Hình 2.1: Sơ đồ mô hình quan niệm (EER) của hệ thống StudySync</em></p>
+
+### 2.2 Diễn giải 14 thực thể ngữ nghĩa và thuộc tính cốt lõi
+
+Danh sách 14 thực thể và ngữ nghĩa nghiệp vụ của từng thực thể được tổng hợp theo 5 phân hệ tại Bảng 2.1. Mọi mốc thời gian trong mô hình được người dùng nhập và xem theo giờ Việt Nam (UTC+7), còn hệ thống chuẩn hóa theo giờ phối hợp quốc tế (UTC) để bảo đảm phép tính khoảng thời gian luôn thống nhất (BR-07). Mọi tên gọi của người dùng, nhóm, sự kiện, việc cần làm, buổi họp và thẻ Kanban đều được chuẩn hóa Unicode và cắt khoảng trắng hai đầu trước khi kiểm tra độ dài (BR-08).
+
+**Bảng 2.1: Danh mục 14 thực thể ngữ nghĩa và thuộc tính cốt lõi của StudySync**
+
+| **STT** | **Phân hệ** | **Thực thể (Tên miền)** | **Thuộc tính định danh và thuộc tính cốt lõi** | **Ngữ nghĩa nghiệp vụ và quy định liên quan** |
+| :---: | :---: | :--- | :--- | :--- |
+| 1 | TV1 | **Người dùng** (`User`) | **Mã người dùng** (định danh); Địa chỉ email (duy nhất); Mật khẩu bảo mật (dạng băm); Tên hiển thị (1 đến 100 ký tự); Thời điểm tạo tài khoản. | Đại diện cho tài khoản cá nhân của một Sinh viên sử dụng ứng dụng để quản lý lịch học và tham gia các nhóm đồ án (U001, U002, U006). Email và mật khẩu là dữ liệu riêng tư tuyệt đối, không trả cho thành viên khác trong nhóm (BR-02). |
+| 2 | TV1 | **Nhóm** (`Group`) | **Mã nhóm** (định danh); Tên nhóm (1 đến 100 ký tự); Thời điểm tạo nhóm. | Không gian làm việc chung của một nhóm đồ án, dùng để tìm giờ họp chung và theo dõi thẻ Kanban (U003, U007). Nhiều nhóm được phép trùng tên. Khi thành viên cuối cùng rời nhóm, nhóm bị giải tán cùng toàn bộ dữ liệu chỉ thuộc về nhóm, còn dữ liệu cá nhân của Sinh viên giữ nguyên. |
+| 3 | TV1 | **Thành viên nhóm** (`GroupMember`, thực thể kết hợp) | **Mã thành viên nhóm** (định danh); Cặp duy nhất (Nhóm, Người dùng); Vai trò trong nhóm (Trưởng nhóm, Thành viên nhóm); Quyền tổ chức họp (ủy quyền); Thời điểm tham gia nhóm. | Biểu diễn quan hệ nhiều-nhiều giữa Người dùng và Nhóm kèm thông tin phân quyền theo từng nhóm (U003, U005, U007, U036). Mỗi nhóm luôn có đúng một Trưởng nhóm tại mọi thời điểm. Trưởng nhóm mặc nhiên có quyền tổ chức họp và có thể bật hoặc tắt quyền này cho Thành viên nhóm khác; quyền ủy quyền tự mất khi thành viên rời nhóm. |
+| 4 | TV1 | **Liên kết mời** (`InvitationLink`) | **Mã liên kết mời** (định danh); Mã mời ngẫu nhiên (duy nhất); Thời điểm hết hạn (7 ngày); Thời điểm tạo hoặc làm mới. | Đường dẫn do Trưởng nhóm tạo để Sinh viên tham gia nhóm mà không phải thêm thủ công (U004, U005). Tại một thời điểm, mỗi Nhóm chỉ duy trì tối đa một Liên kết mời còn hiệu lực; khi Trưởng nhóm tạo lại liên kết, mã mời cũ lập tức mất hiệu lực. |
+| 5 | TV2 | **Sự kiện cố định** (`FixedEvent`) | **Mã sự kiện cố định** (định danh); Tiêu đề (1 đến 200 ký tự); Loại sự kiện (Buổi học, Lịch thi, Ca làm thêm, Khác); Thời điểm bắt đầu; Thời điểm kết thúc (sau bắt đầu); Địa điểm (tùy chọn); Ghi chú (tùy chọn); Nguồn nhập (Thủ công, .ics, .csv). | Khoảng thời gian bận không dời được của Sinh viên, hiểu theo khoảng nửa mở từ bắt đầu đến trước kết thúc nên hai khoảng nối tiếp không tính là trùng (BR-01, U011). Sinh viên tự nhập hai sự kiện chồng nhau vẫn được lưu kèm cảnh báo. Khi tìm giờ họp nhóm, chỉ khoảng thời gian bắt đầu và kết thúc được dùng để xác định trạng thái bận hoặc rảnh; tiêu đề, loại, địa điểm và ghi chú giữ riêng tư (BR-02). |
+| 6 | TV2 | **Việc cần làm** (`Task`) | **Mã việc cần làm** (định danh); Tên việc (1 đến 200 ký tự); Hạn chót (ngày và giờ); Độ ưu tiên (Thấp, Trung bình, Cao); Độ khó (Dễ, Trung bình, Khó); Thời lượng ước tính (phút, mặc định 60 phút); Trạng thái hoàn thành. | Công việc học tập cá nhân cần hoàn thành trước hạn chót, làm đầu vào cho phân hệ xếp lịch tự động (TV3) và nhắc việc (TV4) theo U012. Hạn chót đã qua vẫn được lưu kèm cảnh báo nhưng không đưa vào xếp lịch (BR-04). Việc cần làm là dữ liệu cá nhân, không chia sẻ cho nhóm và không tính là bận khi tìm giờ họp (BR-02). |
+| 7 | TV2 | **Quy tắc lặp sự kiện** (`RecurringRule`) | **Mã quy tắc lặp** (định danh); Chu kỳ lặp (Hàng ngày, Hàng tuần, Hàng tháng); Bước lặp (tối thiểu 1); Danh sách thứ trong tuần (tùy chọn); Thời điểm kết thúc lặp (tùy chọn); Số lần lặp tối đa (tùy chọn). | Mô tả quy luật lặp định kỳ để sinh chuỗi sự kiện cố định theo lịch học. Trong luồng nạp tệp `.ics`, quy tắc lặp được bung phẳng trực tiếp thành từng Sự kiện cố định độc lập với giới hạn tối đa 150 buổi trong 24 tuần; thực thể Quy tắc lặp phục vụ quản lý sự kiện lặp tạo thủ công hoặc mở rộng thao tác sửa, xóa theo chuỗi. |
+| 8 | TV2 | **Lịch sử tệp nạp** (`ImportedFile`) | **Mã tệp nạp** (định danh); Tên tệp gốc; Định dạng tệp (.ics, .csv); Dung lượng tệp (tối đa 5 MB); Tổng số sự kiện đã nạp; Trạng thái xử lý (Thành công, Thất bại); Thời điểm nạp. | Ghi nhận nhật ký và siêu dữ liệu các lượt nạp thời khóa biểu từ tệp (U014, U015). Tệp vượt 5 MB bị từ chối (BR-05); tệp sai định dạng hoặc có dòng lỗi bị từ chối toàn bộ, không lưu dữ liệu rác (BR-06). Trong luồng nạp đồng bộ hiện tại, chỉ các lượt nạp hợp lệ hoàn toàn mới được ghi nhận với trạng thái Thành công; giá trị Thất bại dự phòng cho cơ chế xử lý nền. |
+| 9 | TV3 | **Lượt đề xuất xếp lịch** (`ScheduleProposal`) | **Mã lượt đề xuất** (định danh); Loại đề xuất (Xếp lịch tự động, Khung giờ bù, Tái xếp lịch); Trạng thái duyệt (Đang chờ, Đã chấp nhận, Đã từ chối, Hết hạn); Thời điểm tạo lượt đề xuất. | Đại diện cho một lần hệ thống tính và gửi phương án xếp lịch chờ Sinh viên duyệt (U021, U022, U023). Phản ánh trực tiếp quy định BR-03: lịch tuần giữ nguyên cho tới khi Sinh viên xác nhận. Mỗi Sinh viên chỉ có tối đa một lượt ở trạng thái Đang chờ tại cùng thời điểm; riêng loại Khung giờ bù luôn gắn với đúng một Khung giờ học bị bỏ lỡ. |
+| 10 | TV3 | **Khung giờ học đề xuất** (`StudySlot`) | **Mã khung giờ học** (định danh); Thời điểm bắt đầu; Thời điểm kết thúc (sau bắt đầu, tối đa 2 giờ); Trạng thái khung (Đề xuất đang chờ, Đã xếp, Đã học, Bỏ lỡ); Trạng thái dẫn xuất Cần xếp lại (tính khi đọc). | Khoảng thời gian tự học phân bổ cho một Việc cần làm trong khung 07:00 đến 22:00, không đè lên sự kiện cố định (BR-01, U021 đến U024). Nhãn Cần xếp lại không lưu cố định mà tính động khi khung Đã xếp giao sự kiện cố định hoặc kết thúc sau hạn chót. Khung Đã học và Bỏ lỡ vẫn được giữ lại khi Việc cần làm gốc bị xóa để bảo toàn số liệu thống kê giờ học tuần (US-33). |
+| 11 | TV4 | **Đề xuất buổi họp** (`MeetingProposal`) | **Mã đề xuất buổi họp** (định danh); Tên buổi họp (1 đến 200 ký tự); Thời điểm bắt đầu; Thời điểm kết thúc (sau bắt đầu); Trạng thái buổi họp (Đang mở, Đã xác nhận, Đã hủy); Địa điểm (tùy chọn); Ghi chú (tùy chọn). | Phương án khung giờ họp do Người tổ chức họp chọn và gửi cho cả nhóm sau khi tìm giờ rảnh chung (U031, U032). Chỉ lưu thông tin chung của buổi họp, không chứa tên hay nội dung sự kiện cá nhân của thành viên (BR-02). Khi hủy, bản ghi chuyển trạng thái Đã hủy thay vì xóa để giữ lịch sử. |
+| 12 | TV4 | **Lời mời** (`MeetingInvitation`, thực thể kết hợp) | **Mã lời mời** (định danh); Cặp duy nhất (Đề xuất buổi họp, Người dùng); Trạng thái phản hồi (Chờ phản hồi, Đã xác nhận, Đã từ chối, Đã thay thế); Thời điểm phản hồi (tùy chọn). | Biểu diễn quan hệ nhiều-nhiều giữa Đề xuất buổi họp và các Thành viên nhóm được mời (U032, U033, U034). Người tổ chức họp mặc nhiên được tính Đã xác nhận nên không phát sinh lời mời riêng. Khi có đề xuất họp mới trong cùng nhóm, các lời mời đang Chờ phản hồi của đề xuất cũ chuyển sang Đã thay thế. |
+| 13 | TV4 | **Nhắc việc** (`Reminder`) | **Mã nhắc việc** (định danh); Thời điểm nhắc (24 giờ và 1 giờ trước hạn chót); Trạng thái đã gửi (Chưa gửi, Đã gửi). | Mốc thông báo trong ứng dụng tự động nhắc Sinh viên khi một Việc cần làm cá nhân chưa hoàn thành sắp đến hạn chót (U035, BR-04). Mỗi mốc của một hạn chót chỉ gửi tối đa một lần, tự hủy khi việc bị xóa hoặc hoàn thành, và không áp dụng cho Thẻ Kanban của nhóm. |
+| 14 | TV5 | **Thẻ Kanban** (`KanbanCard`) | **Mã thẻ Kanban** (định danh); Tên thẻ (1 đến 200 ký tự); Cột trạng thái (Cần làm, Đang làm, Đã xong); Hạn chót (ngày và giờ); Thời điểm tạo thẻ. | Công việc chung nằm trên bảng Kanban ba cột cố định của một Nhóm (U041 đến U044, U046). Thẻ không có thời lượng ước tính (BR-04) và không lưu thứ tự kéo thả thủ công, mà sắp xếp theo hạn chót tăng dần rồi đến thời điểm tạo. Chức năng thống kê giờ học tuần (U045) tổng hợp trực tiếp từ Khung giờ học đề xuất ở trạng thái Đã học nên không phát sinh thực thể riêng. |
+
+### 2.3 Diễn giải các mối quan hệ và đặc trưng ngữ nghĩa EER
+
+Toàn bộ 24 mối quan hệ trong Hình 2.1 được liệt kê chi tiết tại Bảng 2.2 cùng loại quan hệ, bản số ở hai đầu và ý nghĩa nghiệp vụ tương ứng.
+
+**Bảng 2.2: Danh mục 24 mối quan hệ trong mô hình quan niệm StudySync**
+
+| **STT** | **Thực thể nguồn** | **Thực thể đích** | **Tên quan hệ** | **Loại** | **Bản số (Nguồn : Đích)** | **Ý nghĩa nghiệp vụ** |
+| :---: | :--- | :--- | :--- | :---: | :---: | :--- |
+| 1 | Người dùng | Thành viên nhóm | tham gia | 1-N | 1 : 0..N | Một Sinh viên có thể không thuộc nhóm nào hoặc tham gia nhiều nhóm đồ án khác nhau. |
+| 2 | Nhóm | Thành viên nhóm | có thành viên | 1-N | 1 : 1..N | Một Nhóm đang tồn tại có ít nhất một thành viên (Trưởng nhóm). Kết hợp với quan hệ 1 tạo thành quan hệ N-N giữa Người dùng và Nhóm. |
+| 3 | Nhóm | Liên kết mời | duy trì tối đa 1 | 1-1 | 1 : 0..1 | Mỗi Nhóm có thể chưa tạo hoặc chỉ có tối đa một Liên kết mời hiện hành tại một thời điểm (U004). |
+| 4 | Người dùng | Sự kiện cố định | sở hữu | 1-N | 1 : 0..N | Một Sinh viên quản lý danh sách các Sự kiện cố định riêng trên lịch cá nhân. |
+| 5 | Quy tắc lặp sự kiện | Sự kiện cố định | sinh chuỗi lặp | 1-N | 0..1 : 0..N | Một Quy tắc lặp có thể sinh nhiều Sự kiện cố định; sự kiện tạo đơn lẻ không gắn quy tắc lặp. |
+| 6 | Lịch sử tệp nạp | Sự kiện cố định | nạp từ tệp | 1-N | 0..1 : 0..N | Một lượt nạp tệp hợp lệ tạo ra nhiều Sự kiện cố định; sự kiện nhập thủ công không gắn tệp nạp. |
+| 7 | Người dùng | Quy tắc lặp sự kiện | thiết lập | 1-N | 1 : 0..N | Một Sinh viên có thể thiết lập nhiều Quy tắc lặp cho các lịch học cố định của mình. |
+| 8 | Người dùng | Lịch sử tệp nạp | tải lên | 1-N | 1 : 0..N | Một Sinh viên có thể thực hiện nhiều lượt nạp tệp `.ics` hoặc `.csv`. |
+| 9 | Người dùng | Việc cần làm | sở hữu | 1-N | 1 : 0..N | Một Sinh viên sở hữu danh sách các Việc cần làm cá nhân có hạn chót. |
+| 10 | Người dùng | Lượt đề xuất xếp lịch | nhận đề xuất | 1-N | 1 : 0..N | Một Sinh viên có lịch sử nhiều Lượt đề xuất xếp lịch (tối đa một lượt đang chờ duyệt tại một thời điểm). |
+| 11 | Người dùng | Khung giờ học đề xuất | sở hữu | 1-N | 1 : 0..N | Một Sinh viên sở hữu toàn bộ các Khung giờ học đề xuất trên lịch cá nhân của mình. |
+| 12 | Việc cần làm | Khung giờ học đề xuất | phân bổ vào | 1-N | 0..1 : 0..N | Một Việc cần làm được chia thành một hoặc nhiều khung học (mỗi khung tối đa 2 giờ). Đầu nguồn là 0..1 vì khung Đã học và Bỏ lỡ vẫn được giữ lại để thống kê sau khi việc gốc bị xóa. |
+| 13 | Lượt đề xuất xếp lịch | Khung giờ học đề xuất | đề xuất khung | 1-N | 0..1 : 0..N | Một Lượt đề xuất tạo ra nhiều khung học ở trạng thái Đề xuất đang chờ; khi lượt đề xuất được dọn dẹp, các khung đã chấp nhận vẫn tồn tại độc lập. |
+| 14 | Khung giờ học đề xuất | Lượt đề xuất xếp lịch | phát sinh bù (khung bỏ lỡ) | 1-N | 0..1 : 0..N | Một Khung giờ học ở trạng thái Bỏ lỡ có thể phát sinh một hoặc nhiều Lượt đề xuất loại Khung giờ bù nếu các lượt trước bị từ chối hoặc hết hạn (U022). |
+| 15 | Khung giờ học đề xuất | Khung giờ học đề xuất | thay thế khung cũ | 1-N (đệ quy) | 0..1 : 0..N | Trong lượt tái xếp lịch (U023), một khung mới đề xuất tham chiếu đến khung Đã xếp cũ sẽ bị dời khi Sinh viên xác nhận. |
+| 16 | Nhóm | Đề xuất buổi họp | tổ chức | 1-N | 1 : 0..N | Một Nhóm có thể tổ chức nhiều Đề xuất buổi họp trong suốt đồ án. |
+| 17 | Người dùng | Đề xuất buổi họp | chủ trì (tổ chức họp) | 1-N | 1 : 0..N | Một Người tổ chức họp (Trưởng nhóm hoặc Thành viên được ủy quyền) tạo và chủ trì nhiều Đề xuất buổi họp. |
+| 18 | Đề xuất buổi họp | Lời mời | gửi lời mời | 1-N | 1 : 0..N | Một Đề xuất buổi họp gửi Lời mời đến các thành viên còn lại của nhóm (không tự gửi cho người chủ trì; nhóm 1 người có 0 lời mời). |
+| 19 | Người dùng | Lời mời | nhận và phản hồi | 1-N | 1 : 0..N | Một Thành viên nhóm nhận và phản hồi nhiều Lời mời họp. Kết hợp với quan hệ 18 tạo thành quan hệ N-N giữa Đề xuất buổi họp và Người dùng. |
+| 20 | Việc cần làm | Nhắc việc | hẹn mốc nhắc | 1-N | 1 : 0..N | Một Việc cần làm chưa hoàn thành có tối đa hai mốc nhắc trước hạn chót (24 giờ và 1 giờ); việc quá hạn hoặc đã xong không tạo mốc mới. |
+| 21 | Người dùng | Nhắc việc | nhận nhắc việc | 1-N | 1 : 0..N | Một Sinh viên nhận các thông báo nhắc việc của riêng mình (BR-02). |
+| 22 | Nhóm | Thẻ Kanban | quản lý trên bảng | 1-N | 1 : 0..N | Mỗi Nhóm sở hữu một bảng Kanban gồm nhiều Thẻ công việc chung. |
+| 23 | Người dùng | Thẻ Kanban | tạo thẻ | 1-N | 1 : 0..N | Mỗi Thẻ Kanban luôn ghi nhận một Người dùng đã tạo thẻ để kiểm tra quyền sửa và xóa (U046). |
+| 24 | Người dùng | Thẻ Kanban | được giao phụ trách | 1-N | 0..1 : 0..N | Mỗi Thẻ Kanban được Trưởng nhóm giao cho tối đa một thành viên phụ trách, hoặc để trống khi chưa giao hay sau khi người phụ trách rời nhóm (U043). |
+
+Bốn đặc trưng ngữ nghĩa nổi bật của mô hình EER StudySync (đối chiếu với Báo cáo M2 và thiết kế vật lý tại mục 4):
+
+1. **Biểu diễn hệ phân cấp vai trò bằng thực thể kết hợp:** Báo cáo M2 mô tả quan hệ bao hàm vai trò giữa Sinh viên, Thành viên nhóm và Trưởng nhóm. Ở mô hình quan niệm dữ liệu, nhóm không tách Người dùng thành các lớp con tĩnh vì vai trò phụ thuộc vào từng Nhóm (một Sinh viên có thể là Trưởng nhóm ở nhóm A và là Thành viên nhóm ở nhóm B). Thay vào đó, quan hệ N-N giữa Người dùng và Nhóm được mô hình bằng thực thể kết hợp Thành viên nhóm mang thuộc tính Vai trò trong nhóm và Quyền tổ chức họp (U036). Tương tự, quan hệ N-N giữa Đề xuất buổi họp và Người dùng được tách qua thực thể kết hợp Lời mời để lưu trạng thái và thời điểm phản hồi của từng người.
+2. **Quan hệ hỗ tương hai chiều và quan hệ đệ quy ở phân hệ xếp lịch (TV3):** Giữa Lượt đề xuất xếp lịch và Khung giờ học đề xuất tồn tại hai hướng liên kết riêng biệt theo nghiệp vụ: một lượt đề xuất sinh ra các khung chờ xác nhận (quan hệ 13), trong khi một khung bị bỏ lỡ lại là nguyên nhân khởi phát các lượt đề xuất khung giờ bù (quan hệ 14). Bên cạnh đó, Khung giờ học đề xuất có quan hệ đệ quy tự tham chiếu (quan hệ 15) để đánh dấu khung mới thay thế cho khung cũ bị dời khi tái xếp lịch (U023).
+3. **Phân biệt nhiều vai trò giữa cùng một cặp thực thể:** Giữa Người dùng và Thẻ Kanban có hai quan hệ phân biệt rõ vai trò: quan hệ bắt buộc "tạo thẻ" (1 : 0..N) phục vụ kiểm tra quyền sửa và xóa thẻ (U046), và quan hệ tùy chọn "được giao phụ trách" (0..1 : 0..N) phục vụ phân công việc (U043). Tương tự, Người dùng tham gia vào luồng họp nhóm với hai vai trò tách biệt: chủ trì Đề xuất buổi họp (quan hệ 17) và nhận Lời mời họp (quan hệ 19).
+4. **Ranh giới tồn tại và tách biệt dữ liệu cá nhân với dữ liệu nhóm:** Các thực thể thuộc phạm vi nhóm (Thành viên nhóm, Liên kết mời, Đề xuất buổi họp, Lời mời, Thẻ Kanban) phụ thuộc hoàn toàn vào vòng đời của Nhóm; khi thành viên cuối cùng rời nhóm thì toàn bộ dữ liệu này không còn tồn tại. Ngược lại, mọi thực thể cá nhân (Sự kiện cố định, Việc cần làm, Quy tắc lặp sự kiện, Lịch sử tệp nạp, Lượt đề xuất xếp lịch, Khung giờ học đề xuất, Nhắc việc) chỉ gắn trực tiếp với Người dùng, không liên kết tới Nhóm, nên luôn được bảo toàn khi nhóm giải tán và cô lập tuyệt đối theo quy định riêng tư BR-02. Các ràng buộc toàn vẹn và cơ chế thực thi tương ứng ở tầng CSDL được trình bày chi tiết tại mục 4.1 và mục 4.2.
 
 ---
 
