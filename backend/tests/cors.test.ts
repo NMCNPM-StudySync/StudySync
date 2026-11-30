@@ -1,8 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { env } from '../src/config/env';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCorsMiddleware, parseCorsOrigins } from '../src/middlewares/cors';
 
 function appWith(origins: string) {
@@ -60,36 +58,67 @@ describe('CORS middleware', () => {
   });
 });
 
-describe('CORS qua createApp', () => {
-  const origin = env.corsOrigin.split(',')[0]!.trim();
-  const allowAny = origin === '*';
-  const allowed = allowAny ? 'http://localhost:5173' : origin;
+describe('CORS qua createApp với origin cụ thể', () => {
+  const allowed = 'https://studysync-frontend-zeta.vercel.app';
 
-  it('preflight thực tế với Authorization và Content-Type trả 204', async () => {
-    const res = await request(createApp())
+  async function loadApp() {
+    vi.resetModules();
+    vi.stubEnv('CORS_ORIGIN', `${allowed},http://localhost:5173`);
+    const { createApp } = await import('../src/app');
+    return createApp();
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('preflight thực tế với Authorization và Content-Type: 204 kèm Allow-Credentials', async () => {
+    const res = await request(await loadApp())
       .options('/api/auth/login')
       .set('Origin', allowed)
       .set('Access-Control-Request-Method', 'POST')
       .set('Access-Control-Request-Headers', 'authorization,content-type');
 
     expect(res.status).toBe(204);
-    expect(res.headers['access-control-allow-origin']).toBe(allowAny ? '*' : allowed);
+    expect(res.headers['access-control-allow-origin']).toBe(allowed);
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
     expect(res.headers['access-control-allow-headers']).toMatch(/Authorization/);
     expect(res.headers['access-control-allow-headers']).toMatch(/Content-Type/);
   });
 
-  it('response lỗi 404 vẫn có header CORS cho origin hợp lệ', async () => {
-    const res = await request(createApp()).get('/khong-ton-tai').set('Origin', allowed);
+  it('response 404 vẫn có header CORS và credentials', async () => {
+    const res = await request(await loadApp())
+      .get('/khong-ton-tai')
+      .set('Origin', allowed);
 
     expect(res.status).toBe(404);
-    expect(res.headers['access-control-allow-origin']).toBe(allowAny ? '*' : allowed);
+    expect(res.headers['access-control-allow-origin']).toBe(allowed);
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
   });
 
-  it('response 401 vẫn có header CORS cho origin hợp lệ', async () => {
-    const res = await request(createApp()).get('/api/tasks').set('Origin', allowed);
+  it('response 401 vẫn có header CORS và credentials', async () => {
+    const res = await request(await loadApp())
+      .get('/api/tasks')
+      .set('Origin', allowed);
 
     expect(res.status).toBe(401);
-    expect(res.headers['access-control-allow-origin']).toBe(allowAny ? '*' : allowed);
+    expect(res.headers['access-control-allow-origin']).toBe(allowed);
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+  });
+
+  it('origin lạ bị từ chối ở preflight và response lỗi', async () => {
+    const app = await loadApp();
+    const pre = await request(app)
+      .options('/api/auth/login')
+      .set('Origin', 'https://evil.example')
+      .set('Access-Control-Request-Method', 'POST');
+    const res = await request(app).get('/api/tasks').set('Origin', 'https://evil.example');
+
+    for (const r of [pre, res]) {
+      expect(r.headers['access-control-allow-origin']).toBeUndefined();
+      expect(r.headers['access-control-allow-credentials']).toBeUndefined();
+    }
   });
 });
 

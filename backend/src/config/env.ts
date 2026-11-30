@@ -1,4 +1,5 @@
 import { config } from 'dotenv';
+import { parseCorsOrigins } from '../middlewares/cors';
 
 config({ quiet: true });
 
@@ -73,7 +74,10 @@ function readCorsOrigin(): string {
   const origin = process.env.CORS_ORIGIN?.trim();
   const nodeEnv = process.env.NODE_ENV ?? 'development';
 
-  if (!origin || origin === '*') {
+  // Dùng chung bước chuẩn hoá với middleware CORS để validate đúng thứ middleware sẽ áp dụng.
+  const parsed = origin ? parseCorsOrigins(origin) : [];
+
+  if (parsed.length === 0 || (parsed.length === 1 && parsed[0] === '*')) {
     if (nodeEnv === 'production') {
       throw new Error('CORS_ORIGIN bắt buộc phải được cấu hình cụ thể trong môi trường production');
     }
@@ -81,11 +85,11 @@ function readCorsOrigin(): string {
   }
 
   // Không cho phép trộn wildcard vào danh sách origin ở production (sẽ vô hiệu hoá allowlist).
-  if (nodeEnv === 'production' && origin.split(',').some((o) => o.trim() === '*')) {
+  if (nodeEnv === 'production' && parsed.includes('*')) {
     throw new Error('CORS_ORIGIN không được chứa wildcard "*" trong môi trường production');
   }
 
-  return origin;
+  return origin!;
 }
 
 function readAppTimezone(): string {
