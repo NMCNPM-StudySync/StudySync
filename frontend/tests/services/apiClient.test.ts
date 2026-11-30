@@ -220,6 +220,68 @@ describe('apiClient', () => {
     await apiClient.delete('/items/1');
     expect(calls[3]?.[1]?.method).toBe('DELETE');
   });
+
+  it('bảo toàn totalErrors cho lỗi 422 FILE_INVALID, nhận diện 413 FILE_TOO_LARGE và giữ nguyên FormData', async () => {
+    const formData = new FormData();
+    formData.append('file', new File(['BEGIN:VCALENDAR'], 'tkb.ics', { type: 'text/calendar' }));
+
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { importedFileId: 'f1', totalEvents: 1 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'FILE_TOO_LARGE',
+              message: 'Dung lượng tệp vượt quá giới hạn tối đa 5 MB (BR-05)',
+            },
+          }),
+          { status: 413, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'FILE_INVALID',
+              message: 'Phát hiện 25 lỗi trong tệp (đang hiển thị 20 lỗi đầu tiên)',
+              totalErrors: 25,
+              details: [{ line: 9, issue: 'Thiếu DTSTART' }],
+            },
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    global.fetch = mockFetch;
+
+    await apiClient.post('/events/import/ics', formData);
+    const uploadInit = mockFetch.mock.calls[0]?.[1] as RequestInit;
+    const uploadHeaders = uploadInit.headers as Headers;
+    expect(uploadInit.body).toBeInstanceOf(FormData);
+    expect(uploadHeaders.get('Content-Type')).toBeNull();
+
+    await expect(apiClient.post('/events/import/ics', formData)).rejects.toMatchObject({
+      status: 413,
+      code: 'FILE_TOO_LARGE',
+      isPayloadTooLarge: true,
+    });
+
+    try {
+      await apiClient.post('/events/import/ics', formData);
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(ApiError);
+      const apiErr = err as ApiError;
+      expect(apiErr.status).toBe(422);
+      expect(apiErr.isUnprocessableEntity).toBe(true);
+      expect(apiErr.totalErrors).toBe(25);
+      expect(apiErr.details).toEqual([{ line: 9, issue: 'Thiếu DTSTART' }]);
+    }
+  });
 });
 
 describe('apiClient – làm mới token khi gặp 401', () => {

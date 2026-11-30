@@ -6,6 +6,7 @@ import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { CalendarPage } from './pages/calendar/CalendarPage';
+import { ImportCalendarPage } from './pages/calendar/ImportCalendarPage';
 import { GroupsPage } from './pages/groups/GroupsPage';
 import { KanbanPage } from './pages/kanban/KanbanPage';
 import { MeetingsPage } from './pages/meetings/MeetingsPage';
@@ -24,6 +25,7 @@ export function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<Navigate to="/calendar" replace />} />
             <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/calendar/import" element={<ImportCalendarPage />} />
             <Route path="/groups" element={<GroupsPage />} />
             <Route path="/scheduler" element={<SchedulerPage />} />
             <Route path="/meetings" element={<MeetingsPage />} />

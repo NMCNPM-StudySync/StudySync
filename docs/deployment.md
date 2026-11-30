@@ -147,7 +147,7 @@ Theo mục 4.10 của tài liệu dự án `[NMCNPM] StudySync`: *"Bí mật (kh
 Cơ chế phân quyền và phối hợp quản trị thực tế giữa hai thành viên được thiết lập như sau:
 
 1. **Phân định vai trò:**
-   - **Quản trị viên chính (Primary Admin / Owner):** Đỗ Huỳnh Anh Thư (Thư H.A. – TV1 & DevOps).
+   - **Quản trị viên chính (Primary Admin / Owner):** Lê Huỳnh Anh Thư (Thư H.A. – TV1 & DevOps).
    - **Quản trị viên dự phòng (Backup Admin / DevOps Supporter):** Đào Ngọc Hưng (Hưng – TV2 & DevOps Supporter).
 2. **Hiện trạng quản trị trên từng nền tảng:**
    - **Vercel (Frontend):** Do gói Vercel Hobby 0 đồng không hỗ trợ tính năng Team miễn phí (tạo Team yêu cầu gói Pro 20 USD/tháng), dự án frontend tạm thời gắn với scope cá nhân của người trực tiếp triển khai (`Neqqipy`). Tuy nhiên, toàn bộ quyền deploy tự động được ủy quyền thông qua 3 biến `VERCEL_TOKEN`, `VERCEL_ORG_ID` và `VERCEL_PROJECT_ID` lưu tập trung trong **GitHub Repository Secrets** của tổ chức `NMCNPM-StudySync`. Thư H.A. và Team Lead Kiên nắm quyền Admin trên GitHub Organization nên có toàn quyền quản trị, thu hồi hoặc thay thế các secret này.
@@ -231,8 +231,9 @@ sequenceDiagram
 ### 6.1. Quy trình Tự động Deploy Frontend qua GitHub Actions (Quyết định D8)
 
 Nhằm tuân thủ quy tắc 1 repo duy nhất (**Quyết định D8** của dự án) đã thẩm định tại [docs/infrastructure-evaluation-and-cicd.md](./infrastructure-evaluation-and-cicd.md), do Vercel gói Hobby hạn chế tự động webhook đối với repository thuộc GitHub Organization, hệ thống triển khai tệp workflow tự động [.github/workflows/deploy-frontend.yml](../.github/workflows/deploy-frontend.yml):
-- **Cơ chế:** Kích hoạt tự động khi có commit vào nhánh `main` tác động tới thư mục `frontend/**`.
-- **Thực thi:** Sử dụng Vercel CLI (`npx vercel --prod`) chạy trực tiếp từ thư mục gốc của repository với các secret được quản trị trong GitHub Repository Secrets:
+- **Cơ chế:** Kích hoạt tự động khi có commit vào nhánh `main` tác động tới thư mục `frontend/**` hoặc tệp `.github/workflows/deploy-frontend.yml`, đồng thời hỗ trợ chạy thủ công qua `workflow_dispatch`.
+- **Xử lý giới hạn tác giả commit trên gói Hobby (`TEAM_ACCESS_REQUIRED`):** Do tài khoản Vercel gói Hobby chỉ cho phép 1 thành viên duy nhất, Vercel CLI sẽ bị chặn nếu tự đọc metadata tác giả commit từ thư mục `.git` khi thành viên khác trong nhóm merge PR vào `main`. Workflow đặt `persist-credentials: false` tại bước checkout và xóa thư mục `.git` tạm thời trên runner (`rm -rf .git`) ngay trước bước triển khai để Vercel CLI triển khai thuần theo `VERCEL_TOKEN`.
+- **Thực thi:** Sử dụng Vercel CLI (`npx --yes vercel@latest --prod --yes`) chạy trực tiếp từ thư mục gốc của repository với các secret được quản trị trong GitHub Repository Secrets:
   - `VERCEL_TOKEN`: Mã xác thực tài khoản Vercel.
   - `VERCEL_ORG_ID`: ID tài khoản/team Vercel.
   - `VERCEL_PROJECT_ID`: ID dự án `studysync-frontend` trên Vercel.
