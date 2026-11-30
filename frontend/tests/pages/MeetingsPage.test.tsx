@@ -84,6 +84,7 @@ function renderMeetingsPage(
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    updateUser: vi.fn(),
   };
 
   return render(

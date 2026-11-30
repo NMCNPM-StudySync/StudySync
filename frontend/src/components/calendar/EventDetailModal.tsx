@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ApiError, calendarApi } from '../../services';
 import type {
   CalendarGridItem,
@@ -7,6 +7,17 @@ import type {
   TaskDifficulty,
   TaskPriority,
 } from '../../types/calendar';
+import {
+  countTitleCodePoints,
+  DEFAULT_TASK_DURATION_MINUTES,
+  formatTaskDurationHours,
+  MAX_TASK_DURATION_MINUTES,
+  MAX_TITLE_CODE_POINTS,
+  MIN_TASK_DURATION_MINUTES,
+  normalizeTitleNfc,
+  parseTaskDurationInputToMinutes,
+  stripInternalRuleCodes,
+} from '../../utils/calendar-import';
 import {
   parseVietnamDateTimeToIsoUtc,
   parseVietnamDeadlineTextToIsoUtc,
@@ -25,12 +36,15 @@ export type CalendarModalState =
     }
   | null;
 
+export type NoticeTone = 'info' | 'success' | 'warning';
+
 interface EventDetailModalProps {
   modalState: CalendarModalState;
   overlappingItems?: CalendarGridItem[];
+  existingFixedEvents?: CalendarGridItem[];
   onClose: () => void;
   onChangeModalState: (next: CalendarModalState) => void;
-  onSaved: (notice?: string) => void;
+  onSaved: (notice?: string, tone?: NoticeTone) => void;
 }
 
 const PRIORITY_OPTIONS: Array<{ key: TaskPriority; label: string }> = [
@@ -75,26 +89,17 @@ function resolveRawId(item: CalendarGridItem): string {
   return item.rawId ?? item.id.replace(/^(event|task|slot)-/, '');
 }
 
-function stripInternalRuleCodes(text: string): string {
-  return text.replace(/\s*\(BR-\d+(?:,\s*BR-\d+)*\)/gi, '').trim();
-}
-
 function extractErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
+    if (err.code === 'NETWORK_ERROR' || err.status === 0) {
+      return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.';
+    }
     return stripInternalRuleCodes(err.message || fallback);
   }
   if (err instanceof Error && err.message) {
     return stripInternalRuleCodes(err.message);
   }
   return fallback;
-}
-
-function formatDurationHours(minutes: number): string {
-  const hours = minutes / 60;
-  if (Number.isInteger(hours)) {
-    return `${hours} giờ`;
-  }
-  return `${hours.toFixed(1).replace('.', ',')} giờ`;
 }
 
 function formatDayKeyToDdMmYyyy(dayKey?: string): string {
@@ -245,7 +250,7 @@ function TaskCenteredModal({
   presetEvening?: boolean;
   onClose: () => void;
   onSwitchTab: (tab: 'task' | 'fixed_event') => void;
-  onSaved: (notice?: string) => void;
+  onSaved: (notice?: string, tone?: NoticeTone) => void;
 }) {
   const isCreate = !item;
   const formattedInitialDate = formatDayKeyToDdMmYyyy(initialDateKey);
@@ -259,54 +264,102 @@ function TaskCenteredModal({
   const [deadlineText, setDeadlineText] = useState<string>(initialDeadline);
   const [priority, setPriority] = useState<TaskPriority>(item?.priority ?? 'medium');
   const [difficulty, setDifficulty] = useState<TaskDifficulty>(item?.difficulty ?? 'medium');
-  const [durationMinutes, setDurationMinutes] = useState<number>(
-    item?.durationMinutes ?? (isCreate ? 90 : 60),
+  const [durationInput, setDurationInput] = useState<string>(
+    item ? formatTaskDurationHours(item.durationMinutes ?? DEFAULT_TASK_DURATION_MINUTES) : '',
   );
   const [isDone, setIsDone] = useState<boolean>(item?.isDone ?? false);
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    title?: string;
+    deadline?: string;
+    duration?: string;
+  }>({});
 
-  const clampedLength = Math.min(title.length, 200);
+  const normalizedTitle = normalizeTitleNfc(title);
+  const titleLength = countTitleCodePoints(title);
+  const parsedDuration = parseTaskDurationInputToMinutes(durationInput);
+
+  const handleStepDuration = (deltaMinutes: number) => {
+    const baseMinutes = parsedDuration.ok ? parsedDuration.minutes : DEFAULT_TASK_DURATION_MINUTES;
+    const nextMinutes = Math.min(
+      MAX_TASK_DURATION_MINUTES,
+      Math.max(MIN_TASK_DURATION_MINUTES, baseMinutes + deltaMinutes),
+    );
+    setDurationInput(formatTaskDurationHours(nextMinutes));
+    setFieldErrors((prev) => ({ ...prev, duration: undefined }));
+  };
 
   const handleSubmit = async () => {
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      setErrorMsg('Vui lòng nhập tên việc cần làm.');
-      return;
+    const nextErrors: { title?: string; deadline?: string; duration?: string } = {};
+
+    if (!normalizedTitle) {
+      nextErrors.title = 'Vui lòng nhập tên việc cần làm.';
+    } else if (titleLength > MAX_TITLE_CODE_POINTS) {
+      nextErrors.title = 'Tên việc cần làm không được vượt quá 200 ký tự.';
     }
-    if (trimmedTitle.length > 200) {
-      setErrorMsg('Tên việc cần làm không được vượt quá 200 ký tự.');
-      return;
-    }
+
     const dueAtIso = parseVietnamDeadlineTextToIsoUtc(deadlineText);
     if (!dueAtIso) {
-      setErrorMsg('Hạn chót phải đúng định dạng dd/mm/yyyy · hh:mm theo giờ Việt Nam.');
+      nextErrors.deadline = 'Hạn chót phải đúng định dạng dd/mm/yyyy · hh:mm theo giờ Việt Nam.';
+    }
+
+    if (!parsedDuration.ok) {
+      nextErrors.duration = parsedDuration.message;
+    }
+
+    if (
+      nextErrors.title ||
+      nextErrors.deadline ||
+      nextErrors.duration ||
+      !dueAtIso ||
+      !parsedDuration.ok
+    ) {
+      setFieldErrors(nextErrors);
+      setErrorMsg(null);
       return;
     }
 
+    setFieldErrors({});
     setIsSubmitting(true);
     setErrorMsg(null);
     try {
       if (isCreate) {
-        await calendarApi.createTask({
-          title: trimmedTitle,
+        const res = await calendarApi.createTask({
+          title: normalizedTitle,
           dueAt: dueAtIso,
           priority,
           difficulty,
-          durationMinutes,
+          durationMinutes: parsedDuration.minutes,
         });
-        onSaved(`Đã thêm việc "${trimmedTitle}" vào lịch.`);
+        const firstWarning = res.warnings?.[0]?.message
+          ? stripInternalRuleCodes(res.warnings[0].message)
+          : null;
+        onSaved(
+          firstWarning
+            ? `Đã thêm việc "${normalizedTitle}" vào lịch. ${firstWarning}`
+            : `Đã thêm việc "${normalizedTitle}" vào lịch.`,
+          firstWarning ? 'warning' : 'success',
+        );
       } else {
-        await calendarApi.updateTask(resolveRawId(item), {
-          title: trimmedTitle,
+        const res = await calendarApi.updateTask(resolveRawId(item), {
+          title: normalizedTitle,
           dueAt: dueAtIso,
           priority,
           difficulty,
-          durationMinutes,
+          durationMinutes: parsedDuration.minutes,
           isDone,
         });
-        onSaved(`Đã cập nhật việc "${trimmedTitle}".`);
+        const firstWarning = res.warnings?.[0]?.message
+          ? stripInternalRuleCodes(res.warnings[0].message)
+          : null;
+        onSaved(
+          firstWarning
+            ? `Đã cập nhật việc "${normalizedTitle}". ${firstWarning}`
+            : `Đã cập nhật việc "${normalizedTitle}".`,
+          firstWarning ? 'warning' : 'success',
+        );
       }
     } catch (err: unknown) {
       setErrorMsg(extractErrorMessage(err, 'Không thể lưu việc cần làm. Vui lòng thử lại.'));
@@ -344,7 +397,7 @@ function TaskCenteredModal({
 
       <div className="relative z-10 flex w-full max-w-[540px] max-h-[94vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-6 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-4 py-3.5 sm:px-6 sm:py-4">
           <div>
             <h2
               id="event-detail-title"
@@ -375,7 +428,7 @@ function TaskCenteredModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3.5 text-sm">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 space-y-3.5 text-sm">
           <ModalCategoryTabs activeTab="task" canSwitch={isCreate} onSwitch={onSwitchTab} />
 
           {item?.isOverdue && (
@@ -411,13 +464,34 @@ function TaskCenteredModal({
             <input
               id="task-title-field"
               type="text"
-              maxLength={200}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, title: undefined }));
+              }}
+              aria-invalid={Boolean(fieldErrors.title) || titleLength > MAX_TITLE_CODE_POINTS}
               placeholder="Nhập tên việc cần hoàn thành"
-              className="w-full rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3.5 py-2.5 text-sm font-medium text-brand-navy placeholder:text-brand-muted/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+              className={[
+                'w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm font-medium text-brand-navy placeholder:text-brand-muted/70 focus:outline-none focus:ring-2',
+                fieldErrors.title || titleLength > MAX_TITLE_CODE_POINTS
+                  ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+                  : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20',
+              ].join(' ')}
             />
-            <p className="text-xs text-brand-muted">{clampedLength}/200 ký tự</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p
+                className={
+                  titleLength > MAX_TITLE_CODE_POINTS
+                    ? 'font-semibold text-brand-alertText'
+                    : 'text-brand-muted'
+                }
+              >
+                {titleLength}/{MAX_TITLE_CODE_POINTS} ký tự
+              </p>
+              {fieldErrors.title && (
+                <p className="font-semibold text-brand-alertText">{fieldErrors.title}</p>
+              )}
+            </div>
           </div>
 
           {/* Hạn chót */}
@@ -432,11 +506,23 @@ function TaskCenteredModal({
               id="task-deadline-field"
               type="text"
               value={deadlineText}
-              onChange={(e) => setDeadlineText(e.target.value)}
+              onChange={(e) => {
+                setDeadlineText(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, deadline: undefined }));
+              }}
+              aria-invalid={Boolean(fieldErrors.deadline)}
               placeholder="dd/mm/yyyy · hh:mm"
-              className="w-full rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+              className={[
+                'w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:outline-none focus:ring-2',
+                fieldErrors.deadline
+                  ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+                  : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20',
+              ].join(' ')}
             />
             <p className="text-xs text-brand-muted">Giờ Việt Nam (UTC+7).</p>
+            {fieldErrors.deadline && (
+              <p className="text-xs font-semibold text-brand-alertText">{fieldErrors.deadline}</p>
+            )}
           </div>
 
           {/* Độ ưu tiên */}
@@ -444,7 +530,7 @@ function TaskCenteredModal({
             <div className="text-xs font-bold text-brand-navy">
               Độ ưu tiên <span className="text-brand-alertText">*</span>
             </div>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 min-[375px]:grid-cols-3 gap-2 sm:gap-2.5">
               {PRIORITY_OPTIONS.map((opt) => (
                 <RadioOptionCard
                   key={opt.key}
@@ -462,7 +548,7 @@ function TaskCenteredModal({
             <div className="text-xs font-bold text-brand-navy">
               Độ khó <span className="text-brand-alertText">*</span>
             </div>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 min-[375px]:grid-cols-3 gap-2 sm:gap-2.5">
               {DIFFICULTY_OPTIONS.map((opt) => (
                 <RadioOptionCard
                   key={opt.key}
@@ -477,37 +563,73 @@ function TaskCenteredModal({
 
           {/* Thời lượng dự kiến */}
           <div className="space-y-1">
-            <div className="text-xs font-bold text-brand-navy">
-              Thời lượng dự kiến <span className="text-brand-alertText">*</span>
-            </div>
-            <div className="flex items-center gap-2.5">
+            <label
+              htmlFor="task-duration-field"
+              className="block text-xs font-bold text-brand-navy"
+            >
+              Thời lượng dự kiến (giờ)
+            </label>
+            <div className="flex items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 aria-label="Giảm thời lượng"
-                disabled={durationMinutes <= 30}
-                onClick={() => setDurationMinutes((prev) => Math.max(30, prev - 30))}
+                disabled={parsedDuration.ok && parsedDuration.minutes <= MIN_TASK_DURATION_MINUTES}
+                onClick={() => handleStepDuration(-30)}
                 className={[
-                  'flex h-10 w-11 items-center justify-center rounded-xl border border-brand-borderDefault bg-brand-surfaceCard text-sm font-bold text-brand-primary transition-colors',
-                  durationMinutes > 30
+                  'flex h-10 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-brand-borderDefault bg-brand-surfaceCard text-sm font-bold text-brand-primary transition-colors',
+                  !parsedDuration.ok || parsedDuration.minutes > MIN_TASK_DURATION_MINUTES
                     ? 'hover:bg-brand-bg cursor-pointer'
                     : 'text-brand-muted opacity-70 cursor-default',
                 ].join(' ')}
               >
                 -
               </button>
-              <div className="flex h-10 flex-1 items-center justify-center rounded-xl bg-brand-surface/80 text-sm font-bold text-brand-navy">
-                {formatDurationHours(durationMinutes)}
-              </div>
+              <input
+                id="task-duration-field"
+                type="text"
+                inputMode="decimal"
+                value={durationInput}
+                onChange={(e) => {
+                  setDurationInput(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, duration: undefined }));
+                }}
+                onBlur={() => {
+                  if (durationInput.trim() === '') return;
+                  const parsed = parseTaskDurationInputToMinutes(durationInput);
+                  if (parsed.ok && !parsed.isDefaultApplied) {
+                    setDurationInput(formatTaskDurationHours(parsed.minutes));
+                  }
+                }}
+                aria-invalid={Boolean(fieldErrors.duration)}
+                placeholder="1 giờ"
+                className={[
+                  'h-10 min-w-0 flex-1 rounded-xl border bg-brand-surface/70 px-3 text-center text-sm font-bold text-brand-navy placeholder:font-medium placeholder:text-brand-muted/75 focus:bg-brand-surfaceCard focus:outline-none focus:ring-2',
+                  fieldErrors.duration
+                    ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+                    : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20',
+                ].join(' ')}
+              />
               <button
                 type="button"
                 aria-label="Tăng thời lượng"
-                onClick={() => setDurationMinutes((prev) => prev + 30)}
-                className="flex h-10 w-11 items-center justify-center rounded-xl border border-brand-borderDefault bg-brand-surfaceCard text-sm font-bold text-brand-primary transition-colors hover:bg-brand-bg cursor-pointer"
+                disabled={parsedDuration.ok && parsedDuration.minutes >= MAX_TASK_DURATION_MINUTES}
+                onClick={() => handleStepDuration(30)}
+                className={[
+                  'flex h-10 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-brand-borderDefault bg-brand-surfaceCard text-sm font-bold text-brand-primary transition-colors',
+                  !parsedDuration.ok || parsedDuration.minutes < MAX_TASK_DURATION_MINUTES
+                    ? 'hover:bg-brand-bg cursor-pointer'
+                    : 'text-brand-muted opacity-70 cursor-default',
+                ].join(' ')}
               >
                 +
               </button>
             </div>
-            <p className="text-xs text-brand-muted">Tối thiểu 0,5 giờ · Tăng/giảm từng 0,5 giờ.</p>
+            <p className="text-xs text-brand-muted">
+              Để trống mặc định 1 giờ · Tối thiểu 0,5 giờ · Tăng/giảm từng 0,5 giờ.
+            </p>
+            {fieldErrors.duration && (
+              <p className="text-xs font-semibold text-brand-alertText">{fieldErrors.duration}</p>
+            )}
           </div>
 
           {!isCreate && (
@@ -565,7 +687,7 @@ function TaskCenteredModal({
         )}
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-brand-borderDefault/60 bg-brand-bg/45 px-6 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-t border-brand-borderDefault/60 bg-brand-bg/45 px-4 py-3.5 sm:px-6">
           <div>
             {!isCreate && !confirmDelete && (
               <button
@@ -603,6 +725,7 @@ function TaskCenteredModal({
 function FixedEventCenteredModal({
   item,
   overlappingItems = [],
+  existingFixedEvents = [],
   initialDateKey,
   presetEvening,
   onClose,
@@ -611,11 +734,12 @@ function FixedEventCenteredModal({
 }: {
   item?: CalendarGridItem;
   overlappingItems?: CalendarGridItem[];
+  existingFixedEvents?: CalendarGridItem[];
   initialDateKey?: string;
   presetEvening?: boolean;
   onClose: () => void;
   onSwitchTab: (tab: 'task' | 'fixed_event') => void;
-  onSaved: (notice?: string) => void;
+  onSaved: (notice?: string, tone?: NoticeTone) => void;
 }) {
   const isCreate = !item;
   const formattedInitialDate = formatDayKeyToDdMmYyyy(initialDateKey);
@@ -641,37 +765,84 @@ function FixedEventCenteredModal({
   const [confirmAction, setConfirmAction] = useState<'disable_recurring' | 'delete' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    title?: string;
+    start?: string;
+    end?: string;
+  }>({});
 
-  const clampedLength = Math.min(title.length, 200);
+  const normalizedTitle = normalizeTitleNfc(title);
+  const titleLength = countTitleCodePoints(title);
+
+  const liveOverlappingItems = useMemo(() => {
+    const draftStartIso = parseVietnamDateTimeToIsoUtc(startDate, startTime);
+    const draftEndIso = parseVietnamDateTimeToIsoUtc(endDate, endTime);
+    if (!draftStartIso || !draftEndIso) return [];
+    const draftStartMs = new Date(draftStartIso).getTime();
+    const draftEndMs = new Date(draftEndIso).getTime();
+    if (draftEndMs <= draftStartMs) return [];
+
+    const currentId = item?.id;
+    return existingFixedEvents.filter((other) => {
+      if (other.itemType !== 'fixed_event' || other.id === currentId) return false;
+      const otherStartMs = new Date(other.startsAt).getTime();
+      const otherEndMs = new Date(other.endsAt).getTime();
+      return otherStartMs < draftEndMs && draftStartMs < otherEndMs;
+    });
+  }, [existingFixedEvents, item?.id, startDate, startTime, endDate, endTime]);
+
+  const hasDraftTimeChanged = useMemo(() => {
+    if (!item) return false;
+    const draftStartIso = parseVietnamDateTimeToIsoUtc(startDate, startTime);
+    const draftEndIso = parseVietnamDateTimeToIsoUtc(endDate, endTime);
+    if (!draftStartIso || !draftEndIso) return true;
+    return (
+      new Date(draftStartIso).getTime() !== new Date(item.startsAt).getTime() ||
+      new Date(draftEndIso).getTime() !== new Date(item.endsAt).getTime()
+    );
+  }, [item, startDate, startTime, endDate, endTime]);
+
+  const displayedOverlaps =
+    existingFixedEvents.length > 0
+      ? liveOverlappingItems
+      : hasDraftTimeChanged
+        ? []
+        : overlappingItems;
+
+  const showOriginalOverlapFallback =
+    Boolean(item?.hasOverlap) && displayedOverlaps.length === 0 && !hasDraftTimeChanged;
+  const hasOverlapAlert = displayedOverlaps.length > 0 || showOriginalOverlapFallback;
 
   const validateFields = () => {
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      setErrorMsg('Vui lòng nhập tên sự kiện.');
-      return null;
-    }
-    if (trimmedTitle.length > 200) {
-      setErrorMsg('Tên sự kiện không được vượt quá 200 ký tự.');
-      return null;
+    const nextErrors: { title?: string; start?: string; end?: string } = {};
+
+    if (!normalizedTitle) {
+      nextErrors.title = 'Vui lòng nhập tên sự kiện.';
+    } else if (titleLength > MAX_TITLE_CODE_POINTS) {
+      nextErrors.title = 'Tên sự kiện không được vượt quá 200 ký tự.';
     }
 
     const startsAtIso = parseVietnamDateTimeToIsoUtc(startDate, startTime);
     if (!startsAtIso) {
-      setErrorMsg('Ngày hoặc giờ bắt đầu không hợp lệ (dd/mm/yyyy và hh:mm).');
-      return null;
+      nextErrors.start = 'Ngày hoặc giờ bắt đầu không hợp lệ (dd/mm/yyyy và hh:mm).';
     }
+
     const endsAtIso = parseVietnamDateTimeToIsoUtc(endDate, endTime);
     if (!endsAtIso) {
-      setErrorMsg('Ngày hoặc giờ kết thúc không hợp lệ (dd/mm/yyyy và hh:mm).');
-      return null;
+      nextErrors.end = 'Ngày hoặc giờ kết thúc không hợp lệ (dd/mm/yyyy và hh:mm).';
+    } else if (startsAtIso && new Date(endsAtIso).getTime() <= new Date(startsAtIso).getTime()) {
+      nextErrors.end = 'Thời gian kết thúc phải sau thời gian bắt đầu.';
     }
-    if (new Date(endsAtIso).getTime() <= new Date(startsAtIso).getTime()) {
-      setErrorMsg('Thời gian kết thúc phải sau thời gian bắt đầu.');
+
+    if (nextErrors.title || nextErrors.start || nextErrors.end || !startsAtIso || !endsAtIso) {
+      setFieldErrors(nextErrors);
+      setErrorMsg(null);
       return null;
     }
 
+    setFieldErrors({});
     return {
-      trimmedTitle,
+      trimmedTitle: normalizedTitle,
       kind: FIXED_CATEGORY_TO_KIND[eventCategory],
       startsAtIso,
       endsAtIso,
@@ -702,6 +873,7 @@ function FixedEventCenteredModal({
           firstWarning
             ? `Đã thêm sự kiện "${validated.trimmedTitle}". ${firstWarning}`
             : `Đã thêm sự kiện "${validated.trimmedTitle}" vào lịch.`,
+          firstWarning ? 'warning' : 'success',
         );
       } else {
         const res = await calendarApi.updateFixedEvent(resolveRawId(item), {
@@ -719,6 +891,7 @@ function FixedEventCenteredModal({
           firstWarning
             ? `Đã cập nhật sự kiện "${validated.trimmedTitle}". ${firstWarning}`
             : `Đã cập nhật sự kiện "${validated.trimmedTitle}".`,
+          firstWarning ? 'warning' : 'success',
         );
       }
     } catch (err: unknown) {
@@ -774,7 +947,7 @@ function FixedEventCenteredModal({
 
       <div className="relative z-10 flex w-full max-w-[540px] max-h-[94vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-6 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-4 py-3.5 sm:px-6 sm:py-4">
           <div>
             <h2
               id="event-detail-title"
@@ -805,7 +978,7 @@ function FixedEventCenteredModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3 text-sm">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 space-y-3 text-sm">
           <ModalCategoryTabs activeTab="fixed_event" canSwitch={isCreate} onSwitch={onSwitchTab} />
 
           {/* Tên sự kiện */}
@@ -814,17 +987,36 @@ function FixedEventCenteredModal({
               <label htmlFor="fixed-title-field">
                 Tên sự kiện <span className="text-brand-alertText">*</span>
               </label>
-              <span className="font-normal text-brand-muted">{clampedLength}/200</span>
+              <span
+                className={
+                  titleLength > MAX_TITLE_CODE_POINTS
+                    ? 'font-semibold text-brand-alertText'
+                    : 'font-normal text-brand-muted'
+                }
+              >
+                {titleLength}/{MAX_TITLE_CODE_POINTS}
+              </span>
             </div>
             <input
               id="fixed-title-field"
               type="text"
-              maxLength={200}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, title: undefined }));
+              }}
+              aria-invalid={Boolean(fieldErrors.title) || titleLength > MAX_TITLE_CODE_POINTS}
               placeholder="Nhập tên sự kiện"
-              className="w-full rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3.5 py-2.5 text-sm font-medium text-brand-navy placeholder:text-brand-muted/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+              className={[
+                'w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm font-medium text-brand-navy placeholder:text-brand-muted/70 focus:outline-none focus:ring-2',
+                fieldErrors.title || titleLength > MAX_TITLE_CODE_POINTS
+                  ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+                  : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20',
+              ].join(' ')}
             />
+            {fieldErrors.title && (
+              <p className="text-xs font-semibold text-brand-alertText">{fieldErrors.title}</p>
+            )}
           </div>
 
           {/* Loại sự kiện */}
@@ -853,9 +1045,18 @@ function FixedEventCenteredModal({
                 id="fixed-start-date"
                 type="text"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, start: undefined }));
+                }}
+                aria-invalid={Boolean(fieldErrors.start)}
                 placeholder="dd/mm/yyyy"
-                className="w-full rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                className={[
+                  'w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:outline-none focus:ring-2',
+                  fieldErrors.start
+                    ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+                    : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20',
+                ].join(' ')}
               />
             </div>
 
@@ -867,9 +1068,18 @@ function FixedEventCenteredModal({
                 id="fixed-end-date"
                 type="text"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, end: undefined }));
+                }}
+                aria-invalid={Boolean(fieldErrors.end)}
                 placeholder="dd/mm/yyyy"
-                className="w-full rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                className={[
+                  'w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:outline-none focus:ring-2',
+                  fieldErrors.end
+                    ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+                    : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20',
+                ].join(' ')}
               />
             </div>
           </div>
@@ -884,10 +1094,22 @@ function FixedEventCenteredModal({
                 id="fixed-start-time"
                 type="text"
                 value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
+                onChange={(e) => {
+                  setStartTime(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, start: undefined }));
+                }}
+                aria-invalid={Boolean(fieldErrors.start)}
                 placeholder="hh:mm"
-                className="w-full rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                className={[
+                  'w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:outline-none focus:ring-2',
+                  fieldErrors.start
+                    ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+                    : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20',
+                ].join(' ')}
               />
+              {fieldErrors.start && (
+                <p className="text-xs font-semibold text-brand-alertText">{fieldErrors.start}</p>
+              )}
             </div>
 
             <div className="space-y-1">
@@ -901,10 +1123,22 @@ function FixedEventCenteredModal({
                 id="fixed-end-time"
                 type="text"
                 value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
+                onChange={(e) => {
+                  setEndTime(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, end: undefined }));
+                }}
+                aria-invalid={Boolean(fieldErrors.end)}
                 placeholder="hh:mm"
-                className="w-full rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                className={[
+                  'w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:outline-none focus:ring-2',
+                  fieldErrors.end
+                    ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+                    : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20',
+                ].join(' ')}
               />
+              {fieldErrors.end && (
+                <p className="text-xs font-semibold text-brand-alertText">{fieldErrors.end}</p>
+              )}
             </div>
           </div>
 
@@ -970,18 +1204,18 @@ function FixedEventCenteredModal({
 
           {/* Cảnh báo trùng giờ màu vàng mềm */}
           <div
-            role={item?.hasOverlap || overlappingItems.length > 0 ? 'alert' : undefined}
+            role={hasOverlapAlert ? 'alert' : undefined}
             className="rounded-xl bg-brand-warning px-4 py-3 text-xs leading-relaxed text-brand-warningText"
           >
             <div className="font-bold">
-              {overlappingItems.length > 0
-                ? `Trùng giờ với ${overlappingItems
+              {displayedOverlaps.length > 0
+                ? `Trùng khung giờ với ${displayedOverlaps
                     .map(
                       (other) =>
                         `${other.title} · ${formatVnTime(other.startsAt)}–${formatVnTime(other.endsAt)}`,
                     )
                     .join(', ')}`
-                : item?.hasOverlap
+                : showOriginalOverlapFallback
                   ? 'Sự kiện đang trùng khung giờ trên lịch cá nhân'
                   : 'Sự kiện trùng giờ vẫn được lưu'}
             </div>
@@ -1037,8 +1271,8 @@ function FixedEventCenteredModal({
             message={
               item.isRecurring
                 ? item.recurringTotalCount !== undefined
-                  ? `Sự kiện "${item.title}" thuộc chuỗi lặp gồm ${item.recurringTotalCount} buổi. Bạn muốn xóa riêng buổi này hay xóa cả chuỗi?`
-                  : `Sự kiện "${item.title}" thuộc một chuỗi lặp hằng tuần. Bạn muốn xóa riêng buổi này hay xóa cả chuỗi?`
+                  ? `Sự kiện "${item.title}" thuộc chuỗi lặp gồm ${item.recurringTotalCount} buổi. Chọn "Cả chuỗi" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
+                  : `Sự kiện "${item.title}" thuộc một chuỗi lặp hằng tuần. Chọn "Cả chuỗi" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
                 : `Bạn có chắc chắn muốn xóa sự kiện "${item.title}"? Thao tác này không thể hoàn tác.`
             }
           >
@@ -1085,7 +1319,7 @@ function FixedEventCenteredModal({
         )}
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-brand-borderDefault/60 bg-brand-bg/45 px-6 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-t border-brand-borderDefault/60 bg-brand-bg/45 px-4 py-3.5 sm:px-6">
           <div>
             {!isCreate && confirmAction !== 'delete' && (
               <button
@@ -1123,6 +1357,7 @@ function FixedEventCenteredModal({
 export function EventDetailModal({
   modalState,
   overlappingItems = [],
+  existingFixedEvents = [],
   onClose,
   onChangeModalState,
   onSaved,
@@ -1150,6 +1385,7 @@ export function EventDetailModal({
       return (
         <FixedEventCenteredModal
           key={`create-fixed-${modalState.initialDateKey ?? ''}-${String(modalState.presetEvening)}`}
+          existingFixedEvents={existingFixedEvents}
           initialDateKey={modalState.initialDateKey}
           presetEvening={modalState.presetEvening}
           onClose={onClose}
@@ -1190,6 +1426,7 @@ export function EventDetailModal({
       key={`item-fixed-${item.id}`}
       item={item}
       overlappingItems={overlappingItems}
+      existingFixedEvents={existingFixedEvents}
       onClose={onClose}
       onSwitchTab={() => undefined}
       onSaved={onSaved}

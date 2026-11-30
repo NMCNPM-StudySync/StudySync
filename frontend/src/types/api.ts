@@ -14,6 +14,7 @@ export interface ApiErrorPayload {
   code: string;
   message: string;
   details?: ApiErrorDetail[];
+  totalErrors?: number;
 }
 
 export interface ApiResponse<T> {

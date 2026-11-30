@@ -53,6 +53,13 @@ export interface WeekScheduleData {
   studySlots: CalendarStudySlotDto[];
 }
 
+export interface ImportCalendarResultDto {
+  importedFileId: string;
+  fileName: string;
+  totalEvents: number;
+  message: string;
+}
+
 export type CalendarCategoryFilter = 'all' | 'class' | 'exam' | 'task' | 'study' | 'work' | 'other';
 
 export type CalendarViewMode = 'hour' | 'session';
