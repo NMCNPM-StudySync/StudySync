@@ -80,6 +80,11 @@ function readCorsOrigin(): string {
     return '*';
   }
 
+  // Không cho phép trộn wildcard vào danh sách origin ở production (sẽ vô hiệu hoá allowlist).
+  if (nodeEnv === 'production' && origin.split(',').some((o) => o.trim() === '*')) {
+    throw new Error('CORS_ORIGIN không được chứa wildcard "*" trong môi trường production');
+  }
+
   return origin;
 }
 

@@ -78,6 +78,14 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       );
     });
 
+    it('ném lỗi khi CORS_ORIGIN trộn wildcard vào danh sách origin trong production', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('DATABASE_URL', 'postgresql://postgres:postgres@localhost:5432/studysync');
+      vi.stubEnv('JWT_SECRET', 'very-long-production-jwt-secret-key-32-chars-ok!');
+      vi.stubEnv('CORS_ORIGIN', 'https://studysync-frontend-zeta.vercel.app, *');
+      await expect(import('../src/config/env')).rejects.toThrow(/không được chứa wildcard/);
+    });
+
     it('ném lỗi khi MAX_IMPORT_FILE_MB không hợp lệ hoặc <= 0', async () => {
       vi.stubEnv('MAX_IMPORT_FILE_MB', 'abc');
       await expect(import('../src/config/env')).rejects.toThrow(/MAX_IMPORT_FILE_MB không hợp lệ/);
