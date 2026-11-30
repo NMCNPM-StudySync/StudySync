@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarPage } from '../../src/pages/calendar/CalendarPage';
+import { ImportCalendarPage } from '../../src/pages/calendar/ImportCalendarPage';
 import { SessionGridView } from '../../src/components/calendar/SessionGridView';
 import { WeekGridView } from '../../src/components/calendar/WeekGridView';
 import { tokenStorage } from '../../src/services/tokenStorage';
@@ -243,7 +244,7 @@ describe('CalendarPage', () => {
     expect(taskDialog).toHaveTextContent('Chi tiết việc cần làm');
     expect(taskDialog).toHaveTextContent('Độ ưu tiên');
     expect(taskDialog).toHaveTextContent('Độ khó');
-    expect(taskDialog).toHaveTextContent('2 giờ');
+    expect(screen.getByLabelText(/Thời lượng dự kiến/i)).toHaveValue('2 giờ');
     expect(taskDialog).toHaveTextContent('Xóa việc');
     expect(taskDialog).toHaveTextContent('Lưu thay đổi');
 
@@ -731,5 +732,309 @@ describe('CalendarPage', () => {
     expect(screen.getAllByText('Đọc sách sáng sớm').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Ca làm khuya').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Ngày hội Việc làm').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('điều hướng sang trang Nhập lịch /calendar/import từ nút đầu trang và EmptyState, tự động tải lịch mới khi quay về', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const emptyWeek: WeekScheduleData = {
+      weekStart: currentWeekStart,
+      weekEnd: shiftWeekStartIso(currentWeekStart, 1),
+      fixedEvents: [],
+      tasks: [],
+      studySlots: [],
+    };
+    const populatedWeek = createSampleSchedule(currentWeekStart);
+    let scheduleCallCount = 0;
+
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (method === 'POST' && url.endsWith('/events/import/ics')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: {
+                importedFileId: 'imp-100',
+                fileName: 'tkb-hk1.ics',
+                totalEvents: 3,
+                message: 'Nạp lịch thành công 3 sự kiện',
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+
+      scheduleCallCount += 1;
+      const data = scheduleCallCount === 1 ? emptyWeek : populatedWeek;
+      return Promise.resolve(
+        new Response(JSON.stringify({ data }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+    globalThis.fetch = fetchMock;
+
+    render(
+      <MemoryRouter initialEntries={['/calendar']}>
+        <Routes>
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/calendar/import" element={<ImportCalendarPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Bạn chưa có sự kiện nào trong tuần này')).toBeInTheDocument();
+    });
+
+    // Chuyển sang /calendar/import từ nút CTA trong Empty State rồi quay lại bằng nút Về lịch
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập thời khóa biểu ngay' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'NHẬP LỊCH' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Về lịch' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'LỊCH CỦA TÔI' })).toBeInTheDocument();
+    });
+
+    // Chuyển sang /calendar/import từ nút "Nhập lịch" đầu trang, nạp .ics rồi bấm Xem trên lịch tuần
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập lịch' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'NHẬP LỊCH' })).toBeInTheDocument();
+    const fileInput = screen.getByLabelText('Chọn tệp lịch .ics');
+    fireEvent.change(fileInput, {
+      target: {
+        files: [new File(['BEGIN:VCALENDAR\r\nEND:VCALENDAR'], 'tkb-hk1.ics')],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lên và nạp thời khóa biểu' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Nạp thành công 3 sự kiện vào lịch cá nhân')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trên lịch tuần' }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Nhập môn Công nghệ phần mềm').length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.getByText(/Đã nhập 3 sự kiện từ "tkb-hk1.ics"/i)).toBeInTheDocument();
+    expect(scheduleCallCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('tự động điền thời lượng 1 giờ khi bỏ trống, kiểm tra tên > 200 ký tự và cảnh báo trùng giờ mềm', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const sampleData = createSampleSchedule(currentWeekStart);
+    const mondayDateVn = getWeekDaysInVietnam(currentWeekStart)[0]!;
+    const mondayDdMmYyyy = `${mondayDateVn.dayNumber}/${mondayDateVn.monthNumber}/${mondayDateVn.yearNumber}`;
+
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (method === 'POST' && url.endsWith('/tasks')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: { id: 'task-new-1' } }), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (method === 'POST' && url.endsWith('/events')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: { id: 'ev-overlap-1' },
+              warnings: [
+                {
+                  code: 'FIXED_EVENT_OVERLAP',
+                  message: 'Sự kiện bị trùng khung giờ với lịch hiện có (BR-01)',
+                },
+              ],
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: sampleData }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+    globalThis.fetch = fetchMock;
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Nhập môn Công nghệ phần mềm').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // 1. Tạo việc cần làm với tên > 200 ký tự -> chặn và báo lỗi tại chỗ
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm việc' }));
+    const taskTitleInput = screen.getByLabelText(/Tên việc/i);
+    fireEvent.change(taskTitleInput, { target: { value: 'a'.repeat(201) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm việc' }));
+    expect(screen.getByText('Tên việc cần làm không được vượt quá 200 ký tự.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/tasks'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    // Sửa tên hợp lệ và để trống thời lượng -> tự động nhận 1 giờ (60 phút)
+    fireEvent.change(taskTitleInput, { target: { value: 'Ôn tập kiểm thử phần mềm' } });
+    const durationInput = screen.getByLabelText(/Thời lượng dự kiến/i);
+    expect(durationInput).toHaveValue('');
+    expect(durationInput).toHaveAttribute('placeholder', '1 giờ');
+    expect(screen.queryByText('1 giờ (mặc định)')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm việc' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/tasks'),
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"durationMinutes":60'),
+      }),
+    );
+
+    // 2. Tạo sự kiện cố định trùng khung giờ Thứ Hai 08:30-09:30 với "Nhập môn Công nghệ phần mềm" (08:00-10:30)
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm việc' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Sự kiện cố định' }));
+    fireEvent.change(screen.getByLabelText(/Tên sự kiện/i), {
+      target: { value: 'Lịch học bù trùng giờ' },
+    });
+    fireEvent.change(screen.getByLabelText(/Ngày bắt đầu/i), {
+      target: { value: mondayDdMmYyyy },
+    });
+    fireEvent.change(screen.getByLabelText(/Ngày kết thúc/i), {
+      target: { value: mondayDdMmYyyy },
+    });
+    // Khung giờ tiếp giáp mút 10:30-12:00 không được báo trùng giờ
+    fireEvent.change(screen.getByLabelText(/Giờ bắt đầu/i), {
+      target: { value: '10:30' },
+    });
+    fireEvent.change(screen.getByLabelText(/Giờ kết thúc/i), {
+      target: { value: '12:00' },
+    });
+    expect(screen.queryByText(/Trùng khung giờ với/i)).not.toBeInTheDocument();
+
+    // Đổi sang 08:30-09:30 trùng lịch -> hiển thị ngay cảnh báo vàng mềm
+    fireEvent.change(screen.getByLabelText(/Giờ bắt đầu/i), {
+      target: { value: '08:30' },
+    });
+    fireEvent.change(screen.getByLabelText(/Giờ kết thúc/i), {
+      target: { value: '09:30' },
+    });
+
+    const overlapAlert = screen.getByRole('alert');
+    expect(overlapAlert).toHaveTextContent(/Trùng khung giờ với Nhập môn Công nghệ phần mềm/i);
+    expect(overlapAlert).not.toHaveTextContent(/BR-01/i);
+
+    // Vẫn cho phép lưu sự kiện trùng giờ và hiển thị thông báo đã strip mã BR-01
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm sự kiện' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    const overlapNotice = await screen.findByText(/Đã thêm sự kiện "Lịch học bù trùng giờ"/i);
+    expect(overlapNotice).toBeInTheDocument();
+    expect(overlapNotice.textContent).not.toMatch(/BR-01/i);
+  });
+
+  it('gỡ cảnh báo trùng giờ cũ khi sửa sự kiện sang khung trống và tách thẻ hạn chót trùng khung giờ khỏi sự kiện', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const startMs = new Date(currentWeekStart).getTime();
+    const isoAtOffset = (dayOffset: number, hourVn: number, minuteVn = 0) =>
+      new Date(
+        startMs + dayOffset * 86400 * 1000 + hourVn * 3600 * 1000 + minuteVn * 60 * 1000,
+      ).toISOString();
+
+    const sampleData: WeekScheduleData = {
+      weekStart: currentWeekStart,
+      weekEnd: shiftWeekStartIso(currentWeekStart, 1),
+      fixedEvents: [
+        {
+          id: 'ev-overlap-src',
+          title: 'Thực hành Mạng máy tính',
+          kind: 'class',
+          startsAt: isoAtOffset(0, 17, 0),
+          endsAt: isoAtOffset(0, 18, 0),
+          location: 'Phòng C.31',
+          notes: null,
+          source: 'manual',
+          recurringRuleId: 'rule-mmt',
+          recurringTotalCount: 6,
+          recurringFollowingCount: 3,
+          hasOverlap: true,
+        },
+      ],
+      tasks: [
+        {
+          id: 'task-same-hour',
+          title: 'Nộp bài Lab 03',
+          dueAt: isoAtOffset(0, 18, 0),
+          priority: 'high',
+          difficulty: 'medium',
+          durationMinutes: 60,
+          isDone: false,
+        },
+      ],
+      studySlots: [],
+    };
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: sampleData }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Thực hành Mạng máy tính').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // 1. Thẻ hạn chót 18:00 trùng khung với sự kiện 17:00-18:00 được tách lên hàng Hạn chót riêng (không đè lên cột giờ)
+    const deadlineStrip = screen.getByLabelText('Hạn chót trùng khung giờ sự kiện');
+    expect(deadlineStrip).toBeInTheDocument();
+    expect(deadlineStrip).toHaveTextContent('Nộp bài Lab 03');
+    expect(deadlineStrip).toHaveTextContent('Hạn 18:00');
+
+    const mondayDayKey = getWeekDaysInVietnam(currentWeekStart)[0]!.dayKey;
+    const mondayColumn = screen.getByTestId(`day-column-${mondayDayKey}`);
+    expect(mondayColumn).toHaveTextContent('Thực hành Mạng máy tính');
+    expect(mondayColumn).toHaveTextContent('17:00-18:00');
+    expect(mondayColumn).not.toHaveTextContent('Nộp bài Lab 03');
+
+    // Click nút hạn chót trong hàng Hạn chót vẫn mở đúng popup chi tiết việc cần làm
+    fireEvent.click(within(deadlineStrip).getByRole('button', { name: /Nộp bài Lab 03/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Chi tiết việc cần làm');
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+
+    // 2. Mở sửa sự kiện có hasOverlap=true, đổi sang khung giờ trống -> gỡ role="alert" cũ
+    const eventBtns = screen.getAllByRole('button', { name: /Thực hành Mạng máy tính/i });
+    fireEvent.click(eventBtns[0]!);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Sự kiện đang trùng khung giờ trên lịch cá nhân',
+    );
+
+    fireEvent.change(screen.getByLabelText(/Giờ bắt đầu/i), { target: { value: '19:00' } });
+    fireEvent.change(screen.getByLabelText(/Giờ kết thúc/i), { target: { value: '20:00' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Sự kiện trùng giờ vẫn được lưu')).toBeInTheDocument();
+
+    // 3. Mở hộp xác nhận xóa chuỗi lặp -> nêu rõ xóa gồm cả các buổi đã qua
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa sự kiện' }));
+    expect(screen.getByText(/gồm cả các buổi đã qua/i)).toBeInTheDocument();
   });
 });

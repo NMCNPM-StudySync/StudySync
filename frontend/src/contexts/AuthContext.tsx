@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { apiClient } from '../services/apiClient';
+import { SESSION_EXPIRED_EVENT, apiClient } from '../services/apiClient';
 import { tokenStorage } from '../services/tokenStorage';
 import type { AuthResponseData, LoginRequest, RegisterRequest, User } from '../types/auth';
 import { AuthContext, type AuthContextType } from './authContextDef';
@@ -30,6 +30,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, []);
 
+  // Phiên hết hạn (refresh thất bại): dọn state để ProtectedRoute chuyển về /login
+  useEffect(() => {
+    const handleExpired = () => {
+      setToken(null);
+      setUser(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+  }, []);
+
   const login = useCallback(async (credentials: LoginRequest): Promise<AuthResponseData> => {
     const res = await apiClient.post<AuthResponseData>('/auth/login', credentials, {
       skipAuth: true,
@@ -58,6 +68,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setUser(null);
   }, []);
 
+  const updateUser = useCallback((nextUser: User) => {
+    const storedToken = tokenStorage.getRawToken();
+    const expiresAt = tokenStorage.getExpiresAt();
+    if (storedToken && expiresAt) {
+      tokenStorage.setAuth(storedToken, nextUser, expiresAt);
+    }
+    setUser(nextUser);
+  }, []);
+
   const contextValue = useMemo<AuthContextType>(
     () => ({
       user,
@@ -67,8 +86,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       login,
       register,
       logout,
+      updateUser,
     }),
-    [user, token, isLoading, login, register, logout],
+    [user, token, isLoading, login, register, logout, updateUser],
   );
 
   return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;

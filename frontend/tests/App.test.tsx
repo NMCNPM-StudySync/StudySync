@@ -85,6 +85,22 @@ describe('App navigation and layout', () => {
       warnings: [],
     });
 
+    // Trang Nhóm gọi GET /groups khi mount; trả danh sách rỗng để không gọi mạng thật
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (/\/groups(\?|$)/.test(url)) {
+          return new Response(JSON.stringify({ data: { groups: [] } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return realFetch(input, init);
+      }),
+    );
     // Giả lập trạng thái đã đăng nhập để kiểm thử điều hướng và bố cục của ứng dụng chính
     const futureExpiry = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
     tokenStorage.setAuth(
@@ -114,6 +130,7 @@ describe('App navigation and layout', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     localStorage.clear();
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
@@ -154,7 +171,8 @@ describe('App navigation and layout', () => {
   it('hiển thị đúng tiêu đề các trang module khi đã đăng nhập', async () => {
     const testCases = [
       { route: '/calendar', title: 'LỊCH CỦA TÔI' },
-      { route: '/groups', title: 'Nhóm (TV1)' },
+      { route: '/calendar/import', title: 'NHẬP LỊCH' },
+      { route: '/groups', title: 'Nhóm của tôi' },
       { route: '/scheduler', title: 'Xếp lịch tự động' },
       { route: '/meetings', title: 'TÌM GIỜ HỌP' },
       { route: '/groups/group-001/meetings', title: 'TÌM GIỜ HỌP' },
@@ -171,6 +189,14 @@ describe('App navigation and layout', () => {
       );
 
       expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+
+      if (route === '/calendar/import') {
+        const nav = screen.getByRole('navigation', { name: 'Thanh điều hướng chính' });
+        expect(within(nav).getByRole('link', { name: /^Lịch$/i })).toHaveAttribute(
+          'aria-current',
+          'page',
+        );
+      }
 
       if (route === '/groups/group-001/meetings') {
         const nav = screen.getByRole('navigation', { name: 'Thanh điều hướng chính' });
@@ -199,7 +225,7 @@ describe('App navigation and layout', () => {
     const groupsLink = within(nav).getByRole('link', { name: /^Nhóm$/i });
     fireEvent.click(groupsLink);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Nhóm (TV1)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Nhóm của tôi' })).toBeInTheDocument();
   });
 
   it('hiển thị trang 404 Not Found khi truy cập đường dẫn lạ', () => {
@@ -241,6 +267,29 @@ describe('App navigation and layout', () => {
     ).toBeInTheDocument();
     // Đảm bảo không chứa MSSV của thành viên theo Mục 4.15
     expect(within(footer).queryByText(/2412\d{4}/)).not.toBeInTheDocument();
+  });
+
+  it('hiển thị viên thuốc mục đang chọn nền xanh đậm chữ trắng và lướt màu nhạt khi rê qua mục khác', () => {
+    render(
+      <MemoryRouter initialEntries={['/calendar']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    const desktopNav = screen.getByRole('navigation', { name: 'Thanh điều hướng chính' });
+    const slidingPill = desktopNav.querySelector('div[aria-hidden="true"]');
+    expect(slidingPill).toHaveClass('bg-brand-primary');
+
+    const activeCalendarLink = within(desktopNav).getByRole('link', { name: 'Lịch' });
+    expect(activeCalendarLink).toHaveClass('text-brand-textInverse');
+
+    const groupsLink = within(desktopNav).getByRole('link', { name: 'Nhóm' });
+    fireEvent.mouseEnter(groupsLink);
+    expect(slidingPill).toHaveClass('bg-brand-surface');
+    expect(activeCalendarLink).toHaveClass('bg-brand-primary', 'text-brand-textInverse');
+
+    fireEvent.mouseLeave(desktopNav);
+    expect(slidingPill).toHaveClass('bg-brand-primary');
   });
 
   describe('Định tuyến xác thực (Auth Routing)', () => {
