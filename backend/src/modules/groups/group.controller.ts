@@ -1,10 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 import { getAuthUserId } from '../../middlewares/require-user';
 import { BaseController } from '../../shared/base-controller';
-import { ValidationError } from '../../shared/errors';
+import { NotFoundError, ValidationError } from '../../shared/errors';
+import { UUID_REGEX } from '../../shared/uuid';
 import { GroupService } from './group.service';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function requireGroupId(req: Request): string {
   const groupId = req.params.groupId;
@@ -14,6 +13,23 @@ function requireGroupId(req: Request): string {
     ]);
   }
   return groupId;
+}
+
+function requireToken(req: Request): string {
+  const token = req.params.token;
+  if (typeof token !== 'string' || token === '') {
+    throw new NotFoundError('Liên kết mời không hợp lệ hoặc đã hết hạn');
+  }
+  return token;
+}
+
+function optionalBody(req: Request): Record<string, unknown> {
+  const body: unknown = req.body;
+  if (body === undefined || body === null) return {};
+  if (typeof body !== 'object' || Array.isArray(body)) {
+    throw new ValidationError('Dữ liệu yêu cầu phải là một đối tượng JSON');
+  }
+  return body as Record<string, unknown>;
 }
 
 export class GroupController extends BaseController {
@@ -69,6 +85,56 @@ export class GroupController extends BaseController {
     try {
       const groupId = requireGroupId(req);
       this.created(res, await this.service.regenerateInviteLink(getAuthUserId(req), groupId));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public invitationInfo = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      this.ok(res, await this.service.getInvitation(requireToken(req)));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public joinInvitation = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const result = await this.service.joinByInvitation(getAuthUserId(req), requireToken(req));
+      if (result.alreadyMember) this.ok(res, result);
+      else this.created(res, result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public transferLeader = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const groupId = requireGroupId(req);
+      const body = optionalBody(req);
+      this.ok(res, await this.service.transferLeader(getAuthUserId(req), groupId, body.userId));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public leave = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const groupId = requireGroupId(req);
+      const body = optionalBody(req);
+      this.ok(res, await this.service.leave(getAuthUserId(req), groupId, body.successorId));
     } catch (err) {
       next(err);
     }

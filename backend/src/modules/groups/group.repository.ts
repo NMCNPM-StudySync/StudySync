@@ -76,4 +76,26 @@ export class GroupRepository {
     );
     return res.rows.map((r) => toSummary(r as Record<string, unknown>));
   }
+
+  public async findSummaryForUser(
+    groupId: string,
+    userId: string,
+    db: Queryable,
+  ): Promise<GroupSummary | null> {
+    const res = await db.query(
+      `SELECT g.id, g.name, g.created_at, gm.role AS my_role,
+              (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
+         FROM group_members gm
+         JOIN groups g ON g.id = gm.group_id
+        WHERE g.id = $1 AND gm.user_id = $2`,
+      [groupId, userId],
+    );
+    const row = res.rows[0];
+    return row ? toSummary(row as Record<string, unknown>) : null;
+  }
+
+  /** Xóa nhóm; liên kết mời, thẻ Kanban và lời mời họp xóa theo (ON DELETE CASCADE). */
+  public async deleteById(groupId: string, db: Queryable): Promise<void> {
+    await db.query('DELETE FROM groups WHERE id = $1', [groupId]);
+  }
 }

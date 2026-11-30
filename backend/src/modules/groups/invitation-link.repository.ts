@@ -12,6 +12,12 @@ function toRecord(row: Record<string, unknown>): InvitationLinkRecord {
   };
 }
 
+export interface InvitationLookup {
+  groupId: string;
+  groupName: string;
+  expiresAt: Date;
+}
+
 /** Mỗi nhóm có tối đa một dòng `invitation_links` (ràng buộc `uq_invitation_links_group_id`). */
 export class InvitationLinkRepository {
   /** Liên kết hiện có của nhóm và còn hiệu lực (`expires_at > now()`), hoặc `null`. */
@@ -40,5 +46,23 @@ export class InvitationLinkRepository {
       [groupId, token],
     );
     return toRecord(res.rows[0] as Record<string, unknown>);
+  }
+
+  /** Tra theo token; chỉ trả liên kết còn hạn của nhóm còn tồn tại. */
+  public async findByToken(token: string, db: Queryable): Promise<InvitationLookup | null> {
+    const res = await db.query(
+      `SELECT i.group_id, g.name AS group_name, i.expires_at
+         FROM invitation_links i
+         JOIN groups g ON g.id = i.group_id
+        WHERE i.token = $1 AND i.expires_at > now()`,
+      [token],
+    );
+    const row = res.rows[0] as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      groupId: String(row.group_id),
+      groupName: String(row.group_name),
+      expiresAt: row.expires_at instanceof Date ? row.expires_at : new Date(String(row.expires_at)),
+    };
   }
 }

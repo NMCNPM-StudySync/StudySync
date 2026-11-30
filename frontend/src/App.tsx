@@ -8,6 +8,7 @@ import { RegisterPage } from './pages/auth/RegisterPage';
 import { CalendarPage } from './pages/calendar/CalendarPage';
 import { ImportCalendarPage } from './pages/calendar/ImportCalendarPage';
 import { GroupsPage } from './pages/groups/GroupsPage';
+import { InvitePage } from './pages/groups/InvitePage';
 import { KanbanPage } from './pages/kanban/KanbanPage';
 import { MeetingsPage } from './pages/meetings/MeetingsPage';
 import { NotFoundPage } from './pages/not-found/NotFoundPage';
@@ -21,6 +22,7 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/invite/:token" element={<InvitePage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
