@@ -723,9 +723,10 @@ describe('CalendarPage', () => {
     });
 
     // Chế độ Theo giờ: hiện hàng Cả ngày và cả 2 sự kiện ngoài 07:00-22:00 kèm giờ thật
-    expect(screen.getByText('Cả ngày')).toBeInTheDocument();
-    expect(screen.getByText(/05:30-06:30/)).toBeInTheDocument();
-    expect(screen.getByText(/22:00-23:30/)).toBeInTheDocument();
+    // Dùng getAllByText vì khung Desktop và khung ngày hiện tại trên Mobile có thể cùng hiển thị khi ngày chạy trùng Thứ Hai hoặc Thứ Ba
+    expect(screen.getAllByText('Cả ngày').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/05:30-06:30/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/22:00-23:30/).length).toBeGreaterThanOrEqual(1);
 
     // Chế độ Theo buổi: vẫn giữ cả 2 sự kiện ngoài 07:00-22:00 và hàng Cả ngày
     fireEvent.click(screen.getByRole('button', { name: 'Theo buổi' }));
