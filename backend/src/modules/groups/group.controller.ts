@@ -2,9 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { getAuthUserId } from '../../middlewares/require-user';
 import { BaseController } from '../../shared/base-controller';
 import { NotFoundError, ValidationError } from '../../shared/errors';
+import { UUID_REGEX } from '../../shared/uuid';
 import { GroupService } from './group.service';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function requireGroupId(req: Request): string {
   const groupId = req.params.groupId;

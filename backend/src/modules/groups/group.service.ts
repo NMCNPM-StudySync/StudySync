@@ -4,6 +4,7 @@ import { env } from '../../config/env';
 import { pool, withTransaction } from '../../config/db';
 import type { Queryable } from '../../shared/base-repository';
 import { NotFoundError, ValidationError } from '../../shared/errors';
+import { UUID_REGEX } from '../../shared/uuid';
 import { validateGroupName } from '../../utils/validation';
 import { GroupMemberRepository } from './group-member.repository';
 import { GroupRepository, type GroupSummary } from './group.repository';
@@ -40,7 +41,6 @@ export interface InviteLinkResult {
   created: boolean;
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INVALID_INVITE_MESSAGE = 'Liên kết mời không hợp lệ hoặc đã hết hạn';
 const MEMBER_GONE_MESSAGE = 'Thành viên không còn trong nhóm';
 

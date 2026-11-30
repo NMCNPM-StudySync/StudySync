@@ -241,6 +241,18 @@ describe('POST /api/groups/:groupId/leave', () => {
     expect(state.members.has(MEMBER)).toBe(false);
   });
 
+  it('rời nhóm: gỡ giao thẻ Kanban và xóa lời mời họp của người rời', async () => {
+    const { app, query } = appWith();
+    await leave(app, MEMBER);
+    const calls = query.mock.calls as unknown as [string, unknown[]][];
+    const unassign = calls.find(([t]) =>
+      t.includes('UPDATE kanban_cards SET assigned_to_user_id = NULL'),
+    );
+    const dropInvites = calls.find(([t]) => t.includes('DELETE FROM meeting_invitations'));
+    expect(unassign?.[1]).toEqual([GID, MEMBER]);
+    expect(dropInvites?.[1]).toEqual([GID, MEMBER]);
+  });
+
   it('Trưởng nhóm thiếu successorId: 400 kèm details', async () => {
     const { app, state } = appWith();
     const res = await leave(app, LEADER);
@@ -253,6 +265,14 @@ describe('POST /api/groups/:groupId/leave', () => {
     const { app } = appWith();
     expect((await leave(app, LEADER, { successorId: LEADER })).status).toBe(400);
     expect((await leave(app, LEADER, { successorId: OUTSIDER })).status).toBe(404);
+  });
+
+  it('Trưởng nhóm: successorId sai định dạng UUID trả 400, không rời nhóm', async () => {
+    const { app, state } = appWith();
+    const res = await leave(app, LEADER, { successorId: 'abc' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].field).toBe('successorId');
+    expect(state.members.has(LEADER)).toBe(true);
   });
 
   it('Trưởng nhóm rời kèm người kế nhiệm', async () => {
