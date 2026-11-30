@@ -3,4 +3,6 @@ export type { RequestOptions } from './apiClient';
 export { calendarApi } from './calendarApi';
 export { getProposalConflictIssue, schedulerApi } from './schedulerApi';
 export { isTokenExpired, tokenStorage } from './tokenStorage';
+export { GROUP_NAME_MAX_LENGTH, groupService } from './groupService';
 export { kanbanService } from './kanbanService';
+export { userService } from './userService';
