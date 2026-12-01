@@ -46,52 +46,56 @@ describe('TV2 End-to-End API Integration', () => {
       }
       if (sql.startsWith('INSERT INTO fixed_events')) {
         if (params && params.length >= 13) {
-          const [
-            id,
-            userId,
-            title,
-            kind,
-            startsAt,
-            endsAt,
-            location,
-            notes,
-            source,
-            recurringRuleId,
-            importedFileId,
-            createdAt,
-            updatedAt,
-          ] = params as [
-            string,
-            string,
-            string,
-            string,
-            string,
-            string,
-            string | null,
-            string | null,
-            string,
-            string | null,
-            string | null,
-            string,
-            string,
-          ];
-          const row = {
-            id,
-            user_id: userId,
-            title,
-            kind,
-            starts_at: startsAt,
-            ends_at: endsAt,
-            location,
-            notes,
-            source,
-            recurring_rule_id: recurringRuleId,
-            imported_file_id: importedFileId,
-            created_at: createdAt,
-            updated_at: updatedAt,
-          };
-          eventsMap.set(id, row);
-          return { rows: [row], rowCount: 1 };
+          const insertedRows: Record<string, unknown>[] = [];
+          for (let i = 0; i + 12 < params.length; i += 13) {
+            const [
+              id,
+              userId,
+              title,
+              kind,
+              startsAt,
+              endsAt,
+              location,
+              notes,
+              source,
+              recurringRuleId,
+              importedFileId,
+              createdAt,
+              updatedAt,
+            ] = params.slice(i, i + 13) as [
+              string,
+              string,
+              string,
+              string,
+              string,
+              string,
+              string | null,
+              string | null,
+              string,
+              string | null,
+              string | null,
+              string,
+              string,
+            ];
+            const row = {
+              id,
+              user_id: userId,
+              title,
+              kind,
+              starts_at: startsAt,
+              ends_at: endsAt,
+              location,
+              notes,
+              source,
+              recurring_rule_id: recurringRuleId,
+              imported_file_id: importedFileId,
+              created_at: createdAt,
+              updated_at: updatedAt,
+            };
+            eventsMap.set(id, row);
+            insertedRows.push(row);
+          }
+          return { rows: insertedRows, rowCount: insertedRows.length };
         }
         return { rows: [], rowCount: 0 };
       }
@@ -477,13 +481,409 @@ describe('TV2 End-to-End API Integration', () => {
   });
 
   // -------------------------------------------------------------------------
+  // 2b. /api/events/import/csv Endpoints, BR-05/06/07/08 & Atomicity Tests
+  // -------------------------------------------------------------------------
+  describe('Endpoints /api/events/import/csv (BR-05, BR-06, BR-07, BR-08 & Atomicity)', () => {
+    const csvHeader =
+      'Tên môn học,Thứ trong tuần,Ngày bắt đầu,Ngày kết thúc,Giờ bắt đầu,Giờ kết thúc,Phòng học,Ghi chú';
+
+    function buildCsvOfExactBytes(targetBytes: number): Buffer {
+      const prefix = `\uFEFF${csvHeader}\r\nKiểm thử kích thước biên CSV,Hai,07/09/2026,07/09/2026,07:30,09:30,C.31,`;
+      const prefixBytes = Buffer.byteLength(prefix, 'utf-8');
+      return Buffer.from(`${prefix}${'A'.repeat(targetBytes - prefixBytes)}`, 'utf-8');
+    }
+
+    it('nạp thành công tệp .csv phân cách dấu phẩy và dấu chấm phẩy với source = csv và giờ UTC chuẩn BR-07', async () => {
+      const commaCsv = Buffer.from(
+        `\uFEFF${csvHeader}\r\nNhập môn CNPM,Hai,07/09/2026,07/09/2026,07:30,11:30,GĐ1,Lý thuyết\r\n`,
+        'utf-8',
+      );
+      const semicolonCsv = Buffer.from(
+        'Tên môn học;Thứ trong tuần;Ngày bắt đầu;Ngày kết thúc;Giờ bắt đầu;Giờ kết thúc;Phòng học\r\n' +
+          'Hệ điều hành;Ba;08/09/2026;08/09/2026;06:30;08:30;\r\n',
+        'utf-8',
+      );
+
+      const resComma = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', commaCsv, 'tkb-comma.csv');
+
+      expect(resComma.status).toBe(200);
+      expect(resComma.body.data.totalEvents).toBe(1);
+
+      const resSemi = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', semicolonCsv, 'tkb-semi.csv');
+
+      expect(resSemi.status).toBe(200);
+      expect(resSemi.body.data.totalEvents).toBe(1);
+
+      const stored = Array.from(eventsMap.values());
+      expect(stored).toHaveLength(2);
+      expect(stored.every((row) => row.source === 'csv')).toBe(true);
+      expect(stored[0]?.starts_at).toBe('2026-09-07T00:30:00.000Z');
+      expect(stored[0]?.ends_at).toBe('2026-09-07T04:30:00.000Z');
+      expect(stored[1]?.starts_at).toBe('2026-09-07T23:30:00.000Z');
+      expect(stored[1]?.ends_at).toBe('2026-09-08T01:30:00.000Z');
+      expect(stored[1]?.location).toBe('(Trực tuyến)');
+    });
+
+    it('bóc tách đúng phần tệp khi multipart/form-data có trường form khác đứng trước file', async () => {
+      const csvBuffer = Buffer.from(
+        `${csvHeader}\r\nMạng máy tính,Tư,09/09/2026,09/09/2026,13:30,16:30,C.31,\r\n`,
+        'utf-8',
+      );
+
+      const res = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .field('note', 'Dữ liệu học kỳ 1')
+        .attach('file', csvBuffer, 'with-field.csv');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.totalEvents).toBe(1);
+      expect(res.body.data.fileName).toBe('with-field.csv');
+    });
+
+    it('BR-05: chấp nhận tệp .csv đúng 5.242.880 byte (200) và từ chối tệp 5.242.881 byte (413 FILE_TOO_LARGE)', async () => {
+      const exact5Mb = buildCsvOfExactBytes(5 * 1024 * 1024);
+      expect(exact5Mb.byteLength).toBe(5_242_880);
+
+      const okRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', exact5Mb, 'exact-5mb.csv');
+
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.data.totalEvents).toBe(1);
+
+      eventsMap.clear();
+      importedFilesMap.clear();
+
+      const over5Mb = buildCsvOfExactBytes(5 * 1024 * 1024 + 1);
+      expect(over5Mb.byteLength).toBe(5_242_881);
+
+      const errRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', over5Mb, 'over-5mb.csv');
+
+      expect(errRes.status).toBe(413);
+      expect(errRes.body.error.code).toBe('FILE_TOO_LARGE');
+      expect(errRes.body.error.message).not.toContain('BR-05');
+      expect(eventsMap.size).toBe(0);
+      expect(importedFilesMap.size).toBe(0);
+    });
+
+    it('BR-06 (TC-13): từ chối nguyên tử khi 99 dòng hợp lệ và dòng thứ 100 bị lỗi (0 dòng được lưu)', async () => {
+      const lines = [csvHeader];
+      for (let i = 0; i < 99; i++) {
+        lines.push(`Môn học ${i + 1},Hai,07/09/2026,07/09/2026,07:30,09:30,C.31,`);
+      }
+      lines.push('Môn lỗi cuối,Ba,31/02/2026,31/02/2026,07:30,09:30,C.31,');
+
+      const res = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', Buffer.from(lines.join('\r\n'), 'utf-8'), 'atomic-100.csv');
+
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('FILE_INVALID');
+      expect(res.body.error.totalErrors).toBe(1);
+      expect(res.body.error.details[0]?.line).toBe(101);
+      expect(res.body.error.message).not.toContain('BR-06');
+      expect(mockTx).not.toHaveBeenCalled();
+      expect(eventsMap.size).toBe(0);
+      expect(importedFilesMap.size).toBe(0);
+    });
+
+    it('BR-06: giữ nguyên 20 lỗi khi tệp có 20 lỗi và cắt đúng 20 lỗi đầu tiên khi tệp có 21 lỗi', async () => {
+      const buildErrCsv = (count: number) =>
+        Buffer.from(
+          [
+            csvHeader,
+            ...Array.from(
+              { length: count },
+              (_, i) => `Môn lỗi ${i + 1},Hai,07/09/2026,07/09/2026,11:00,08:00,C.31,`,
+            ),
+          ].join('\r\n'),
+          'utf-8',
+        );
+
+      const res20 = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', buildErrCsv(20), 'errors-20.csv');
+
+      expect(res20.status).toBe(422);
+      expect(res20.body.error.code).toBe('FILE_INVALID');
+      expect(res20.body.error.totalErrors).toBe(20);
+      expect(res20.body.error.details).toHaveLength(20);
+
+      const res21 = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', buildErrCsv(21), 'errors-21.csv');
+
+      expect(res21.status).toBe(422);
+      expect(res21.body.error.code).toBe('FILE_INVALID');
+      expect(res21.body.error.totalErrors).toBe(21);
+      expect(res21.body.error.details).toHaveLength(20);
+      expect(res21.body.error.message).toContain('21 lỗi');
+    });
+
+    it('BR-06 Atomicity: rollback toàn bộ transaction nếu lỗi xảy ra khi ghi CSDL và chia lô createMany > 500 sự kiện', async () => {
+      const committedFiles: string[] = [];
+      const committedEvents: string[] = [];
+      const txLog: string[] = [];
+
+      const rollbackDb: Queryable = {
+        query: vi.fn(async (text: string) => {
+          const sql = text.replace(/\s+/g, ' ').trim();
+          if (sql.includes('FROM fixed_events')) {
+            return { rows: [], rowCount: 0 };
+          }
+          return { rows: [], rowCount: 0 };
+        }),
+      };
+
+      const stagedFiles: string[] = [];
+      const stagedEvents: string[] = [];
+      let insertEventCalls = 0;
+
+      const failingTxClient = {
+        query: vi.fn(async (text: string, params?: unknown[]) => {
+          const sql = text.replace(/\s+/g, ' ').trim();
+          if (sql.startsWith('INSERT INTO imported_files')) {
+            stagedFiles.push(String(params?.[0]));
+            return { rows: [{ id: params?.[0] }], rowCount: 1 };
+          }
+          if (sql.startsWith('INSERT INTO fixed_events')) {
+            insertEventCalls++;
+            if (insertEventCalls === 2) {
+              throw new Error('Simulated DB error on chunk 2');
+            }
+            for (let i = 0; i < (params?.length ?? 0); i += 13) {
+              stagedEvents.push(String(params?.[i]));
+            }
+            return { rows: [], rowCount: 0 };
+          }
+          return { rows: [], rowCount: 0 };
+        }),
+      } as unknown as PoolClient;
+
+      const rollbackTxRunner = async <T>(work: (client: PoolClient) => Promise<T>): Promise<T> => {
+        txLog.push('BEGIN');
+        stagedFiles.length = 0;
+        stagedEvents.length = 0;
+        try {
+          const result = await work(failingTxClient);
+          committedFiles.push(...stagedFiles);
+          committedEvents.push(...stagedEvents);
+          txLog.push('COMMIT');
+          return result;
+        } catch (err) {
+          stagedFiles.length = 0;
+          stagedEvents.length = 0;
+          txLog.push('ROLLBACK');
+          throw err;
+        }
+      };
+
+      const isolatedService = new CalendarImportService(
+        new FixedEventRepository(),
+        new IcsParser(),
+        new CsvParser(),
+        rollbackDb,
+        rollbackTxRunner,
+      );
+
+      // Tạo tệp CSV sinh > 500 sự kiện (600 dòng x 1 buổi = 600 sự kiện => chia 2 lô: 500 + 100)
+      const largeLines = [csvHeader];
+      for (let i = 0; i < 600; i++) {
+        largeLines.push(`Môn ${i + 1},Hai,07/09/2026,07/09/2026,07:30,09:30,C.31,`);
+      }
+
+      await expect(
+        isolatedService.importCsv(
+          testUserId,
+          Buffer.from(largeLines.join('\r\n'), 'utf-8'),
+          'chunk-rollback.csv',
+        ),
+      ).rejects.toThrow('Simulated DB error on chunk 2');
+
+      expect(txLog).toEqual(['BEGIN', 'ROLLBACK']);
+      expect(insertEventCalls).toBe(2);
+      expect(committedFiles).toHaveLength(0);
+      expect(committedEvents).toHaveLength(0);
+    });
+
+    it('BR-08: chuẩn hóa NFC tiêu đề NFD dài 200 ký tự khi lưu CSDL và từ chối tiêu đề 201 ký tự', async () => {
+      const nfd200 = 'e\u0302\u0301'.repeat(200);
+      const nfd201 = 'e\u0302\u0301'.repeat(201);
+
+      const okRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach(
+          'file',
+          Buffer.from(
+            `${csvHeader}\r\n  ${nfd200}  ,Hai,07/09/2026,07/09/2026,07:30,09:30,C.31,\r\n`,
+            'utf-8',
+          ),
+          'nfd-200.csv',
+        );
+
+      expect(okRes.status).toBe(200);
+      const saved = Array.from(eventsMap.values())[0];
+      expect(saved?.title).toBe(nfd200.normalize('NFC'));
+
+      const errRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach(
+          'file',
+          Buffer.from(
+            `${csvHeader}\r\n${nfd201},Hai,07/09/2026,07/09/2026,07:30,09:30,C.31,\r\n`,
+            'utf-8',
+          ),
+          'nfd-201.csv',
+        );
+
+      expect(errRes.status).toBe(422);
+      expect(errRes.body.error.code).toBe('FILE_INVALID');
+    });
+
+    it('BR-01: không cảnh báo khi hai buổi học nối tiếp nhau (11:30 -> 11:30) và trả cảnh báo FIXED_EVENT_OVERLAP khi trùng giờ', async () => {
+      const adjacentCsv = Buffer.from(
+        [
+          csvHeader,
+          'Ca sáng,Hai,07/09/2026,07/09/2026,07:30,11:30,GĐ1,',
+          'Ca trưa nối tiếp,Hai,07/09/2026,07/09/2026,11:30,13:30,GĐ1,',
+        ].join('\r\n'),
+        'utf-8',
+      );
+
+      const adjRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', adjacentCsv, 'adjacent.csv');
+
+      expect(adjRes.status).toBe(200);
+      expect(adjRes.body.data.totalEvents).toBe(2);
+      expect(adjRes.body.warnings).toBeUndefined();
+
+      const overlapCsv = Buffer.from(
+        [csvHeader, 'Môn trùng lịch,Hai,07/09/2026,07/09/2026,10:00,12:00,C.31,'].join('\r\n'),
+        'utf-8',
+      );
+
+      const overlapRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', overlapCsv, 'overlap.csv');
+
+      expect(overlapRes.status).toBe(200);
+      expect(overlapRes.body.data.totalEvents).toBe(1);
+      expect(overlapRes.body.warnings).toBeDefined();
+      expect(overlapRes.body.warnings[0]?.code).toBe('FIXED_EVENT_OVERLAP');
+    });
+
+    it('từ chối tệp không có đuôi .csv với mã lỗi 400 VALIDATION_ERROR theo bảng lỗi API', async () => {
+      const res = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', Buffer.from('not a csv', 'utf-8'), 'schedule.txt');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(eventsMap.size).toBe(0);
+      expect(importedFilesMap.size).toBe(0);
+    });
+
+    it('BR-05 (TC-02 & TC-07): chấp nhận tệp 5.000.001 byte (200) và báo động giới hạn MB theo MAX_IMPORT_FILE_MB', async () => {
+      const over5MillionCsv = buildCsvOfExactBytes(5_000_001);
+      expect(over5MillionCsv.byteLength).toBe(5_000_001);
+
+      const okRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', over5MillionCsv, 'five-million-one.csv');
+
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.data.totalEvents).toBe(1);
+
+      const prevMaxMb = process.env.MAX_IMPORT_FILE_MB;
+      process.env.MAX_IMPORT_FILE_MB = '2';
+      try {
+        const over2MbCsv = buildCsvOfExactBytes(2 * 1024 * 1024 + 1);
+        const errRes = await request(app)
+          .post('/api/events/import/csv')
+          .set('x-user-id', testUserId)
+          .attach('file', over2MbCsv, 'over-2mb.csv');
+
+        expect(errRes.status).toBe(413);
+        expect(errRes.body.error.code).toBe('FILE_TOO_LARGE');
+        expect(errRes.body.error.message).toContain('2 MB');
+      } finally {
+        if (prevMaxMb === undefined) {
+          delete process.env.MAX_IMPORT_FILE_MB;
+        } else {
+          process.env.MAX_IMPORT_FILE_MB = prevMaxMb;
+        }
+      }
+    });
+
+    it('BR-01 + BR-07: cảnh báo trùng lịch hiển thị ngày DD/MM/YYYY theo giờ Việt Nam (06:30 ngày 07/09/2026)', async () => {
+      const firstCsv = Buffer.from(
+        [csvHeader, 'Môn sáng sớm 1,Thứ Hai,07/09/2026,07/09/2026,06:30,08:00,GĐ1,'].join('\r\n'),
+        'utf-8',
+      );
+      const firstRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', firstCsv, 'early-1.csv');
+      expect(firstRes.status).toBe(200);
+
+      const secondCsv = Buffer.from(
+        [csvHeader, 'Môn sáng sớm 2,Thứ Hai,07/09/2026,07/09/2026,07:00,08:30,GĐ1,'].join('\r\n'),
+        'utf-8',
+      );
+      const secondRes = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', secondCsv, 'early-2.csv');
+
+      expect(secondRes.status).toBe(200);
+      expect(secondRes.body.warnings?.[0]?.code).toBe('FIXED_EVENT_OVERLAP');
+      expect(secondRes.body.warnings?.[0]?.details?.[0]?.issue).toContain('07/09/2026');
+      expect(secondRes.body.warnings?.[0]?.details?.[0]?.issue).not.toContain('2026-09-06');
+    });
+
+    it('trả về 400 VALIDATION_ERROR khi multipart/form-data chỉ có trường text và không đính kèm file', async () => {
+      const res = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .field('note', 'Chỉ gửi trường text, thiếu file');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(eventsMap.size).toBe(0);
+      expect(importedFilesMap.size).toBe(0);
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // 3. /api/tasks API Tests
   // -------------------------------------------------------------------------
   describe('Endpoints /api/tasks (BR-04, BR-07, BR-08)', () => {
     it('tạo việc cần làm mới gán thời lượng mặc định 60 phút trả về 201 (BR-04)', async () => {
+      const futureDueAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       const res = await request(app).post('/api/tasks').set('x-user-id', testUserId).send({
         title: 'Hoàn thành bài tập tuần 5',
-        dueAt: '2026-11-30T17:00:00.000Z',
+        dueAt: futureDueAt,
         // không gửi durationMinutes
       });
 

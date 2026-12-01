@@ -92,7 +92,7 @@ export class FileTooLargeError extends AppError {
   public readonly code: string;
 
   constructor(
-    message = 'Kích thước tệp vượt quá giới hạn 5 MB (BR-05)',
+    message = 'Kích thước tệp vượt quá giới hạn 5 MB, vui lòng kiểm tra lại',
     details?: ErrorDetail[],
     code = 'FILE_TOO_LARGE',
   ) {
@@ -107,7 +107,7 @@ export class FileInvalidError extends AppError {
   public readonly totalErrors?: number;
 
   constructor(
-    message = 'Tệp không đúng định dạng hoặc chứa dữ liệu không hợp lệ (BR-06)',
+    message = 'Tệp không đúng định dạng hoặc chứa dữ liệu không hợp lệ',
     details?: ErrorDetail[],
     totalErrors?: number,
     code = 'FILE_INVALID',
