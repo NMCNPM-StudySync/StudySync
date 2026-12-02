@@ -141,12 +141,12 @@ backend/
     └── helpers/
         ├── safety.ts                  # lớp bảo vệ TEST_DATABASE_URL
         ├── db.ts                      # pool test (ssl: false), cleanupTestData, SQL kiểm tra/ép hết hạn
-        ├── http.ts                    # getApp() lắp đủ 5 module giống src/server.ts qua authenticate thật, as(actor), expectStatus, expectError(), as(actor), expectStatus, expectError
+        ├── http.ts                    # getApp() lắp đủ 5 module giống src/server.ts qua authenticate thật, as(actor), expectStatus, expectError
         ├── fixtures.ts                # registerActor, createGroupWithMembers, planAndAccept, buildIcs...
         └── time.ts                    # freezeAt, overlaps, expectAllTimesIsoUtcMs, mốc thời gian mẫu
 ```
 
-- **Cách lắp ứng dụng kiểm thử (`helpers/http.ts`):** Sau PR `#190` (đóng `#189`), `getApp()` đã bỏ `createBearerHydrator` và `authMiddleware`, lắp trực tiếp `createApiRouter()` giống `backend/src/server.ts` và đi qua middleware `authenticate` thật cho toàn bộ 5 module (không còn gán `req.userId` giả).
+- **Cách lắp ứng dụng kiểm thử (`helpers/http.ts`):** Sau PR `#190` (đóng `#189`), `getApp()` đã bỏ `createBearerHydrator` và `authMiddleware`, lắp trực tiếp qua `createApp()` (bên trong mount `createApiRouter()`) giống `backend/src/server.ts` và đi qua middleware `authenticate` thật cho toàn bộ 5 module (không còn gán `req.userId` giả).
 
 **Kiểm soát thời gian** (đúng `strategy.md` mục 4):
 
@@ -218,14 +218,16 @@ Không đưa chuỗi kết nối Supabase vào job này.
 
 ## 8. Kết quả chạy kiểm thử
 
-> **Kết quả chạy mới nhất ngày 30/11/2026 (PostgreSQL 16 cục bộ `studysync_test`, commit `7ba7d6e`, xác nhận giữ nguyên trên commit nghiệm thu Release v0.1 `9a39ae8`, Vitest v5.0.5):**
+> **Kết quả chạy mới nhất ngày 30/11/2026 (PostgreSQL 16 cục bộ `studysync_test`, commit `7ba7d6e`, Vitest v5.0.5; mã nguồn tích hợp không thay đổi trên commit nghiệm thu Release v0.1 `9a39ae8`):**
 > - **Chạy toàn bộ 10 kịch bản (`npm run test:integration`):** **19/20 Pass (95,0%)**, **1/20 Blocked (`404 NOT_FOUND`)** (thời gian chạy `3.90s`), tăng **+11 ca đạt** so với lần chạy đầu ngày 25/11/2026 (8/19 Pass trên commit `b4583cc`). Dọn dữ liệu sau test (`afterAll` + `globalSetup`) sạch hoàn toàn, không còn dữ liệu rác.
 > - **Các điểm chặn trước đây đã được tháo gỡ hoàn toàn:**
 >   1. **Lỗi thiếu middleware `authenticate` trên TV2 & TV3 (`#189`):** Đã sửa tại PR `#190`; `helpers/http.ts` đã gỡ `createBearerHydrator` và `authMiddleware`, `getApp()` lắp giống `src/server.ts` và đi qua xác thực JWT thật. Không còn ca lỗi `401` ngoài dự kiến.
 >   2. **TV3 `POST /api/scheduler/confirm`:** Đã tích hợp vào `main`, mở khóa trọn vẹn `API-IT-01`, `API-IT-02`, `API-IT-03` và `API-IT-10`.
 >   3. **TV1 nhóm & liên kết mời (7 endpoint):** Đã tích hợp đầy đủ (hoàn tất tại PR `#196` đóng `#194`), mở khóa trọn vẹn `API-IT-04`, `API-IT-05`, `API-IT-06` và nhánh vòng đời nhóm của `API-IT-08`.
 > - **Điểm chặn duy nhất còn lại (1/20 ca):** `API-IT-08` nhánh cập nhật hồ sơ cá nhân trả `HTTP 404 NOT_FOUND` do `PATCH /api/users/me` (US-06) chưa cài đặt ở backend (thuộc kế hoạch Release v0.2, chuyển Sprint 3).
-> - **Kiểm tra nền đi kèm:** `npm test` (backend unit & route test) **28/28 file — 583/583 test Pass** (`2.75s`).
+> - **Kiểm tra nền đi kèm (`npm test` – backend unit & route test):**
+>   - Tại mốc chạy integration test `7ba7d6e` (30/11/2026): **28/28 file — 583/583 test Pass** (`2.75s`).
+>   - Tại mốc nghiệm thu Release v0.1 `9a39ae8` (02/12/2026, sau PR `#222` bổ sung `cors.test.ts` và mở rộng `env.test.ts`): **29/29 file — 598/598 test Pass** (+1 file, +15 test).
 
 | Mã | Phụ thuộc module | Kết quả | Ngày chạy | Commit | Người chạy | Ghi chú / Điểm chặn |
 | --- | --- | --- | --- | --- | --- | --- |
