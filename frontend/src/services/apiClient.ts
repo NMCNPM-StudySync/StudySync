@@ -73,6 +73,8 @@ async function refreshSession(): Promise<boolean> {
       try {
         const res = await apiClient.post<AuthResponseData>('/auth/refresh', undefined, {
           retried: true,
+          // Refresh token nằm trong cookie HttpOnly nên chỉ request này cần gửi cookie cross-origin.
+          credentials: 'include',
         });
         const { token, user, expiresAt } = res.data;
         tokenStorage.setAuth(token, user, expiresAt);
@@ -199,8 +201,9 @@ export const apiClient = {
     let response: Response;
     try {
       response = await fetch(url, {
-        // Mặc định gửi kèm cookie để nhận/gửi refresh token HttpOnly khi frontend và backend khác origin.
-        credentials: 'include',
+        // Xác thực hiện dùng Bearer JWT trong header Authorization, backend chưa phát cookie refresh,
+        // nên không gửi cookie cross-origin. Truyền `credentials: 'include'` qua init khi có hợp đồng cookie.
+        credentials: 'same-origin',
         ...customInit,
         headers,
         body: serializedBody,

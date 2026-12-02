@@ -2,6 +2,7 @@ import request from 'supertest';
 import type { PoolClient } from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
+import { env } from '../src/config/env';
 import { SampleRepository } from '../src/modules/sample/sample.repository';
 import { SampleService } from '../src/modules/sample/sample.service';
 import type { Queryable } from '../src/shared/base-repository';
@@ -62,7 +63,10 @@ describe('Sample Slice End-to-End API (/api/sample)', () => {
   });
 
   it('OPTIONS trả về 204 với tiêu đề CORS', async () => {
-    const res = await request(app).options('/api/sample');
+    const origin = env.corsOrigin.split(',')[0]!.trim();
+    const res = await request(app)
+      .options('/api/sample')
+      .set('Origin', origin === '*' ? 'http://localhost:5173' : origin);
     expect(res.status).toBe(204);
     expect(res.headers['access-control-allow-origin']).toBeDefined();
   });
