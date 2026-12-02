@@ -7,7 +7,7 @@ export interface ExtractedEvent {
   endsAt: Date;
   location: string | null;
   notes: string | null;
-  source: 'ics';
+  source: 'ics' | 'csv';
   recurringRule?: {
     frequency: 'daily' | 'weekly' | 'monthly';
     interval?: number;

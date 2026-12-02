@@ -35,7 +35,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, next: N
         res.status(413).json({
           error: {
             code: 'FILE_TOO_LARGE',
-            message: 'Dung lượng yêu cầu vượt quá giới hạn cho phép (BR-05)',
+            message: 'Dung lượng yêu cầu vượt quá giới hạn cho phép',
           },
         });
         return;

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../config/db';
+import { env } from '../../config/env';
 import type { Queryable } from '../../shared/base-repository';
 import { FileInvalidError, FileTooLargeError } from '../../shared/errors';
 import type { ApiWarning } from '../../shared/response';
@@ -10,6 +11,46 @@ import { CsvParser } from './parsers/csv-parser';
 import { IcsParser } from './parsers/ics-parser';
 
 export const MAX_IMPORT_FILE_SIZE = 5 * 1024 * 1024; // 5.242.880 bytes (BR-05)
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function formatVietnamDateDdMmYyyy(date: Date): string {
+  const vn = new Date(date.getTime() + VN_OFFSET_MS);
+  const dd = String(vn.getUTCDate()).padStart(2, '0');
+  const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = vn.getUTCFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+/**
+ * Trả về giới hạn dung lượng tệp nạp tối đa tính theo MB (mặc định 5 MB).
+ */
+export function getMaxImportFileMb(maxMb?: number): number {
+  if (maxMb !== undefined) {
+    return maxMb;
+  }
+  if (process.env.MAX_IMPORT_FILE_MB !== undefined) {
+    const parsed = Number(process.env.MAX_IMPORT_FILE_MB);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return env.maxImportFileMb;
+}
+
+/**
+ * Trả về giới hạn dung lượng tệp nạp tối đa tính theo byte (mặc định 5 MB = 5.242.880 byte).
+ */
+export function getMaxImportFileBytes(maxMb?: number): number {
+  return Math.floor(getMaxImportFileMb(maxMb) * 1024 * 1024);
+}
+
+/**
+ * Kiểm tra dung lượng tệp nạp có nằm trong ngưỡng cho phép hay không.
+ */
+export function isImportFileSizeAllowed(byteLength: number, maxMb?: number): boolean {
+  return byteLength >= 0 && byteLength <= getMaxImportFileBytes(maxMb);
+}
 
 export interface ImportResultData {
   importedFileId: string;
@@ -42,9 +83,11 @@ export class CalendarImportService {
     fileBuffer: Buffer,
     fileName: string,
   ): Promise<CalendarImportResult> {
-    // 1. Kiểm tra kích thước tệp <= 5 MB theo BR-05
-    if (fileBuffer.byteLength > MAX_IMPORT_FILE_SIZE) {
-      throw new FileTooLargeError('Dung lượng tệp vượt quá giới hạn tối đa 5 MB (BR-05)');
+    if (!isImportFileSizeAllowed(fileBuffer.byteLength)) {
+      const limitMb = getMaxImportFileMb();
+      throw new FileTooLargeError(
+        `Dung lượng tệp vượt quá giới hạn tối đa ${limitMb} MB, vui lòng kiểm tra lại`,
+      );
     }
 
     const content = fileBuffer.toString('utf-8');
@@ -82,9 +125,11 @@ export class CalendarImportService {
     fileBuffer: Buffer,
     fileName: string,
   ): Promise<CalendarImportResult> {
-    // 1. Kiểm tra kích thước tệp <= 5 MB theo BR-05
-    if (fileBuffer.byteLength > MAX_IMPORT_FILE_SIZE) {
-      throw new FileTooLargeError('Dung lượng tệp vượt quá giới hạn tối đa 5 MB (BR-05)');
+    if (!isImportFileSizeAllowed(fileBuffer.byteLength)) {
+      const limitMb = getMaxImportFileMb();
+      throw new FileTooLargeError(
+        `Dung lượng tệp vượt quá giới hạn tối đa ${limitMb} MB, vui lòng kiểm tra lại`,
+      );
     }
 
     const parseResult = this.csvParser.parse(fileBuffer);
@@ -161,7 +206,7 @@ export class CalendarImportService {
       if (hasConflictWithDb) {
         overlapWarningsDetails.push({
           field: `events[${i}]`,
-          issue: `Sự kiện '${e.title}' bị trùng với lịch hiện có vào ngày ${e.startsAt.toISOString().slice(0, 10)}`,
+          issue: `Sự kiện '${e.title}' bị trùng với lịch hiện có vào ngày ${formatVietnamDateDdMmYyyy(e.startsAt)}`,
         });
       }
     }
