@@ -424,10 +424,10 @@ describe('apiClient – làm mới token khi gặp 401', () => {
     window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   });
 
-  it('gửi kèm credentials: include mặc định', async () => {
+  it('mặc định credentials: same-origin (Bearer JWT, không gửi cookie cross-origin)', async () => {
     const mockFetch = vi.fn().mockResolvedValue(json(200, { data: {} }));
     global.fetch = mockFetch;
     await apiClient.post('/auth/login', {}, { skipAuth: true });
-    expect((mockFetch.mock.calls[0]![1] as RequestInit).credentials).toBe('include');
+    expect((mockFetch.mock.calls[0]![1] as RequestInit).credentials).toBe('same-origin');
   });
 });
