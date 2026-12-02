@@ -33,27 +33,90 @@ export function extractUploadedFile(req: Request, expectedExtension: 'ics' | 'cs
     }
 
     const boundaryBuffer = Buffer.from(`--${boundary}`);
-    const startIdx = bodyBuffer.indexOf(boundaryBuffer);
-    if (startIdx === -1) {
+    let partPos = bodyBuffer.indexOf(boundaryBuffer);
+    if (partPos === -1) {
       throw new ValidationError('Không tìm thấy dữ liệu phân đoạn boundary trong multipart');
     }
 
-    // Tìm header và body của part đầu tiên (hỗ trợ cả CRLF CRLF và LF LF)
     const crlfCrlf = Buffer.from('\r\n\r\n');
-    let headerEnd = bodyBuffer.indexOf(crlfCrlf, startIdx);
-    let headerEndLen = 4;
-    if (headerEnd === -1) {
-      const lfLf = Buffer.from('\n\n');
-      headerEnd = bodyBuffer.indexOf(lfLf, startIdx);
-      headerEndLen = 2;
+    const lfLf = Buffer.from('\n\n');
+    let chosenPart: { headerStr: string; data: Buffer } | null = null;
+    let chosenPriority = 0;
+    let sawAnyHeader = false;
+
+    while (partPos !== -1) {
+      const afterBoundary = partPos + boundaryBuffer.length;
+      if (
+        afterBoundary + 1 < bodyBuffer.length &&
+        bodyBuffer[afterBoundary] === 0x2d &&
+        bodyBuffer[afterBoundary + 1] === 0x2d
+      ) {
+        break;
+      }
+
+      const nextBoundary = bodyBuffer.indexOf(boundaryBuffer, afterBoundary);
+      const crlfHeaderEnd = bodyBuffer.indexOf(crlfCrlf, afterBoundary);
+      const lfHeaderEnd = bodyBuffer.indexOf(lfLf, afterBoundary);
+
+      let headerEnd = -1;
+      let headerEndLen = 0;
+      if (crlfHeaderEnd !== -1 && (lfHeaderEnd === -1 || crlfHeaderEnd <= lfHeaderEnd)) {
+        headerEnd = crlfHeaderEnd;
+        headerEndLen = 4;
+      } else if (lfHeaderEnd !== -1) {
+        headerEnd = lfHeaderEnd;
+        headerEndLen = 2;
+      }
+
+      if (headerEnd === -1 || (nextBoundary !== -1 && headerEnd > nextBoundary)) {
+        partPos = nextBoundary;
+        continue;
+      }
+
+      sawAnyHeader = true;
+      const headerStr = bodyBuffer.subarray(afterBoundary, headerEnd).toString('utf-8');
+      const contentStart = headerEnd + headerEndLen;
+      let contentEnd = nextBoundary !== -1 ? nextBoundary : bodyBuffer.length;
+      if (nextBoundary !== -1) {
+        if (
+          contentEnd >= contentStart + 2 &&
+          bodyBuffer[contentEnd - 2] === 0x0d &&
+          bodyBuffer[contentEnd - 1] === 0x0a
+        ) {
+          contentEnd -= 2;
+        } else if (contentEnd >= contentStart + 1 && bodyBuffer[contentEnd - 1] === 0x0a) {
+          contentEnd -= 1;
+        }
+      }
+
+      const hasFileFieldName = /\bname="file"/i.test(headerStr);
+      const hasFilename = /\bfilename=/i.test(headerStr);
+      const priority =
+        hasFileFieldName && hasFilename ? 3 : hasFileFieldName ? 2 : hasFilename ? 1 : 0;
+
+      if (priority > chosenPriority) {
+        chosenPart = { headerStr, data: bodyBuffer.subarray(contentStart, contentEnd) };
+        chosenPriority = priority;
+        if (priority === 3) {
+          break;
+        }
+      }
+
+      partPos = nextBoundary;
     }
 
-    if (headerEnd === -1) {
+    if (!sawAnyHeader) {
       throw new ValidationError('Phân đoạn multipart bị hỏng hoặc thiếu phần header');
     }
 
-    const headerStr = bodyBuffer.subarray(startIdx, headerEnd).toString('utf-8');
-    const filenameMatch = headerStr.match(/filename="?([^";\r\n]+)"?/i);
+    if (!chosenPart) {
+      throw new ValidationError(
+        `Không tìm thấy tệp đính kèm. Vui lòng gửi tệp có định dạng .${expectedExtension}`,
+        [{ field: 'file', issue: 'bắt buộc tải lên tệp' }],
+      );
+    }
+
+    const filenameMatch = chosenPart.headerStr.match(/filename="?([^";\r\n]+)"?/i);
     const fileName =
       filenameMatch && filenameMatch[1]
         ? filenameMatch[1].trim().replace(/^["']|["']$/g, '')
@@ -73,25 +136,7 @@ export function extractUploadedFile(req: Request, expectedExtension: 'ics' | 'cs
       ]);
     }
 
-    const contentStart = headerEnd + headerEndLen;
-    const nextBoundary = bodyBuffer.indexOf(boundaryBuffer, contentStart);
-    let contentEnd = bodyBuffer.length;
-    if (nextBoundary !== -1) {
-      contentEnd = nextBoundary;
-      // Trừ đi \r\n hoặc \n ngay trước boundary tiếp theo
-      if (
-        contentEnd >= 2 &&
-        bodyBuffer[contentEnd - 2] === 0x0d &&
-        bodyBuffer[contentEnd - 1] === 0x0a
-      ) {
-        contentEnd -= 2;
-      } else if (contentEnd >= 1 && bodyBuffer[contentEnd - 1] === 0x0a) {
-        contentEnd -= 1;
-      }
-    }
-
-    const fileData = bodyBuffer.subarray(contentStart, contentEnd);
-    return { buffer: fileData, fileName };
+    return { buffer: chosenPart.data, fileName };
   }
 
   // 2. Trường hợp gửi dạng Buffer nhị phân trực tiếp (express.raw)

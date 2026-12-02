@@ -2,6 +2,8 @@ import { pool } from '../../config/db';
 import { BaseRepository, type Queryable } from '../../shared/base-repository';
 import { FixedEvent, type FixedEventKind, type FixedEventSource } from './events.entity';
 
+const CREATE_MANY_CHUNK_SIZE = 500;
+
 export interface UpdateFixedEventFields {
   title?: string;
   kind?: FixedEventKind;
@@ -132,46 +134,55 @@ export class FixedEventRepository extends BaseRepository<FixedEvent> {
   }
 
   /**
-   * Lưu hàng loạt sự kiện cố định trong cùng một transaction.
+   * Lưu hàng loạt sự kiện cố định theo lô trong cùng một transaction để không vượt giới hạn tham số PostgreSQL.
    */
   public async createMany(events: FixedEvent[], db: Queryable): Promise<FixedEvent[]> {
     if (events.length === 0) return [];
 
-    const valueClauses: string[] = [];
-    const params: unknown[] = [];
-    let pIdx = 1;
+    const inserted: FixedEvent[] = [];
 
-    for (const e of events) {
-      valueClauses.push(
-        `($${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++})`,
-      );
-      params.push(
-        e.id,
-        e.userId,
-        e.title,
-        e.kind,
-        e.startsAt.toISOString(),
-        e.endsAt.toISOString(),
-        e.location,
-        e.notes,
-        e.source,
-        e.recurringRuleId,
-        e.importedFileId,
-        e.createdAt.toISOString(),
-        e.updatedAt.toISOString(),
-      );
+    for (let offset = 0; offset < events.length; offset += CREATE_MANY_CHUNK_SIZE) {
+      const chunk = events.slice(offset, offset + CREATE_MANY_CHUNK_SIZE);
+      const valueClauses: string[] = [];
+      const params: unknown[] = [];
+      let pIdx = 1;
+
+      for (const e of chunk) {
+        valueClauses.push(
+          `($${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++})`,
+        );
+        params.push(
+          e.id,
+          e.userId,
+          e.title,
+          e.kind,
+          e.startsAt.toISOString(),
+          e.endsAt.toISOString(),
+          e.location,
+          e.notes,
+          e.source,
+          e.recurringRuleId,
+          e.importedFileId,
+          e.createdAt.toISOString(),
+          e.updatedAt.toISOString(),
+        );
+      }
+
+      const query = `
+        INSERT INTO ${this.tableName} (
+          id, user_id, title, kind, starts_at, ends_at, location, notes,
+          source, recurring_rule_id, imported_file_id, created_at, updated_at
+        ) VALUES ${valueClauses.join(', ')}
+        RETURNING *
+      `;
+
+      const res = await db.query(query, params);
+      for (const row of res.rows) {
+        inserted.push(this.toEntity(row as Record<string, unknown>));
+      }
     }
 
-    const query = `
-      INSERT INTO ${this.tableName} (
-        id, user_id, title, kind, starts_at, ends_at, location, notes,
-        source, recurring_rule_id, imported_file_id, created_at, updated_at
-      ) VALUES ${valueClauses.join(', ')}
-      RETURNING *
-    `;
-
-    const res = await db.query(query, params);
-    return res.rows.map((row) => this.toEntity(row as Record<string, unknown>));
+    return inserted;
   }
 
   /**
