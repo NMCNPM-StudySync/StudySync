@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../../src/contexts';
-import { ApiError, apiClient } from '../../src/services/apiClient';
+import { ApiError, SESSION_EXPIRED_EVENT, apiClient } from '../../src/services/apiClient';
 import { tokenStorage } from '../../src/services/tokenStorage';
 import type { AuthResponseData, User } from '../../src/types/auth';
 
@@ -157,6 +157,46 @@ describe('AuthContext & useAuth', () => {
 
     expect(result.current.isAuthenticated).toBe(false);
     expect(result.current.token).toBeNull();
+    expect(result.current.user).toBeNull();
+  });
+
+  it('token hết hạn khi tab vẫn mở: tự đăng xuất đúng thời điểm, không cần request', () => {
+    vi.useFakeTimers();
+    try {
+      tokenStorage.setAuth('short-token', mockUser, new Date(Date.now() + 60_000).toISOString());
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
+      });
+      expect(result.current.isAuthenticated).toBe(true);
+
+      act(() => {
+        vi.advanceTimersByTime(59_000);
+      });
+      expect(result.current.isAuthenticated).toBe(true);
+
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(result.current.isAuthenticated).toBe(false);
+      expect(result.current.user).toBeNull();
+      expect(tokenStorage.getRawToken()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('nhận sự kiện hết phiên từ apiClient: dọn state đăng nhập', () => {
+    tokenStorage.setAuth(mockAuthData.token, mockAuthData.user, mockAuthData.expiresAt);
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
+    });
+    expect(result.current.isAuthenticated).toBe(true);
+
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+
+    expect(result.current.isAuthenticated).toBe(false);
     expect(result.current.user).toBeNull();
   });
 
