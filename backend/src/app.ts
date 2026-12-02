@@ -1,5 +1,6 @@
 import express, { type RequestHandler } from 'express';
 import { env } from './config/env';
+import { createCorsMiddleware } from './middlewares/cors';
 import { errorHandler } from './middlewares/error-handler';
 import { notFoundHandler } from './middlewares/not-found-handler';
 import type { ApiRouterOptions } from './routes/api';
@@ -13,22 +14,8 @@ export type AppOptions = ApiRouterOptions & {
 export function createApp(options?: AppOptions) {
   const app = express();
 
-  // Basic CORS support adhering to env.corsOrigin
-  app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', env.corsOrigin);
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.header(
-      'Access-Control-Allow-Headers',
-      'Origin, X-Requested-With, Content-Type, Accept, Authorization',
-    );
-
-    if (req.method === 'OPTIONS') {
-      res.sendStatus(204);
-      return;
-    }
-
-    next();
-  });
+  // CORS theo danh sách origin trong env.corsOrigin (xem middlewares/cors.ts)
+  app.use(createCorsMiddleware(env.corsOrigin));
 
   app.use(express.json());
 

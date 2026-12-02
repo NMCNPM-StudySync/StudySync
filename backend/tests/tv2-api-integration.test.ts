@@ -896,9 +896,10 @@ describe('TV2 End-to-End API Integration', () => {
     });
 
     it('tạo việc có hạn chót trong quá khứ trả về cảnh báo DEADLINE_PASSED (BR-04)', async () => {
+      const pastDueAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const res = await request(app).post('/api/tasks').set('x-user-id', testUserId).send({
         title: 'Nộp báo cáo M3',
-        dueAt: '2026-11-10T17:00:00.000Z', // trong quá khứ
+        dueAt: pastDueAt,
       });
 
       expect(res.status).toBe(201);

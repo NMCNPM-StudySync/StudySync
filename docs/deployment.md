@@ -114,7 +114,7 @@ Bảng 4.1: Danh mục biến môi trường cấu hình tại Render
 | `PGSSLMODE` | `require` | Config | Bắt buộc mã hóa kết nối bảo mật qua SSL. |
 | `JWT_SECRET` | *(Chuỗi ngẫu nhiên >= 32 ký tự)* | Secret | Khóa bí mật dùng để ký và xác thực token JWT đăng nhập của người dùng. |
 | `JWT_EXPIRES_IN` | `7d` | Config | Thời hạn sống của phiên đăng nhập (mặc định 7 ngày). |
-| `CORS_ORIGIN` | `https://studysync-frontend-zeta.vercel.app` | Config | Tên miền frontend chính thức được phép gửi yêu cầu API kèm cookie/credentials. Lưu ý chỉ điền đúng 1 origin duy nhất (không có dấu `/` ở cuối) vì Module TV1 dùng biến này để ghép đường dẫn liên kết mời nhóm `inviteUrl` (theo `docs/api.md`). Tên biến `CORS_ORIGIN` được dùng trong mã nguồn backend (`src/config/environment.ts`) tương ứng với mô tả biến `FRONTEND_URL` trong Issue #126. |
+| `CORS_ORIGIN` | `https://studysync-frontend-zeta.vercel.app` | Config | Tên miền frontend chính thức được phép gửi yêu cầu API. Hệ thống hiện xác thực bằng Bearer JWT (header `Authorization`), cookie chỉ dùng cho `/auth/refresh` khi backend hỗ trợ; backend trả `Access-Control-Allow-Credentials: true` chỉ cho origin khớp chính xác. Production cấm `*` (kể cả trộn trong danh sách). Nên chỉ điền đúng 1 origin (không có dấu `/` ở cuối) vì Module TV1 dùng biến này để ghép đường dẫn liên kết mời nhóm `inviteUrl` (theo `docs/api.md`). Tên biến `CORS_ORIGIN` được dùng trong mã nguồn backend (`src/config/environment.ts`) tương ứng với mô tả biến `FRONTEND_URL` trong Issue #126. |
 | `APP_TIMEZONE` | `Asia/Ho_Chi_Minh` | Config | Quy định múi giờ nhập liệu và hiển thị của ứng dụng theo BR-07. |
 | `MAX_IMPORT_FILE_MB` | `5` | Config | Giới hạn dung lượng tối đa của tệp nạp thời khóa biểu `.ics` và `.csv` theo BR-05. |
 

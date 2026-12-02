@@ -26,13 +26,15 @@ const mockCurrentUser = {
   displayName: 'Trung Kiên',
 };
 
+const daysFromNowIso = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
+
 const mockCards: KanbanCard[] = [
   {
     id: 'card-1',
     groupId: 'test-group',
     title: 'Viết tài liệu kiến trúc',
     status: 'todo',
-    dueAt: '2026-12-01T10:00:00.000Z',
+    dueAt: daysFromNowIso(7),
     assignedToUserId: 'user-001',
     assignedToDisplayName: 'Trung Kiên',
     createdByUserId: 'user-001',
@@ -45,7 +47,7 @@ const mockCards: KanbanCard[] = [
     groupId: 'test-group',
     title: 'Phát triển backend API',
     status: 'in_progress',
-    dueAt: '2026-11-15T10:00:00.000Z', // Overdue
+    dueAt: daysFromNowIso(-3), // Overdue
     assignedToUserId: 'user-002',
     assignedToDisplayName: 'Lê Huyền Anh Thư',
     createdByUserId: 'user-002',
@@ -58,7 +60,7 @@ const mockCards: KanbanCard[] = [
     groupId: 'test-group',
     title: 'Thiết kế giao diện Figma',
     status: 'done',
-    dueAt: '2026-11-30T10:00:00.000Z',
+    dueAt: daysFromNowIso(5),
     assignedToUserId: null,
     assignedToDisplayName: null,
     createdByUserId: 'user-001',
@@ -201,7 +203,7 @@ describe('KanbanPage Integration Tests', () => {
       groupId: 'test-group',
       title: 'Thẻ việc mới được thêm',
       status: 'todo',
-      dueAt: '2026-12-05T10:00:00.000Z',
+      dueAt: daysFromNowIso(10),
       assignedToUserId: null,
       assignedToDisplayName: null,
       createdByUserId: 'user-001',
