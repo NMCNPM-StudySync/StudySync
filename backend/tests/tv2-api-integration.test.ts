@@ -481,9 +481,10 @@ describe('TV2 End-to-End API Integration', () => {
   // -------------------------------------------------------------------------
   describe('Endpoints /api/tasks (BR-04, BR-07, BR-08)', () => {
     it('tạo việc cần làm mới gán thời lượng mặc định 60 phút trả về 201 (BR-04)', async () => {
+      const futureDueAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       const res = await request(app).post('/api/tasks').set('x-user-id', testUserId).send({
         title: 'Hoàn thành bài tập tuần 5',
-        dueAt: '2026-11-30T17:00:00.000Z',
+        dueAt: futureDueAt,
         // không gửi durationMinutes
       });
 
@@ -496,9 +497,10 @@ describe('TV2 End-to-End API Integration', () => {
     });
 
     it('tạo việc có hạn chót trong quá khứ trả về cảnh báo DEADLINE_PASSED (BR-04)', async () => {
+      const pastDueAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const res = await request(app).post('/api/tasks').set('x-user-id', testUserId).send({
         title: 'Nộp báo cáo M3',
-        dueAt: '2026-11-10T17:00:00.000Z', // trong quá khứ
+        dueAt: pastDueAt,
       });
 
       expect(res.status).toBe(201);
