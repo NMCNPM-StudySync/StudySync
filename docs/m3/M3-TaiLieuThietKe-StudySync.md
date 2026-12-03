@@ -979,7 +979,7 @@ Luồng tương tác chính:
 1. Khi sinh viên mở tab Lịch, giao diện gọi `GET /api/schedule/week?weekStart=...` để lấy sự kiện cố định, việc cần làm trong tuần và khung giờ học đã xếp.
 2. Để nạp thời khóa biểu, sinh viên bấm Nhập lịch để chuyển sang trang `/calendar/import` (Hình 5.2), chọn hoặc kéo thả tệp `.ics`. Giao diện kiểm tra sơ bộ phần mở rộng `.ics` và dung lượng tối đa 5 MB ngay trên trình duyệt để chặn sớm tệp không hợp lệ trước khi gửi (BR-05). Khi tệp đạt kiểm tra sơ bộ, sinh viên bấm "Tải lên và nạp thời khóa biểu" để gửi một yêu cầu tới `POST /api/events/import/ics`; backend tách tệp, kiểm tra dung lượng phần tệp, phân tích nội dung, kiểm tra trùng lịch rồi ghi toàn bộ sự kiện vào CSDL trong cùng một giao dịch mà không qua bước xem trước.
 3. Khi nạp thành công (`200 OK`), kết quả (tổng số sự kiện đã nạp) và cảnh báo trùng lịch (nếu có) hiển thị ngay tại trang Nhập lịch, sau đó sinh viên bấm "Xem trên lịch tuần" để quay về `/calendar`. Cảnh báo trùng lịch (`FIXED_EVENT_OVERLAP`, BR-01) bao gồm cả sự kiện trùng với sự kiện cố định sẵn có trên lịch cá nhân lẫn các sự kiện trùng thời gian với nhau trong cùng tệp vừa nạp.
-4. Ở tầng API, phản hồi lỗi được tách biệt với bước chặn sơ bộ trên giao diện: trả `400 VALIDATION_ERROR` khi thiếu tệp hoặc sai phần mở rộng, trả `413 FILE_TOO_LARGE` khi phần tệp đã tách vượt 5 MB (5.242.880 byte), và trả `422 FILE_INVALID` (từ chối toàn bộ tệp, không lưu dòng nào) kèm tối đa 20 dòng lỗi đầu tiên (số dòng và lý do) khi cấu trúc hoặc nội dung tệp không hợp lệ (BR-06).
+4. Ở tầng API, phản hồi lỗi được tách biệt với bước chặn sơ bộ trên giao diện: trả `400 VALIDATION_ERROR` khi thiếu tệp, cấu trúc multipart không hợp lệ hoặc tên tệp vượt quá 255 ký tự, trả `413 FILE_TOO_LARGE` khi phần tệp đã tách vượt 5 MB (5.242.880 byte), và trả `422 FILE_INVALID` (từ chối toàn bộ tệp, không lưu dòng nào) kèm tối đa 20 dòng lỗi đầu tiên (số dòng và lý do; bỏ trống trường `line` đối với lỗi cấp tệp như sai phần mở rộng) khi tệp sai phần mở rộng, cấu trúc hoặc nội dung tệp không hợp lệ (BR-06).
 5. Để tạo việc cần làm, sinh viên mở hộp thoại thêm việc và nhập tên việc, hạn chót, độ ưu tiên, độ khó và thời lượng ước tính; khi lưu, giao diện gọi `POST /api/tasks`. Thời lượng để trống được hiểu là 1 giờ (BR-04).
 
 <p align="center"><img src="./images/hinh-6.1.png" alt="Màn hình Lịch tuần" width="100%"></p>
@@ -1175,7 +1175,7 @@ API của StudySync theo kiểu REST, dùng chung các quy ước tại Bảng P
 | `DELETE /api/tasks/{taskId}` | Xóa việc cần làm | US-12 | Chủ tài khoản |
 | `GET /api/schedule/week` | Xem lịch tuần tổng hợp | US-10 | Chủ tài khoản |
 
-Hai endpoint nạp lịch xử lý tệp trong một bước: router tiếp nhận body thô tối đa 10 MB để chừa phần bao `multipart/form-data`, tách tệp và trả `400 VALIDATION_ERROR` nếu thiếu tệp hoặc sai phần mở rộng; tầng service kiểm tra kích thước phần tệp đã tách theo ngưỡng 5.242.880 byte (`413 FILE_TOO_LARGE` nếu vượt), phân tích nội dung tệp (`422 FILE_INVALID` nếu có lỗi, từ chối toàn bộ) và quét trùng lịch (với sự kiện sẵn có trong CSDL lẫn giữa các sự kiện trong cùng tệp) trước khi mở một giao dịch duy nhất để ghi `imported_files` và lưu hàng loạt vào `fixed_events`, rồi trả `200 OK` kèm `warnings` nếu có trùng lịch.
+Hai endpoint nạp lịch xử lý tệp trong một bước: router tiếp nhận body thô tối đa 10 MB để chừa phần bao `multipart/form-data`, tách tệp và trả `400 VALIDATION_ERROR` nếu thiếu tệp, multipart hỏng hoặc tên tệp vượt quá 255 ký tự, trả `422 FILE_INVALID` nếu sai phần mở rộng (bỏ trống trường `line`); tầng service kiểm tra kích thước phần tệp đã tách theo ngưỡng 5.242.880 byte (`413 FILE_TOO_LARGE` nếu vượt), phân tích nội dung tệp (`422 FILE_INVALID` nếu có lỗi, từ chối toàn bộ) và quét trùng lịch (với sự kiện sẵn có trong CSDL lẫn giữa các sự kiện trong cùng tệp) trước khi mở một giao dịch duy nhất để ghi `imported_files` và lưu hàng loạt vào `fixed_events`, rồi trả `200 OK` kèm `warnings` nếu có trùng lịch.
 
 **Bảng PL.6: Endpoint module TV3 - Xếp lịch tự động**
 
@@ -1266,8 +1266,10 @@ FE->>API: POST /api/events/import/ics (multipart/form-data, body thô tối đa 
 API->>API: Xác thực JWT và tách phần tệp từ request
 alt Chưa đăng nhập hoặc token hết hạn
 API-->>FE: 401 UNAUTHORIZED
-else Thiếu tệp hoặc sai phần mở rộng .ics
+else Thiếu tệp, multipart hỏng hoặc tên tệp vượt 255 ký tự
 API-->>FE: 400 VALIDATION_ERROR
+else Sai phần mở rộng .ics
+API-->>FE: 422 FILE_INVALID (bỏ trống trường line)
 else Tách tệp hợp lệ
 API->>SVC: importIcs(userId, fileBuffer, fileName)
 alt fileBuffer.byteLength vượt 5.242.880 byte (BR-05)
