@@ -48,6 +48,7 @@ export interface ProposalListItemDto {
   title: string;
   startsAt: string;
   endsAt: string;
+  location: string | null;
   status: MeetingStatus;
   createdAt: string;
   replacedByProposalId: string | null;
@@ -100,6 +101,7 @@ export interface MyInvitationDto {
   title: string;
   startsAt: string;
   endsAt: string;
+  location: string | null;
   status: InvitationStatus;
   respondedAt: string | null;
 }
@@ -227,6 +229,7 @@ export class MeetingProposalService {
         title: proposal.title,
         startsAt: proposal.startsAt.toISOString(),
         endsAt: proposal.endsAt.toISOString(),
+        location: proposal.location,
         status: proposal.status,
         createdAt: proposal.createdAt.toISOString(),
         replacedByProposalId: replacedByProposalId(proposal, latest),
@@ -398,6 +401,7 @@ export class MeetingProposalService {
         title: row.title,
         startsAt: row.startsAt.toISOString(),
         endsAt: row.endsAt.toISOString(),
+        location: row.location,
         status: row.status,
         respondedAt: iso(row.respondedAt),
       })),

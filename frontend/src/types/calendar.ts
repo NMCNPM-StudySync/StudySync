@@ -45,12 +45,35 @@ export interface CalendarStudySlotDto {
   status: StudySlotStatus;
 }
 
+export interface CalendarMeetingDto {
+  id: string;
+  groupId: string;
+  groupName: string;
+  organizerDisplayName: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  location: string | null;
+  notes: string | null;
+  role: 'organizer' | 'attendee';
+  hasOverlap?: boolean;
+}
+
 export interface WeekScheduleData {
   weekStart: string;
   weekEnd: string;
   fixedEvents: FixedEventDto[];
   tasks: CalendarTaskDto[];
   studySlots: CalendarStudySlotDto[];
+  meetings?: CalendarMeetingDto[];
+}
+
+export interface CalendarMeetingInfo {
+  proposalId: string;
+  groupId: string;
+  groupName: string;
+  organizerDisplayName: string;
+  role: 'organizer' | 'attendee';
 }
 
 export interface ImportCalendarResultDto {
@@ -88,6 +111,7 @@ export interface CalendarGridItem {
   difficulty?: TaskDifficulty;
   durationMinutes?: number;
   studyStatus?: StudySlotStatus;
+  meetingInfo?: CalendarMeetingInfo;
 }
 
 export interface PositionedCalendarItem {

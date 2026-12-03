@@ -34,6 +34,7 @@ import {
   getIsoWeekNumber,
   getMeetingStateMeta,
   getVnMondayDateKey,
+  isSafeHttpUrl,
   MAX_SEARCH_DAYS,
   shiftDateKey,
   splitUpcomingAndHistoryProposals,
@@ -59,6 +60,7 @@ export function MeetingsPage() {
   const [groupDetail, setGroupDetail] = useState<GroupDetail | null>(null);
   const [isLoadingPage, setIsLoadingPage] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Bộ lọc tìm giờ họp chung
   const initialMonday = useMemo(() => getVnMondayDateKey(), []);
@@ -81,7 +83,10 @@ export function MeetingsPage() {
   const [proposals, setProposals] = useState<ProposalListItem[]>([]);
   const [myInvitations, setMyInvitations] = useState<MyInvitation[]>([]);
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
-  const [proposalTab, setProposalTab] = useState<'upcoming' | 'history'>('upcoming');
+  const [proposalTab, setProposalTab] = useState<'upcoming' | 'invitations' | 'history'>(
+    'upcoming',
+  );
+  const [inlineRespondingId, setInlineRespondingId] = useState<string | null>(null);
 
   // Modal & thông báo phản hồi
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -174,6 +179,7 @@ export function MeetingsPage() {
         setGroupDetail(detailRes.data);
         setProposals(proposalsRes.data.proposals);
         setMyInvitations(invitationsRes.data.invitations);
+        setNowMs(Date.now());
 
         // Nhắc việc cá nhân đã gửi theo bảng thông báo U035 trong docs/api.md
         meetingsApi
@@ -208,6 +214,31 @@ export function MeetingsPage() {
       }
     },
     [runSlotSearch, user?.id],
+  );
+
+  const syncMeetingData = useCallback(
+    async (targetGroupId: string, openProposalId?: string | null) => {
+      try {
+        const [proposalsRes, invitationsRes] = await Promise.all([
+          meetingsApi.listMeetingProposals(targetGroupId, 50),
+          meetingsApi.listMyMeetingInvitations(),
+        ]);
+        setProposals(proposalsRes.data.proposals);
+        setMyInvitations(invitationsRes.data.invitations);
+        setNowMs(Date.now());
+
+        if (openProposalId) {
+          const detailRes = await meetingsApi.getMeetingProposalDetail(
+            targetGroupId,
+            openProposalId,
+          );
+          setActiveProposalDetail(detailRes.data);
+        }
+      } catch {
+        // Im lặng khi đồng bộ nền để không làm gián đoạn thao tác hiện tại
+      }
+    },
+    [],
   );
 
   // Tải danh sách nhóm và không gian làm việc khi vào trang hoặc đổi nhóm trên URL
@@ -250,6 +281,33 @@ export function MeetingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeGroupId]);
 
+  // Tự động cập nhật danh sách phản hồi khi người dùng quay lại cửa sổ/tab trình duyệt
+  useEffect(() => {
+    if (!resolvedGroupId || isLoadingPage) return;
+
+    const handleWindowFocus = () => {
+      void syncMeetingData(resolvedGroupId, isDetailModalOpen ? activeProposalDetail?.id : null);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void syncMeetingData(resolvedGroupId, isDetailModalOpen ? activeProposalDetail?.id : null);
+      }
+    };
+
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [
+    resolvedGroupId,
+    isLoadingPage,
+    isDetailModalOpen,
+    activeProposalDetail?.id,
+    syncMeetingData,
+  ]);
+
   const handleGroupSwitch = (nextGroupId: string) => {
     setIsLoadingPage(true);
     setActiveGroupId(nextGroupId);
@@ -289,6 +347,7 @@ export function MeetingsPage() {
       ]);
       setProposals(proposalsRes.data.proposals);
       setMyInvitations(invitationsRes.data.invitations);
+      setNowMs(Date.now());
       setToastMessage({
         type: 'success',
         text: `Đã tạo đề xuất "${res.data.title}" và gửi lời mời đến ${res.data.invitationsSent} thành viên.`,
@@ -301,22 +360,26 @@ export function MeetingsPage() {
     }
   };
 
-  const handleOpenProposalDetail = async (proposalId: string) => {
-    if (!resolvedGroupId) return;
-    setIsDetailModalOpen(true);
-    setIsLoadingDetail(true);
-    setDetailError(null);
-    setRespondError(null);
-    setActiveProposalDetail(null);
-    try {
-      const res = await meetingsApi.getMeetingProposalDetail(resolvedGroupId, proposalId);
-      setActiveProposalDetail(res.data);
-    } catch (err: unknown) {
-      setDetailError(err instanceof ApiError ? err.message : 'Không thể tải chi tiết buổi họp');
-    } finally {
-      setIsLoadingDetail(false);
-    }
-  };
+  const handleOpenProposalDetail = useCallback(
+    async (proposalId: string) => {
+      if (!resolvedGroupId) return;
+      setIsDetailModalOpen(true);
+      setIsLoadingDetail(true);
+      setDetailError(null);
+      setRespondError(null);
+      setActiveProposalDetail(null);
+      try {
+        const res = await meetingsApi.getMeetingProposalDetail(resolvedGroupId, proposalId);
+        setActiveProposalDetail(res.data);
+        setNowMs(Date.now());
+      } catch (err: unknown) {
+        setDetailError(err instanceof ApiError ? err.message : 'Không thể tải chi tiết buổi họp');
+      } finally {
+        setIsLoadingDetail(false);
+      }
+    },
+    [resolvedGroupId],
+  );
 
   const handleRespondFromDetail = async (
     proposalId: string,
@@ -336,7 +399,9 @@ export function MeetingsPage() {
       setToastMessage({
         type: 'success',
         text:
-          response === 'accepted' ? 'Đã xác nhận tham gia buổi họp.' : 'Đã từ chối lời mời họp.',
+          response === 'accepted'
+            ? 'Đã xác nhận tham gia buổi họp và tự động hiển thị trên lịch tuần cá nhân.'
+            : 'Đã từ chối lời mời họp.',
       });
       try {
         const [detailRes, proposalsRes, invitationsRes] = await Promise.all([
@@ -347,6 +412,7 @@ export function MeetingsPage() {
         setActiveProposalDetail(detailRes.data);
         setProposals(proposalsRes.data.proposals);
         setMyInvitations(invitationsRes.data.invitations);
+        setNowMs(Date.now());
       } catch {
         setRespondError(
           'Đã ghi nhận phản hồi, nhưng chưa tải lại được dữ liệu mới nhất. Vui lòng đóng và mở lại.',
@@ -359,25 +425,43 @@ export function MeetingsPage() {
     }
   };
 
-  const handleRespondInvitation = async (
-    invitation: MyInvitation,
-    response: InvitationResponse,
-  ) => {
-    await meetingsApi.respondMeetingInvitation(
-      invitation.groupId,
-      invitation.proposalId,
-      invitation.invitationId,
-      response,
-    );
-    setToastMessage({
-      type: 'success',
-      text: response === 'accepted' ? 'Đã xác nhận tham gia buổi họp.' : 'Đã từ chối lời mời họp.',
-    });
-    const invitationsRes = await meetingsApi.listMyMeetingInvitations();
-    setMyInvitations(invitationsRes.data.invitations);
-    if (resolvedGroupId) {
-      const proposalsRes = await meetingsApi.listMeetingProposals(resolvedGroupId, 50);
-      setProposals(proposalsRes.data.proposals);
+  const handleRespondInvitation = useCallback(
+    async (invitation: MyInvitation, response: InvitationResponse) => {
+      await meetingsApi.respondMeetingInvitation(
+        invitation.groupId,
+        invitation.proposalId,
+        invitation.invitationId,
+        response,
+      );
+      setToastMessage({
+        type: 'success',
+        text:
+          response === 'accepted'
+            ? 'Đã xác nhận tham gia buổi họp và tự động hiển thị trên lịch tuần cá nhân.'
+            : 'Đã từ chối lời mời họp.',
+      });
+      const invitationsRes = await meetingsApi.listMyMeetingInvitations();
+      setMyInvitations(invitationsRes.data.invitations);
+      setNowMs(Date.now());
+      if (resolvedGroupId) {
+        const proposalsRes = await meetingsApi.listMeetingProposals(resolvedGroupId, 50);
+        setProposals(proposalsRes.data.proposals);
+      }
+    },
+    [resolvedGroupId],
+  );
+
+  const handleInlineRespond = async (invitation: MyInvitation, response: InvitationResponse) => {
+    setInlineRespondingId(invitation.invitationId);
+    try {
+      await handleRespondInvitation(invitation, response);
+    } catch (err: unknown) {
+      setToastMessage({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Không thể cập nhật phản hồi lời mời.',
+      });
+    } finally {
+      setInlineRespondingId(null);
     }
   };
 
@@ -409,8 +493,8 @@ export function MeetingsPage() {
   };
 
   const { upcoming: upcomingProposals, history: historyProposals } = useMemo(
-    () => splitUpcomingAndHistoryProposals(proposals),
-    [proposals],
+    () => splitUpcomingAndHistoryProposals(proposals, new Date(nowMs)),
+    [proposals, nowMs],
   );
   const displayedProposals = proposalTab === 'upcoming' ? upcomingProposals : historyProposals;
   const weekNumber = getIsoWeekNumber(fromDateKey);
@@ -428,6 +512,24 @@ export function MeetingsPage() {
         ? myInvitations.filter((inv) => inv.groupId === resolvedGroupId)
         : myInvitations,
     [myInvitations, resolvedGroupId],
+  );
+
+  const pendingInvitations = useMemo(
+    () =>
+      myInvitations.filter(
+        (inv) => inv.status === 'pending' && new Date(inv.startsAt).getTime() > nowMs,
+      ),
+    [myInvitations, nowMs],
+  );
+
+  const otherInvitations = useMemo(() => {
+    const pendingSet = new Set(pendingInvitations.map((inv) => inv.invitationId));
+    return myInvitations.filter((inv) => !pendingSet.has(inv.invitationId));
+  }, [myInvitations, pendingInvitations]);
+
+  const myInvitationByProposalId = useMemo(
+    () => new Map(myInvitations.map((inv) => [inv.proposalId, inv])),
+    [myInvitations],
   );
 
   // 1. Trạng thái Loading toàn trang (Skeleton Screen theo Mục 6.3.2 M3)
@@ -758,7 +860,7 @@ export function MeetingsPage() {
 
       {/* Bố cục chính 2 cột (Desktop 12 cột: 8 trái / 4 phải theo Mục 6.1 M3 & Figma Node 15:2) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* CỘT TRÁI (8 cột): Heatmap + Khung giờ gợi ý + Danh sách cuộc họp */}
+        {/* CỘT TRÁI (8 cột): Heatmap + Khung giờ gợi ý + Danh sách cuộc họp & lời mời */}
         <div className="space-y-6 lg:col-span-8">
           {isOrganizer && hasEnoughMembers && (
             <>
@@ -922,20 +1024,26 @@ export function MeetingsPage() {
             </>
           )}
 
-          {/* Danh sách cuộc họp sắp tới và lịch sử cuộc họp */}
+          {/* Danh sách cuộc họp sắp tới, lời mời chờ phản hồi và lịch sử cuộc họp */}
           <Card className="shadow-sm">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-heading text-base font-bold text-brand-navy">
-                  Cuộc họp của nhóm
+                  Cuộc họp &amp; Lời mời
                 </h2>
                 <p className="text-xs text-brand-muted">
-                  Theo dõi trạng thái phản hồi của các buổi họp đã đề xuất.
+                  Theo dõi trạng thái phản hồi và xác nhận tham gia các buổi họp nhóm.
                 </p>
               </div>
-              <div className="inline-flex rounded-xl bg-brand-bg p-1">
+              <div
+                role="tablist"
+                aria-label="Danh mục cuộc họp và lời mời"
+                className="inline-flex flex-wrap rounded-xl bg-brand-bg p-1 gap-0.5"
+              >
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={proposalTab === 'upcoming'}
                   onClick={() => setProposalTab('upcoming')}
                   className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                     proposalTab === 'upcoming'
@@ -943,10 +1051,25 @@ export function MeetingsPage() {
                       : 'text-brand-muted hover:text-brand-navy'
                   }`}
                 >
-                  Sắp tới ({upcomingProposals.length})
+                  Cuộc họp sắp tới ({upcomingProposals.length})
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={proposalTab === 'invitations'}
+                  onClick={() => setProposalTab('invitations')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    proposalTab === 'invitations'
+                      ? 'bg-white text-brand-primary shadow-sm'
+                      : 'text-brand-muted hover:text-brand-navy'
+                  }`}
+                >
+                  Lời mời chờ phản hồi ({pendingInvitations.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={proposalTab === 'history'}
                   onClick={() => setProposalTab('history')}
                   className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                     proposalTab === 'history'
@@ -959,7 +1082,157 @@ export function MeetingsPage() {
               </div>
             </div>
 
-            {displayedProposals.length === 0 ? (
+            {proposalTab === 'invitations' ? (
+              pendingInvitations.length === 0 && otherInvitations.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-brand-borderDefault bg-brand-bg/40 px-4 py-8 text-center">
+                  <p className="font-heading text-sm font-bold text-brand-navy">
+                    Không có lời mời họp nào đang chờ phản hồi
+                  </p>
+                  <p className="mt-1 text-xs text-brand-muted">
+                    Khi Người tổ chức họp gửi lời mời mới, bạn có thể xác nhận tham gia hoặc từ chối
+                    ngay tại đây.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {pendingInvitations.length === 0 ? (
+                    <p className="rounded-xl bg-brand-bg/50 px-3.5 py-3 text-xs text-brand-muted">
+                      Bạn đã phản hồi tất cả lời mời hiện tại.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {pendingInvitations.map((inv) => {
+                        const meta = getInvitationStatusMeta(inv.status);
+                        const isBusyAction = inlineRespondingId === inv.invitationId;
+                        return (
+                          <div
+                            key={inv.invitationId}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-warningText/25 bg-white p-4 shadow-sm"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="default">{inv.groupName}</Badge>
+                                <Badge variant={meta.variant}>{meta.label}</Badge>
+                              </div>
+                              <h3 className="font-heading text-sm font-bold text-brand-navy">
+                                {inv.title}
+                              </h3>
+                              <p className="text-xs font-semibold text-brand-primary">
+                                {formatSlotTimeVn(inv.startsAt, inv.endsAt)}
+                              </p>
+                              {inv.location && (
+                                <p className="text-xs text-brand-slate">
+                                  Địa điểm:{' '}
+                                  {isSafeHttpUrl(inv.location) ? (
+                                    <a
+                                      href={inv.location.trim()}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-semibold text-brand-primary underline break-all hover:text-brand-hover"
+                                    >
+                                      {inv.location.trim()}
+                                    </a>
+                                  ) : (
+                                    <span className="font-medium text-brand-navy">
+                                      {inv.location}
+                                    </span>
+                                  )}
+                                </p>
+                              )}
+                              <p className="text-xs text-brand-muted">
+                                Người mời: {inv.organizerDisplayName}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                isLoading={isBusyAction}
+                                onClick={() => void handleInlineRespond(inv, 'accepted')}
+                              >
+                                Chấp nhận
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                isLoading={isBusyAction}
+                                onClick={() => void handleInlineRespond(inv, 'declined')}
+                              >
+                                Từ chối
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {otherInvitations.length > 0 && (
+                    <div className="space-y-2.5 pt-2 border-t border-brand-borderDefault/60">
+                      <p className="text-xs font-bold text-brand-slate">
+                        Lời mời đã phản hồi / đã thay thế ({otherInvitations.length})
+                      </p>
+                      {otherInvitations.map((inv) => {
+                        const meta = getInvitationStatusMeta(inv.status);
+                        const isExpired = new Date(inv.startsAt).getTime() <= nowMs;
+                        const canChange = inv.status !== 'superseded' && !isExpired;
+                        const isBusyAction = inlineRespondingId === inv.invitationId;
+                        return (
+                          <div
+                            key={inv.invitationId}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-borderDefault/70 bg-brand-bg/30 p-3.5"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-bold text-brand-navy">
+                                  {inv.title}
+                                </span>
+                                <Badge variant={meta.variant}>{meta.label}</Badge>
+                              </div>
+                              <p className="text-xs text-brand-primary font-semibold">
+                                {formatSlotTimeVn(inv.startsAt, inv.endsAt)}
+                              </p>
+                              <p className="text-[11px] text-brand-muted">
+                                {inv.groupName} · Người mời: {inv.organizerDisplayName}
+                              </p>
+                              {inv.status === 'superseded' && (
+                                <p className="text-[11px] text-brand-muted">
+                                  Lời mời đã được thay bằng giờ mới.
+                                </p>
+                              )}
+                            </div>
+                            {canChange && (
+                              <div className="flex items-center gap-2 shrink-0">
+                                {inv.status !== 'accepted' && (
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    isLoading={isBusyAction}
+                                    onClick={() => void handleInlineRespond(inv, 'accepted')}
+                                  >
+                                    Chấp nhận
+                                  </Button>
+                                )}
+                                {inv.status !== 'declined' && (
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    isLoading={isBusyAction}
+                                    onClick={() => void handleInlineRespond(inv, 'declined')}
+                                  >
+                                    Từ chối
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            ) : displayedProposals.length === 0 ? (
               <div className="rounded-xl border border-dashed border-brand-borderDefault bg-brand-bg/40 px-4 py-8 text-center">
                 <p className="font-heading text-sm font-bold text-brand-navy">
                   {proposalTab === 'upcoming'
@@ -984,13 +1257,17 @@ export function MeetingsPage() {
                         item.summary.totalCount,
                       )
                     : null;
+                  const selfInvitation = myInvitationByProposalId.get(item.id);
+                  const selfMeta = selfInvitation
+                    ? getInvitationStatusMeta(selfInvitation.status)
+                    : null;
 
                   return (
                     <div
                       key={item.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-borderDefault/70 bg-white p-4 hover:border-brand-primary/50 transition-colors"
                     >
-                      <div className="space-y-1">
+                      <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-heading text-sm font-bold text-brand-navy">
                             {item.title}
@@ -998,14 +1275,52 @@ export function MeetingsPage() {
                           {summaryMeta && (
                             <Badge variant={summaryMeta.variant}>{summaryMeta.label}</Badge>
                           )}
-                          {item.viewScope === 'self' && <Badge variant="neutral">Cá nhân</Badge>}
+                          {item.viewScope === 'self' && selfMeta ? (
+                            <Badge variant={selfMeta.variant}>{selfMeta.label}</Badge>
+                          ) : (
+                            item.viewScope === 'self' && <Badge variant="neutral">Cá nhân</Badge>
+                          )}
                         </div>
                         <p className="text-xs font-semibold text-brand-primary">
                           {formatSlotTimeVn(item.startsAt, item.endsAt)}
                         </p>
+                        {item.location && (
+                          <p className="text-xs text-brand-slate">
+                            Địa điểm:{' '}
+                            {isSafeHttpUrl(item.location) ? (
+                              <a
+                                href={item.location.trim()}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-brand-primary underline break-all hover:text-brand-hover"
+                              >
+                                {item.location.trim()}
+                              </a>
+                            ) : (
+                              item.location
+                            )}
+                          </p>
+                        )}
                         <p className="text-xs text-brand-muted">
                           Người tổ chức: {item.organizerDisplayName}
                         </p>
+                        {item.summary && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <Badge variant="success">
+                              Đã xác nhận: {item.summary.confirmedCount}
+                            </Badge>
+                            {item.summary.pendingCount > 0 && (
+                              <Badge variant="warning">
+                                Chờ phản hồi: {item.summary.pendingCount}
+                              </Badge>
+                            )}
+                            {item.summary.declinedCount > 0 && (
+                              <Badge variant="danger">
+                                Đã từ chối: {item.summary.declinedCount}
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                         {item.declinedMembers && item.declinedMembers.length > 0 && (
                           <p className="text-xs font-medium text-brand-alertText">
                             Đã từ chối: {item.declinedMembers.map((d) => d.displayName).join(', ')}
@@ -1241,6 +1556,11 @@ export function MeetingsPage() {
           respondError={respondError}
           currentUserId={user?.id ?? ''}
           isOrganizer={isOrganizer}
+          onRefresh={() => {
+            if (activeProposalDetail) {
+              void handleOpenProposalDetail(activeProposalDetail.id);
+            }
+          }}
           onChooseOtherSlot={() => {
             setIsDetailModalOpen(false);
             if (resolvedGroupId) {
