@@ -31,19 +31,19 @@ export function DeleteConfirmModal({
       size="sm"
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={isLoading}>
+          <Button variant="secondary" type="button" onClick={onClose} disabled={isLoading}>
             Hủy
           </Button>
-          <Button variant="danger" onClick={onConfirm} isLoading={isLoading}>
+          <Button variant="danger" type="button" onClick={onConfirm} isLoading={isLoading}>
             Xóa vĩnh viễn
           </Button>
         </div>
       }
     >
       <div className="flex flex-col gap-3 py-2 text-sm text-brand-slate">
-        <p>
+        <p className="break-words">
           Bạn có chắc chắn muốn xóa thẻ{' '}
-          <strong className="text-brand-navy font-semibold">"{cardTitle}"</strong> không?
+          <strong className="text-brand-navy font-semibold break-all">"{cardTitle}"</strong> không?
         </p>
         <p className="text-xs text-brand-alertText bg-brand-alert p-2.5 rounded-lg border border-brand-alertText/20">
           ⚠ Thao tác này sẽ xóa vĩnh viễn thẻ khỏi cơ sở dữ liệu và không thể khôi phục (HTTP 204 No

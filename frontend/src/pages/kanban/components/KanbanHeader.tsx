@@ -2,13 +2,17 @@
  * Header cho Bảng Kanban
  *
  * Tham chiếu Figma Node 16:2 (Kanban Board Header)
- * Issue #142 — Người viết: Kiên (tkien-ngdinh)
+ * Issue #142, #197 — Người viết: Kiên (tkien-ngdinh)
  */
 
 import { Button } from '../../../components/ui/Button';
+import type { GroupSummary } from '../../../types/kanban';
 
 interface KanbanHeaderProps {
   groupName?: string;
+  groups?: GroupSummary[];
+  activeGroupId?: string;
+  onSelectGroup?: (groupId: string) => void;
   memberCount: number;
   totalCards: number;
   onOpenCreateModal: () => void;
@@ -16,18 +20,38 @@ interface KanbanHeaderProps {
 
 export function KanbanHeader({
   groupName = 'Nhóm làm việc',
+  groups = [],
+  activeGroupId = '',
+  onSelectGroup,
   memberCount,
   totalCards,
   onOpenCreateModal,
 }: KanbanHeaderProps) {
+  const showGroupSwitcher = groups.length > 1 && Boolean(onSelectGroup);
+
   return (
     <div className="flex flex-col gap-4">
       {/* Tiêu đề & Nút Tạo thẻ */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-primary pb-1">
-            <span>{groupName}</span>
+          {/* Breadcrumb & Bộ chuyển nhóm nhanh */}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-brand-primary pb-1">
+            {showGroupSwitcher ? (
+              <select
+                aria-label="Chọn nhóm học tập"
+                value={activeGroupId}
+                onChange={(e) => onSelectGroup?.(e.target.value)}
+                className="cursor-pointer rounded-md border border-brand-borderDefault bg-white px-2 py-0.5 text-xs font-semibold text-brand-primary outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
+              >
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span>{groupName}</span>
+            )}
             <span className="text-brand-slate">/</span>
             <span className="text-brand-navy">Kanban</span>
           </div>
@@ -88,7 +112,12 @@ export function KanbanHeader({
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Công việc
           </span>
-          <span className="font-heading font-bold text-sm text-brand-navy">{totalCards} thẻ</span>
+          <span
+            className="font-heading font-bold text-sm text-brand-navy"
+            data-testid="kanban-total-cards"
+          >
+            {totalCards} thẻ
+          </span>
           <span className="text-brand-muted text-[11px]">Trong bảng Kanban</span>
         </div>
 

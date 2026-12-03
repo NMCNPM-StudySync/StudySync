@@ -2,7 +2,7 @@
  * Modal Tạo mới và Chi tiết / Chỉnh sửa Thẻ Kanban
  *
  * Tham chiếu Figma Node 184:1951 và Quy định BR-04, BR-07, BR-08
- * Issue #142 — Người viết: Kiên (tkien-ngdinh)
+ * Issue #142, #197 — Người viết: Kiên (tkien-ngdinh)
  */
 
 import { useState } from 'react';
@@ -16,6 +16,11 @@ import type {
   CreateCardPayload,
   UpdateCardPayload,
 } from '../../../types/kanban';
+import {
+  codePointLength,
+  KANBAN_CARD_TITLE_MAX_LENGTH,
+  normalizeName,
+} from '../../../utils/name-validation';
 import { formatVietnamDateTime } from '../../../utils/vietnam-time';
 
 interface CardModalProps {
@@ -36,6 +41,7 @@ interface CardModalProps {
 function toDatetimeLocalVn(isoUtcString: string): string {
   try {
     const d = new Date(isoUtcString);
+    if (Number.isNaN(d.getTime())) return '';
     const fmt = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Ho_Chi_Minh',
       year: 'numeric',
@@ -55,9 +61,10 @@ function toDatetimeLocalVn(isoUtcString: string): string {
 }
 
 /** Chuyển đổi chuỗi datetime-local theo giờ VN sang ISO 8601 UTC */
-function datetimeLocalVnToIsoUtc(localString: string): string {
+function datetimeLocalVnToIsoUtc(localString: string): string | null {
   const normalized = localString.length === 16 ? `${localString}:00` : localString;
   const date = new Date(`${normalized}+07:00`);
+  if (Number.isNaN(date.getTime())) return null;
   return date.toISOString();
 }
 
@@ -110,15 +117,18 @@ export function CardModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentTime] = useState(() => Date.now());
 
-  // Kiểm tra BR-08 (Độ dài tiêu đề thẻ 1–200 ký tự sau khi chuẩn hóa NFC)
+  const titleCodePoints = codePointLength(normalizeName(title));
+
+  // Kiểm tra BR-08: chuẩn hóa NFC, trim và đếm theo Unicode code point (1–200)
   const validateTitle = (value: string): boolean => {
-    const normalized = value.normalize('NFC').trim();
-    if (normalized.length === 0) {
+    const normalized = normalizeName(value);
+    const length = codePointLength(normalized);
+    if (length === 0) {
       setTitleError('Vui lòng nhập tên thẻ hợp lệ');
       return false;
     }
-    if (normalized.length > 200) {
-      setTitleError('Tên thẻ không được vượt quá 200 ký tự (BR-08)');
+    if (length > KANBAN_CARD_TITLE_MAX_LENGTH) {
+      setTitleError(`Tên thẻ không được vượt quá ${KANBAN_CARD_TITLE_MAX_LENGTH} ký tự`);
       return false;
     }
     setTitleError(null);
@@ -126,8 +136,8 @@ export function CardModal({
   };
 
   const validateDueAt = (value: string): boolean => {
-    if (!value || value.trim().length === 0) {
-      setDueAtError('Vui lòng chọn đầy đủ ngày và giờ cho hạn chót (BR-04)');
+    if (!value || value.trim().length === 0 || !datetimeLocalVnToIsoUtc(value)) {
+      setDueAtError('Vui lòng chọn đầy đủ ngày và giờ cho hạn chót');
       return false;
     }
     setDueAtError(null);
@@ -135,9 +145,9 @@ export function CardModal({
   };
 
   // Cảnh báo nếu hạn chót đã qua
-  const isOverdueWarning = Boolean(
-    dueAtLocal && new Date(datetimeLocalVnToIsoUtc(dueAtLocal)).getTime() < currentTime,
-  );
+  const parsedDueIso = dueAtLocal ? datetimeLocalVnToIsoUtc(dueAtLocal) : null;
+  const parsedDueMs = parsedDueIso ? new Date(parsedDueIso).getTime() : NaN;
+  const isOverdueWarning = Number.isFinite(parsedDueMs) && parsedDueMs < currentTime;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -146,10 +156,12 @@ export function CardModal({
     const isDueAtValid = validateDueAt(dueAtLocal);
     if (!isTitleValid || !isDueAtValid) return;
 
+    const isoUtc = datetimeLocalVnToIsoUtc(dueAtLocal);
+    if (!isoUtc) return;
+
     try {
       setIsSubmitting(true);
-      const isoUtc = datetimeLocalVnToIsoUtc(dueAtLocal);
-      const normalizedTitle = title.normalize('NFC').trim();
+      const normalizedTitle = normalizeName(title);
 
       if (!isEditing) {
         // Tạo thẻ mới (US-29)
@@ -167,7 +179,7 @@ export function CardModal({
         onClose();
       }
     } catch {
-      // Lỗi đã được xử lý hoặc hiển thị qua toast
+      // Lỗi đã được xử lý và hiển thị qua toast tại KanbanPage
     } finally {
       setIsSubmitting(false);
     }
@@ -179,6 +191,8 @@ export function CardModal({
       setIsSubmitting(true);
       setSubmittingStatus(newStatus);
       await onStatusChange(card.id, newStatus);
+    } catch {
+      // Lỗi đã được xử lý và hoàn tác trạng thái tại KanbanPage
     } finally {
       setIsSubmitting(false);
       setSubmittingStatus(null);
@@ -192,6 +206,8 @@ export function CardModal({
       setSubmittingAssigneeId(newAssigneeId);
       const targetUserId = newAssigneeId ? newAssigneeId : null;
       await onAssign(card.id, targetUserId);
+    } catch {
+      // Lỗi đã được xử lý và hoàn tác người phụ trách tại KanbanPage
     } finally {
       setIsSubmitting(false);
       setSubmittingAssigneeId(null);
@@ -250,16 +266,17 @@ export function CardModal({
         <div>
           <div className="flex items-center justify-between pb-1">
             <label htmlFor="card-title" className="font-semibold text-brand-navy">
-              Tên thẻ công việc <span className="text-red-500">*</span>
+              Tên thẻ công việc <span className="text-brand-alertText">*</span>
             </label>
             <span
+              data-testid="card-title-counter"
               className={`text-xs ${
-                title.normalize('NFC').trim().length > 200
-                  ? 'text-red-500 font-bold'
+                titleCodePoints > KANBAN_CARD_TITLE_MAX_LENGTH
+                  ? 'text-brand-alertText font-bold'
                   : 'text-brand-muted'
               }`}
             >
-              {title.normalize('NFC').trim().length}/200 ký tự (BR-08)
+              {titleCodePoints}/{KANBAN_CARD_TITLE_MAX_LENGTH} ký tự (BR-08)
             </span>
           </div>
 
@@ -276,23 +293,27 @@ export function CardModal({
               disabled={isSubmitting}
               className={`w-full rounded-lg border p-2.5 text-sm text-brand-navy shadow-sm outline-none transition-all ${
                 titleError
-                  ? 'border-red-400 bg-red-50/50 focus:border-red-500 focus:ring-1 focus:ring-red-500'
+                  ? 'border-brand-alertText bg-brand-alert/30 focus:border-brand-alertText focus:ring-1 focus:ring-brand-alertText'
                   : 'border-brand-borderDefault bg-white focus:border-brand-primary focus:ring-1 focus:ring-brand-primary'
               }`}
             />
           ) : (
-            <div className="p-2.5 rounded-lg border border-brand-borderDefault/60 bg-gray-50 text-brand-navy font-medium">
+            <div className="p-2.5 rounded-lg border border-brand-borderDefault/60 bg-brand-bg/50 text-brand-navy font-medium">
               {title}
             </div>
           )}
 
-          {titleError && <p className="mt-1 text-xs text-red-500">{titleError}</p>}
+          {titleError && (
+            <p role="alert" className="mt-1 text-xs font-medium text-brand-alertText">
+              {titleError}
+            </p>
+          )}
         </div>
 
         {/* Trường Hạn chót (BR-04, BR-07) */}
         <div>
           <label htmlFor="card-due-at" className="block font-semibold text-brand-navy pb-1">
-            Hạn chót (Giờ Việt Nam UTC+7) <span className="text-red-500">*</span>
+            Hạn chót (Giờ Việt Nam UTC+7) <span className="text-brand-alertText">*</span>
           </label>
 
           {canEditOrDelete || !isEditing ? (
@@ -307,20 +328,24 @@ export function CardModal({
               disabled={isSubmitting}
               className={`w-full rounded-lg border p-2.5 text-sm text-brand-navy shadow-sm outline-none transition-all ${
                 dueAtError
-                  ? 'border-red-400 bg-red-50/50 focus:border-red-500 focus:ring-1 focus:ring-red-500'
+                  ? 'border-brand-alertText bg-brand-alert/30 focus:border-brand-alertText focus:ring-1 focus:ring-brand-alertText'
                   : 'border-brand-borderDefault bg-white focus:border-brand-primary focus:ring-1 focus:ring-brand-primary'
               }`}
             />
           ) : (
-            <div className="p-2.5 rounded-lg border border-brand-borderDefault/60 bg-gray-50 text-brand-navy font-medium">
+            <div className="p-2.5 rounded-lg border border-brand-borderDefault/60 bg-brand-bg/50 text-brand-navy font-medium">
               {card ? formatVietnamDateTime(card.dueAt) : dueAtLocal}
             </div>
           )}
 
-          {dueAtError && <p className="mt-1 text-xs text-red-500">{dueAtError}</p>}
+          {dueAtError && (
+            <p role="alert" className="mt-1 text-xs font-medium text-brand-alertText">
+              {dueAtError}
+            </p>
+          )}
 
           {isOverdueWarning && (
-            <p className="mt-1 text-xs text-[#7A1538] bg-brand-alert p-2 rounded border border-brand-alertText/20">
+            <p className="mt-1 text-xs text-brand-alertText bg-brand-alert p-2 rounded border border-brand-alertText/20">
               ⚠ Hạn chót đã qua thời điểm hiện tại. Hệ thống vẫn lưu thẻ nhưng sẽ gắn nhãn cảnh báo{' '}
               <strong>DEADLINE_PASSED</strong> (BR-04).
             </p>
@@ -338,7 +363,7 @@ export function CardModal({
               <select
                 id="card-status"
                 value={currentStatus}
-                onChange={(e) => handleStatusChange(e.target.value as KanbanStatus)}
+                onChange={(e) => void handleStatusChange(e.target.value as KanbanStatus)}
                 disabled={isSubmitting}
                 className="w-full rounded-lg border border-brand-borderDefault bg-white p-2.5 text-sm font-medium text-brand-slate shadow-sm outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               >
@@ -348,7 +373,7 @@ export function CardModal({
               </select>
             </div>
 
-            {/* Phân công người thực hiện (U043: Chỉ Trưởng nhóm mới có quyền) */}
+            {/* Phân công người thực hiện (U043: Chỉ Trưởng nhóm mới có quyền; thẻ chưa giao ẩn tùy chọn Bỏ giao) */}
             <div>
               <div className="flex items-center justify-between pb-1">
                 <label htmlFor="card-assignee" className="font-semibold text-brand-navy">
@@ -365,11 +390,17 @@ export function CardModal({
                 <select
                   id="card-assignee"
                   value={currentAssigneeId}
-                  onChange={(e) => handleAssigneeChange(e.target.value)}
+                  onChange={(e) => void handleAssigneeChange(e.target.value)}
                   disabled={isSubmitting}
                   className="w-full rounded-lg border border-brand-borderDefault bg-white p-2.5 text-sm font-medium text-brand-slate shadow-sm outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
                 >
-                  <option value="">Chưa giao cho ai</option>
+                  {card.assignedToUserId ? (
+                    <option value="">Bỏ giao (chưa giao cho ai)</option>
+                  ) : (
+                    <option value="" disabled>
+                      Chưa giao cho ai (chọn thành viên)
+                    </option>
+                  )}
                   {members.map((m) => (
                     <option key={m.userId} value={m.userId}>
                       {m.displayName} {m.role === 'leader' ? '(Trưởng nhóm)' : ''}
@@ -377,7 +408,7 @@ export function CardModal({
                   ))}
                 </select>
               ) : (
-                <div className="p-2.5 rounded-lg border border-brand-borderDefault/60 bg-gray-50 text-brand-slate font-medium text-xs">
+                <div className="p-2.5 rounded-lg border border-brand-borderDefault/60 bg-brand-bg/50 text-brand-slate font-medium text-xs">
                   {card.assignedToDisplayName || 'Chưa giao cho ai'}
                 </div>
               )}

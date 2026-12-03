@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../../src/contexts/AuthContext';
 import { KanbanPage } from '../../src/pages/kanban/KanbanPage';
+import { ApiError } from '../../src/services/apiClient';
 import { kanbanService } from '../../src/services/kanbanService';
 import { tokenStorage } from '../../src/services/tokenStorage';
 import type { KanbanCard } from '../../src/types/kanban';
@@ -138,9 +139,9 @@ describe('KanbanPage Integration Tests', () => {
       expect(screen.getByText('Bảng Kanban công việc nhóm')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Cần làm')).toBeInTheDocument();
-    expect(screen.getByText('Đang làm')).toBeInTheDocument();
-    expect(screen.getByText('Đã xong')).toBeInTheDocument();
+    expect(screen.getByTestId('kanban-column-todo')).toHaveTextContent('Cần làm');
+    expect(screen.getByTestId('kanban-column-in_progress')).toHaveTextContent('Đang làm');
+    expect(screen.getByTestId('kanban-column-done')).toHaveTextContent('Đã xong');
 
     expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
     expect(screen.getByText('Phát triển backend API')).toBeInTheDocument();
@@ -250,7 +251,6 @@ describe('KanbanPage Integration Tests', () => {
       expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
     });
 
-    // Mở menu thao tác nhanh trên thẻ
     const actionBtn = screen.getByRole('button', {
       name: 'Thao tác thẻ Viết tài liệu kiến trúc',
     });
@@ -328,7 +328,6 @@ describe('KanbanPage Integration Tests', () => {
       expect(screen.getByText('Lỗi máy chủ nội bộ 500')).toBeInTheDocument();
     });
 
-    // Bấm nút Thử lại
     vi.mocked(kanbanService.getCards).mockResolvedValueOnce({
       data: { cards: mockCards },
     });
@@ -368,7 +367,6 @@ describe('KanbanPage Integration Tests', () => {
       expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
     });
 
-    // Mở modal chỉnh sửa thẻ
     fireEvent.click(screen.getByText('Viết tài liệu kiến trúc'));
 
     const dialog = screen.getByRole('dialog');
@@ -377,7 +375,6 @@ describe('KanbanPage Integration Tests', () => {
     const statusSelect = within(dialog).getByLabelText('Cột trạng thái');
     expect(statusSelect).toHaveValue('todo');
 
-    // Lần 1: Chuyển từ todo sang done
     await act(async () => {
       fireEvent.change(statusSelect, { target: { value: 'done' } });
     });
@@ -385,12 +382,10 @@ describe('KanbanPage Integration Tests', () => {
     expect(kanbanService.updateStatus).toHaveBeenCalledTimes(1);
     expect(kanbanService.updateStatus).toHaveBeenLastCalledWith('test-group', 'card-1', 'done');
 
-    // Lần 2: Trong cùng modal đang mở, chuyển ngược từ done về todo
     await act(async () => {
       fireEvent.change(statusSelect, { target: { value: 'todo' } });
     });
 
-    // Kiểm tra lần 2 được gọi thành công, không bị guard clause stale state chặn lại
     expect(kanbanService.updateStatus).toHaveBeenCalledTimes(2);
     expect(kanbanService.updateStatus).toHaveBeenLastCalledWith('test-group', 'card-1', 'todo');
   });
@@ -405,6 +400,402 @@ describe('KanbanPage Integration Tests', () => {
       expect(
         screen.getByText('Không thể tải đầy đủ thông tin nhóm học tập và danh sách thành viên'),
       ).toBeInTheDocument();
+    });
+  });
+
+  it('TC-KB-12: Lọc theo thành viên (avatar & dropdown), cập nhật badge cột và Bỏ lọc', async () => {
+    vi.mocked(kanbanService.getCards).mockImplementation(async (_groupId, assigneeId) => {
+      if (assigneeId === 'user-002') {
+        return { data: { cards: [mockCards[1]!] } };
+      }
+      if (assigneeId === 'unassigned') {
+        return { data: { cards: [mockCards[2]!] } };
+      }
+      return { data: { cards: mockCards } };
+    });
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('kanban-column-count-todo')).toHaveTextContent('1');
+    expect(screen.getByTestId('kanban-column-count-in_progress')).toHaveTextContent('1');
+    expect(screen.getByTestId('kanban-column-count-done')).toHaveTextContent('1');
+
+    // Lọc nhanh bằng avatar thành viên Lê Huyền Anh Thư
+    const avatarFilterBtn = screen.getByRole('button', {
+      name: 'Lọc theo thành viên Lê Huyền Anh Thư',
+    });
+    await act(async () => {
+      fireEvent.click(avatarFilterBtn);
+    });
+
+    await waitFor(() => {
+      expect(kanbanService.getCards).toHaveBeenCalledWith('test-group', 'user-002');
+      expect(screen.getByText('Phát triển backend API')).toBeInTheDocument();
+      expect(screen.queryByText('Viết tài liệu kiến trúc')).not.toBeInTheDocument();
+    });
+
+    // Badge đếm ở tiêu đề 3 cột cập nhật theo danh sách đã lọc, nhưng tổng thẻ ở header giữ nguyên 3
+    expect(screen.getByTestId('kanban-column-count-todo')).toHaveTextContent('0');
+    expect(screen.getByTestId('kanban-column-count-in_progress')).toHaveTextContent('1');
+    expect(screen.getByTestId('kanban-column-count-done')).toHaveTextContent('0');
+    expect(screen.getByTestId('kanban-total-cards')).toHaveTextContent('3 thẻ');
+
+    // Lọc thẻ chưa giao qua dropdown
+    const assigneeSelect = screen.getByLabelText('Lọc theo người phụ trách');
+    await act(async () => {
+      fireEvent.change(assigneeSelect, { target: { value: 'unassigned' } });
+    });
+
+    await waitFor(() => {
+      expect(kanbanService.getCards).toHaveBeenCalledWith('test-group', 'unassigned');
+      expect(screen.getByText('Thiết kế giao diện Figma')).toBeInTheDocument();
+      expect(screen.queryByText('Phát triển backend API')).not.toBeInTheDocument();
+    });
+
+    // Bấm nút Bỏ lọc khôi phục toàn bộ bảng
+    const clearBtn = screen.getByRole('button', { name: 'Bỏ lọc' });
+    await act(async () => {
+      fireEvent.click(clearBtn);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+      expect(screen.getByText('Phát triển backend API')).toBeInTheDocument();
+      expect(screen.getByText('Thiết kế giao diện Figma')).toBeInTheDocument();
+    });
+  });
+
+  it('TC-KB-13: Hiển thị thông báo trống U044 khi thành viên hoặc Chưa giao không có thẻ', async () => {
+    const detailsWithExtraMember = {
+      ...mockGroupDetails,
+      members: [
+        ...mockGroupDetails.members,
+        { userId: 'user-003', displayName: 'Đào Ngọc Hưng', role: 'member' as const },
+      ],
+    };
+    vi.mocked(kanbanService.getGroupDetails).mockResolvedValueOnce(detailsWithExtraMember);
+    vi.mocked(kanbanService.getCards).mockImplementation(async (_groupId, assigneeId) => {
+      if (assigneeId === 'user-003' || assigneeId === 'unassigned') {
+        return { data: { cards: [] } };
+      }
+      return { data: { cards: [mockCards[0]!, mockCards[1]!] } };
+    });
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+    });
+
+    const assigneeSelect = screen.getByLabelText('Lọc theo người phụ trách');
+    await act(async () => {
+      fireEvent.change(assigneeSelect, { target: { value: 'user-003' } });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('kanban-filter-empty-state')).toHaveTextContent(
+        'Chưa có thẻ nào được giao cho Đào Ngọc Hưng',
+      );
+    });
+
+    await act(async () => {
+      fireEvent.change(assigneeSelect, { target: { value: 'unassigned' } });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('kanban-filter-empty-state')).toHaveTextContent(
+        'Không có thẻ nào chưa giao',
+      );
+    });
+  });
+
+  it('TC-KB-14: Tìm kiếm theo từ khóa tiêu đề và lọc theo trạng thái cột', async () => {
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByLabelText('Tìm kiếm thẻ công việc');
+    await act(async () => {
+      fireEvent.change(searchInput, { target: { value: 'backend' } });
+    });
+
+    expect(screen.getByText('Phát triển backend API')).toBeInTheDocument();
+    expect(screen.queryByText('Viết tài liệu kiến trúc')).not.toBeInTheDocument();
+    expect(screen.getByTestId('kanban-column-count-todo')).toHaveTextContent('0');
+    expect(screen.getByTestId('kanban-column-count-in_progress')).toHaveTextContent('1');
+
+    // Xóa từ khóa và lọc theo trạng thái cột "Đã xong"
+    const clearSearchBtn = screen.getByRole('button', { name: 'Xóa từ khóa tìm kiếm' });
+    await act(async () => {
+      fireEvent.click(clearSearchBtn);
+    });
+
+    const statusSelect = screen.getByLabelText('Lọc theo trạng thái');
+    await act(async () => {
+      fireEvent.change(statusSelect, { target: { value: 'done' } });
+    });
+
+    expect(screen.getByText('Thiết kế giao diện Figma')).toBeInTheDocument();
+    expect(screen.queryByText('Viết tài liệu kiến trúc')).not.toBeInTheDocument();
+  });
+
+  it('TC-KB-15: Chỉnh sửa thẻ việc thành công (US-34), hiển thị cảnh báo quá hạn và rollback khi lỗi', async () => {
+    const updatedCard: KanbanCard = {
+      ...mockCards[0]!,
+      title: 'Viết tài liệu kiến trúc v2',
+      dueAt: '2020-01-01T10:00:00.000Z',
+    };
+    vi.mocked(kanbanService.updateCard).mockResolvedValueOnce({
+      data: updatedCard,
+      warnings: [{ code: 'DEADLINE_PASSED', message: 'Hạn chót đã qua thời điểm hiện tại' }],
+    });
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Viết tài liệu kiến trúc'));
+    const dialog = screen.getByRole('dialog');
+
+    const titleInput = within(dialog).getByLabelText(/Tên thẻ công việc/i);
+    const dueAtInput = within(dialog).getByLabelText(/Hạn chót/i);
+
+    fireEvent.change(titleInput, { target: { value: '  Viết tài liệu kiến trúc v2  ' } });
+    fireEvent.change(dueAtInput, { target: { value: '2020-01-01T17:00' } });
+
+    // Kiểm tra hiển thị cảnh báo hạn chót đã qua (TC-121)
+    expect(within(dialog).getByText(/DEADLINE_PASSED/i)).toBeInTheDocument();
+
+    const saveBtn = within(dialog).getByRole('button', { name: 'Lưu thay đổi' });
+    await act(async () => {
+      fireEvent.click(saveBtn);
+    });
+
+    await waitFor(() => {
+      expect(kanbanService.updateCard).toHaveBeenCalledWith('test-group', 'card-1', {
+        title: 'Viết tài liệu kiến trúc v2',
+        dueAt: '2020-01-01T10:00:00.000Z',
+      });
+      expect(screen.getByText('Viết tài liệu kiến trúc v2')).toBeInTheDocument();
+      expect(
+        screen.getByText('Đã lưu thay đổi (Lưu ý: Hạn chót đã qua thời điểm hiện tại)'),
+      ).toBeInTheDocument();
+    });
+
+    // Thử sửa lại nhưng API lỗi -> rollback về tiêu đề cũ
+    vi.mocked(kanbanService.updateCard).mockRejectedValueOnce(new Error('Lỗi lưu thẻ'));
+    fireEvent.click(screen.getByText('Viết tài liệu kiến trúc v2'));
+    const dialog2 = screen.getByRole('dialog');
+    fireEvent.change(within(dialog2).getByLabelText(/Tên thẻ công việc/i), {
+      target: { value: 'Tiêu đề tạm lỗi' },
+    });
+
+    await act(async () => {
+      fireEvent.click(within(dialog2).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Không thể cập nhật thông tin thẻ')).toBeInTheDocument();
+      expect(screen.getByText('Viết tài liệu kiến trúc v2')).toBeInTheDocument();
+    });
+  });
+
+  it('TC-KB-16: Kiểm tra biên BR-08 theo Unicode Code Point (TC-47, TC-54, TC-56)', async () => {
+    const longValidTitle = `${'a'.repeat(199)}📚`; // 200 code point (UTF-16 length là 201)
+    vi.mocked(kanbanService.getCards).mockResolvedValueOnce({
+      data: {
+        cards: [
+          {
+            ...mockCards[0]!,
+            title: longValidTitle,
+          },
+        ],
+      },
+    });
+    vi.mocked(kanbanService.createCard).mockResolvedValueOnce({
+      data: {
+        ...mockCards[0]!,
+        id: 'card-emoji',
+        title: longValidTitle,
+      },
+    });
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      const heading = screen.getByRole('heading', { name: longValidTitle });
+      // TC-56: Có class cắt bớt hiển thị và giữ nguyên 200 ký tự gốc
+      expect(heading).toHaveClass('truncate');
+      expect(heading.textContent).toBe(longValidTitle);
+    });
+
+    // Mở modal tạo thẻ kiểm tra 201 code point bị chặn và 200 code point chứa emoji hợp lệ (TC-54)
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo thẻ' }));
+    const dialog = screen.getByRole('dialog');
+    const titleInput = within(dialog).getByLabelText(/Tên thẻ công việc/i);
+
+    fireEvent.change(titleInput, { target: { value: `${'a'.repeat(200)}📚` } }); // 201 code point
+    expect(within(dialog).getByTestId('card-title-counter')).toHaveTextContent(
+      '201/200 ký tự (BR-08)',
+    );
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo thẻ' }));
+    });
+    expect(within(dialog).getByText('Tên thẻ không được vượt quá 200 ký tự')).toBeInTheDocument();
+    expect(kanbanService.createCard).not.toHaveBeenCalled();
+
+    // Sửa lại thành đúng 200 code point có emoji -> hợp lệ và gửi API
+    fireEvent.change(titleInput, { target: { value: `  ${longValidTitle}  ` } });
+    expect(within(dialog).getByTestId('card-title-counter')).toHaveTextContent(
+      '200/200 ký tự (BR-08)',
+    );
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo thẻ' }));
+    });
+
+    await waitFor(() => {
+      expect(kanbanService.createCard).toHaveBeenCalledWith(
+        'test-group',
+        expect.objectContaining({ title: longValidTitle }),
+      );
+    });
+  });
+
+  it('TC-KB-17: Kiểm tra phân quyền U043/U046, tùy chọn Bỏ giao và giao thẻ trên CardModal', async () => {
+    // 1. Thành viên thường (user-001 ở vai trò member) mở thẻ do user-002 tạo -> không thấy nút Sửa/Xóa
+    vi.mocked(kanbanService.getGroupDetails).mockResolvedValueOnce({
+      id: 'test-group',
+      name: 'Nhóm Phát Triển Phần Mềm',
+      role: 'member',
+      members: [
+        { userId: 'user-001', displayName: 'Trung Kiên', role: 'member' },
+        { userId: 'user-002', displayName: 'Lê Huyền Anh Thư', role: 'leader' },
+      ],
+    });
+
+    const firstView = renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Phát triển backend API')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Phát triển backend API'));
+    const memberDialog = screen.getByRole('dialog');
+    expect(
+      within(memberDialog).queryByRole('button', { name: 'Lưu thay đổi' }),
+    ).not.toBeInTheDocument();
+    expect(within(memberDialog).queryByRole('button', { name: 'Xóa thẻ' })).not.toBeInTheDocument();
+    expect(within(memberDialog).queryByLabelText('Người thực hiện')).not.toBeInTheDocument();
+
+    firstView.unmount();
+
+    // 2. Trưởng nhóm mở thẻ chưa giao (card-3) -> không có tùy chọn "Bỏ giao"; giao thẻ thành công
+    vi.clearAllMocks();
+    vi.mocked(kanbanService.getCards).mockResolvedValue({ data: { cards: mockCards } });
+    vi.mocked(kanbanService.getGroupDetails).mockResolvedValue(mockGroupDetails);
+    vi.mocked(kanbanService.getUserGroups).mockResolvedValue({
+      data: { groups: [{ id: 'test-group', name: 'Nhóm Phát Triển Phần Mềm', myRole: 'leader' }] },
+    });
+    vi.mocked(kanbanService.assignCard).mockResolvedValueOnce({
+      data: {
+        ...mockCards[2]!,
+        assignedToUserId: 'user-002',
+        assignedToDisplayName: 'Lê Huyền Anh Thư',
+      },
+    });
+
+    renderKanbanPage();
+    await waitFor(() => {
+      expect(screen.getByText('Thiết kế giao diện Figma')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Thiết kế giao diện Figma'));
+    const unassignedDialog = screen.getByRole('dialog');
+    expect(
+      within(unassignedDialog).queryByRole('option', { name: /Bỏ giao/i }),
+    ).not.toBeInTheDocument();
+
+    const assigneeSelect = within(unassignedDialog).getByLabelText('Người thực hiện');
+    await act(async () => {
+      fireEvent.change(assigneeSelect, { target: { value: 'user-002' } });
+    });
+
+    await waitFor(() => {
+      expect(kanbanService.assignCard).toHaveBeenCalledWith('test-group', 'card-3', 'user-002');
+      expect(screen.getByText('Đã giao thẻ cho Lê Huyền Anh Thư')).toBeInTheDocument();
+      // Sau khi đã có người thực hiện, tùy chọn Bỏ giao xuất hiện
+      expect(
+        within(unassignedDialog).getByRole('option', { name: /Bỏ giao/i }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('TC-KB-18: Xử lý 404 NOT_FOUND khi thẻ đã bị xóa bởi thành viên khác và tự làm mới bảng', async () => {
+    vi.mocked(kanbanService.updateCard).mockRejectedValueOnce(
+      new ApiError('Thẻ không còn tồn tại', 404, 'NOT_FOUND'),
+    );
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+    });
+
+    // Chuẩn bị danh sách mới sau khi refresh (card-1 đã biến mất)
+    vi.mocked(kanbanService.getCards).mockResolvedValueOnce({
+      data: { cards: [mockCards[1]!, mockCards[2]!] },
+    });
+
+    fireEvent.click(screen.getByText('Viết tài liệu kiến trúc'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Tên thẻ công việc/i), {
+      target: { value: 'Tên mới trên thẻ đã xóa' },
+    });
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Thẻ không còn tồn tại')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByText('Viết tài liệu kiến trúc')).not.toBeInTheDocument();
+    });
+  });
+
+  it('TC-KB-19: Hiển thị bộ chuyển nhóm nhanh trên KanbanHeader khi người dùng thuộc nhiều nhóm', async () => {
+    vi.mocked(kanbanService.getUserGroups).mockResolvedValue({
+      data: {
+        groups: [
+          { id: 'test-group', name: 'Nhóm Phát Triển Phần Mềm', myRole: 'leader' },
+          { id: 'group-2', name: 'Nhóm Đồ Án Cơ Sở', myRole: 'member' },
+        ],
+      },
+    });
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Chọn nhóm học tập')).toBeInTheDocument();
+    });
+
+    const switcher = screen.getByLabelText('Chọn nhóm học tập');
+    await act(async () => {
+      fireEvent.change(switcher, { target: { value: 'group-2' } });
+    });
+
+    await waitFor(() => {
+      expect(kanbanService.getCards).toHaveBeenCalledWith('group-2');
     });
   });
 });
