@@ -114,6 +114,11 @@ describe('SchedulerEngine - quy ước thời gian (mục 5.1.2)', () => {
     expect(engine.firstGridAfter(vn('2026-11-23 10:15'))).toBe(vn('2026-11-23 10:30').getTime());
   });
 
+  it('phạm vi rỗng -> không có khung giờ trong ngày', () => {
+    const at = vn('2026-11-23 10:00').getTime();
+    expect(engine.dailyWindows(at, at)).toEqual([]);
+  });
+
   it('end = floorStep(now + 7 ngày)', () => {
     expect(engine.planWindow(vn('2026-11-23 10:07')).end).toEqual(vn('2026-11-30 10:00'));
   });
@@ -604,6 +609,32 @@ describe('SchedulerEngine.findMakeupSlots (mục 5.1.8)', () => {
     ).toEqual([]);
   });
 
+  it('việc đã học đủ thời lượng -> không có khung bù', () => {
+    const studied = [slot('s1', 't', span('2026-11-22', '07:00', '08:00'), 'studied')];
+    expect(
+      makeup(
+        span('2026-11-23', '07:00', '08:00'),
+        vn('2026-11-25 07:00'),
+        [],
+        vn('2026-11-23 08:00'),
+        studied,
+        60,
+      ),
+    ).toEqual([]);
+  });
+
+  it('cấu hình makeupCount = 1 -> chỉ một khung bù', () => {
+    const now = vn('2026-11-23 08:00');
+    const one = new SchedulerEngine({ ...cfg, makeupCount: 1 });
+    const missed = span('2026-11-23', '07:00', '08:00');
+    const result = one.findMakeupSlots(
+      { missed, task: task({ id: 't' }) },
+      { fixed: [], slots: [] },
+      one.planWindow(now),
+    );
+    expect(result.map(fmt)).toEqual(['23/11 08:15-09:15']);
+  });
+
   it('độ dài khung bù bằng phần nhỏ hơn giữa khung bị lỡ và phần còn thiếu', () => {
     // Việc 90 phút đã học 60 phút, khung lỡ dài 2 giờ -> khung bù 30 phút.
     const studied = [slot('s1', 't', span('2026-11-22', '07:00', '08:00'), 'studied')];
@@ -617,5 +648,245 @@ describe('SchedulerEngine.findMakeupSlots (mục 5.1.8)', () => {
         90,
       ),
     ).toEqual(['23/11 09:15-09:45', '24/11 07:00-07:30']);
+  });
+});
+
+describe('SchedulerEngine.planReplan (mục 5.1.9, US-21)', () => {
+  const NOW = vn('2026-11-23 06:00');
+
+  /** Chạy planReplan rồi kiểm tra bất biến với lịch sau khi gỡ các khung sẽ bị dời. */
+  function replan(
+    tasks: PlanTask[],
+    fixed: TimeInterval[],
+    slots: PlanSlotInput[],
+    newTaskId: string | null = null,
+    now = NOW,
+  ) {
+    const window = engine.planWindow(now);
+    const result = engine.planReplan(tasks, { fixed, slots }, window, newTaskId);
+    if (result) {
+      const replaced = new Set(result.slots.map((s) => s.replacesSlotId));
+      const placed = new Set(result.slots.map((s) => s.taskId));
+      const left = slots.filter(
+        (s) =>
+          !replaced.has(s.id) &&
+          !(
+            s.status === 'scheduled' &&
+            placed.has(s.taskId ?? '') &&
+            fixed.some((f) => hasOverlap(f, s.interval))
+          ),
+      );
+      assertInvariants(result, tasks, { fixed, slots: left }, window.now, window.end);
+      // Một khung cũ chỉ được ghi ở một khung mới.
+      const ids = result.slots.flatMap((s) => (s.replacesSlotId ? [s.replacesSlotId] : []));
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+    return result;
+  }
+  const moves = (result: PlanResult | null) =>
+    result?.slots.map((s) => [s.taskId, fmt(s.interval), s.replacesSlotId]);
+
+  it('TC-TV3-30: sự kiện nối tiếp khung đã xếp -> không có gì để dời, trả null', () => {
+    const slots = [slot('s', 't', span('2026-11-23', '15:00', '16:00'))];
+    expect(replan([task({ id: 't' })], [span('2026-11-23', '14:00', '15:00')], slots)).toBeNull();
+  });
+
+  it('TC-TV3-31: chỉ dời khung chưa bắt đầu bị giao; khung đã học, đã bắt đầu giữ nguyên', () => {
+    const now = vn('2026-11-23 10:30');
+    const tasks = [
+      task({ id: 'a' }),
+      task({ id: 'b' }),
+      task({ id: 'c', durationMinutes: 60 }),
+      task({ id: 'd' }),
+    ];
+    const slots = [
+      slot('studied', 'a', span('2026-11-23', '08:00', '09:00'), 'studied'),
+      slot('started', 'b', span('2026-11-23', '10:00', '11:00')),
+      slot('hit', 'c', span('2026-11-23', '14:00', '15:00')),
+      slot('free', 'd', span('2026-11-23', '16:00', '17:00')),
+    ];
+    const result = replan(tasks, [span('2026-11-23', '08:00', '15:00')], slots, null, now);
+    expect(moves(result)).toEqual([['c', '23/11 15:00-16:00', 'hit']]);
+    expect(result?.taskResults.map((r) => [r.taskId, r.result])).toEqual([['c', 'full']]);
+  });
+
+  it('khung sau phạm vi 7 ngày và khung không còn việc mở thì không dời', () => {
+    const slots = [
+      slot('far', 't', span('2026-12-05', '08:00', '09:00')),
+      slot('orphan', null, span('2026-11-24', '08:00', '09:00')),
+      slot('done', 'khác', span('2026-11-25', '08:00', '09:00')),
+    ];
+    const fixed = [
+      span('2026-12-05', '08:00', '09:00'),
+      span('2026-11-24', '08:00', '09:00'),
+      span('2026-11-25', '08:00', '09:00'),
+    ];
+    expect(replan([task({ id: 't' })], fixed, slots)).toBeNull();
+  });
+
+  it('việc mới không tồn tại, hoặc đã xếp đủ thời lượng -> trả null', () => {
+    const slots = [slot('s', 't', span('2026-11-24', '08:00', '09:00'))];
+    expect(replan([task({ id: 't' })], [], slots, 'không có')).toBeNull();
+    expect(replan([task({ id: 't' })], [], slots, 't')).toBeNull();
+  });
+
+  it('việc mới còn chỗ -> chỉ xếp việc mới, không dời khung của việc ưu tiên thấp', () => {
+    const tasks = [task({ id: 'low', priority: 'low' }), task({ id: 'new', priority: 'high' })];
+    const slots = [slot('l', 'low', span('2026-11-23', '07:00', '08:00'))];
+    expect(moves(replan(tasks, [], slots, 'new'))).toEqual([['new', '23/11 08:00-09:00', null]]);
+  });
+
+  describe('việc mới ưu tiên Cao, hạn 23/11 09:00, chỉ trống 07:00-09:00', () => {
+    const dueAt = vn('2026-11-23 09:00');
+    const newTask = (durationMinutes = 60) =>
+      task({ id: 'new', priority: 'high', dueAt, durationMinutes });
+
+    it('TC-TV3-32: dời khung của việc Thấp, khung muộn nhất trước, vừa đủ thì dừng', () => {
+      const tasks = [
+        newTask(),
+        task({ id: 'low1', priority: 'low' }),
+        task({ id: 'low2', priority: 'low' }),
+      ];
+      const slots = [
+        slot('l1', 'low1', span('2026-11-23', '07:00', '08:00')),
+        slot('l2', 'low2', span('2026-11-23', '08:00', '09:00')),
+      ];
+      const result = replan(tasks, [], slots, 'new');
+      expect(moves(result)).toEqual([
+        ['new', '23/11 08:00-09:00', null],
+        ['low2', '23/11 09:00-10:00', 'l2'],
+      ]);
+    });
+
+    it('cần nhả nhiều khung mới đủ thì nhả tiếp', () => {
+      const tasks = [
+        newTask(120),
+        task({ id: 'low1', priority: 'low' }),
+        task({ id: 'low2', priority: 'medium' }),
+      ];
+      const slots = [
+        slot('l1', 'low1', span('2026-11-23', '07:00', '08:00')),
+        slot('l2', 'low2', span('2026-11-23', '08:00', '09:00')),
+      ];
+      const result = replan(tasks, [], slots, 'new');
+      expect(moves(result)?.[0]).toEqual(['new', '23/11 07:00-09:00', null]);
+      expect(new Set(result?.slots.map((s) => s.replacesSlotId))).toEqual(
+        new Set([null, 'l1', 'l2']),
+      );
+    });
+
+    it.each(['high', 'medium'] as const)(
+      'TC-TV3-32: không dời khung của việc cùng độ ưu tiên (%s)',
+      (priority) => {
+        const tasks = [{ ...newTask(), priority }, task({ id: 'same', priority })];
+        const slots = [slot('s', 'same', span('2026-11-23', '07:00', '09:00'))];
+        const result = replan(tasks, [], slots, 'new');
+        expect(result?.slots).toEqual([]);
+        expect(resultOf(result!, 'new')?.result).toBe('not_enough_time');
+      },
+    );
+
+    it('TC-TV3-33: nhả hết vẫn không đủ -> không nhả khung nào, việc mới partial', () => {
+      const tasks = [newTask(180), task({ id: 'low', priority: 'low' })];
+      const slots = [slot('l', 'low', span('2026-11-23', '07:00', '08:00'))];
+      const result = replan(tasks, [], slots, 'new');
+      expect(moves(result)).toEqual([['new', '23/11 08:00-09:00', null]]);
+      expect(resultOf(result!, 'new')).toMatchObject({ result: 'partial', missingMinutes: 120 });
+    });
+
+    it('khung bị nhả không xếp lại được thì ghi ở khung của việc mới và báo not_enough_time', () => {
+      const tasks = [newTask(120), task({ id: 'low', priority: 'low', dueAt })];
+      const slots = [slot('l', 'low', span('2026-11-23', '07:00', '08:00'))];
+      const result = replan(tasks, [], slots, 'new');
+      expect(moves(result)).toEqual([['new', '23/11 07:00-09:00', 'l']]);
+      expect(resultOf(result!, 'low')?.result).toBe('not_enough_time');
+    });
+
+    it('khung bị nhả nhiều hơn khung mới ghi được -> không nhả, để lịch không mất khung ngầm', () => {
+      const tasks = [
+        newTask(120),
+        task({ id: 'low1', priority: 'low', dueAt }),
+        task({ id: 'low2', priority: 'low', dueAt }),
+      ];
+      const slots = [
+        slot('l1', 'low1', span('2026-11-23', '07:00', '08:00')),
+        slot('l2', 'low2', span('2026-11-23', '08:00', '09:00')),
+      ];
+      const result = replan(tasks, [], slots, 'new');
+      expect(result?.slots).toEqual([]);
+      expect(resultOf(result!, 'new')?.result).toBe('not_enough_time');
+    });
+  });
+
+  it('cùng một việc Thấp có nhiều khung: nhả khung muộn nhất, bỏ qua khung không còn việc', () => {
+    const tasks = [
+      task({ id: 'new', priority: 'high', dueAt: vn('2026-11-23 12:00') }),
+      task({ id: 'low', priority: 'low', durationMinutes: 120 }),
+    ];
+    const slots = [
+      slot('orphan', null, span('2026-11-23', '08:00', '09:00'), 'studied'),
+      slot('l1', 'low', span('2026-11-23', '07:00', '08:00')),
+      slot('l2', 'low', span('2026-11-23', '10:00', '11:00')),
+      slot('gone', 'đã xong', span('2026-11-23', '09:00', '10:00'), 'studied'),
+    ];
+    const result = replan(tasks, [span('2026-11-23', '11:00', '12:00')], slots, 'new');
+    expect(moves(result)?.[0]).toEqual(['new', '23/11 10:00-11:00', null]);
+    expect(result?.slots.find((s) => s.taskId === 'low')?.replacesSlotId).toBe('l2');
+  });
+
+  it('việc mới hạn ngoài 7 ngày thì không dời khung của việc khác', () => {
+    const tasks = [
+      task({ id: 'new', priority: 'high', dueAt: vn('2026-12-20 12:00') }),
+      task({ id: 'low', priority: 'low' }),
+    ];
+    const slots = [slot('l', 'low', span('2026-11-24', '07:00', '08:00'))];
+    const result = replan(tasks, fullDays('2026-11-23', 8), slots, 'new');
+    expect(result?.slots).toEqual([]);
+    expect(resultOf(result!, 'new')?.result).toBe('beyond_range');
+  });
+
+  it('BR-01: lịch kín -> không xếp ép, việc bị ảnh hưởng ghi not_enough_time', () => {
+    const slots = [slot('s', 't', span('2026-11-24', '07:00', '08:00'))];
+    const result = replan(
+      [task({ id: 't', dueAt: vn('2026-11-28 12:00') })],
+      fullDays('2026-11-23', 8),
+      slots,
+    );
+    expect(result?.slots).toEqual([]);
+    expect(resultOf(result!, 't')).toMatchObject({ result: 'not_enough_time' });
+  });
+
+  it('khung không xếp lại được vẫn giữ chỗ, khung của việc khác không đè lên', () => {
+    // "stuck" hết hạn trước khi có chỗ trống; khung cũ của nó còn trên lịch đến khi sinh viên xử lý.
+    const tasks = [
+      task({ id: 'stuck', dueAt: vn('2026-11-23 09:00') }),
+      task({ id: 'ok', durationMinutes: 60 }),
+    ];
+    const slots = [
+      slot('s1', 'stuck', span('2026-11-23', '08:00', '09:00')),
+      slot('s2', 'ok', span('2026-11-23', '07:00', '08:00')),
+    ];
+    const result = replan(tasks, [span('2026-11-23', '07:00', '08:45')], slots);
+    expect(moves(result)).toEqual([['ok', '23/11 09:00-10:00', 's2']]);
+    expect(resultOf(result!, 'stuck')?.result).toBe('not_enough_time');
+  });
+
+  it('gộp hai khung cũ thành một khung mới: khung cũ sớm nhất được ghi replacesSlotId', () => {
+    const tasks = [task({ id: 't', durationMinutes: 120 })];
+    const slots = [
+      slot('s2', 't', span('2026-11-23', '10:00', '11:00')),
+      slot('s1', 't', span('2026-11-23', '08:00', '09:00')),
+    ];
+    const result = replan(tasks, [span('2026-11-23', '07:00', '12:00')], slots);
+    expect(moves(result)).toEqual([['t', '23/11 12:00-14:00', 's1']]);
+  });
+
+  it('không đổi dữ liệu đầu vào và cho cùng kết quả khi gọi lại', () => {
+    const tasks = [task({ id: 't' })];
+    const slots = [slot('s', 't', span('2026-11-23', '08:00', '09:00'))];
+    const fixed = [span('2026-11-23', '08:00', '09:00')];
+    const before = structuredClone({ tasks, slots, fixed });
+    expect(replan(tasks, fixed, slots)).toEqual(replan(tasks, fixed, slots));
+    expect({ tasks, slots, fixed }).toEqual(before);
   });
 });
