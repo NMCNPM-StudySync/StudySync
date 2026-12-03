@@ -1666,10 +1666,10 @@ Không có.
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
-| 400 | VALIDATION_ERROR | Không đính kèm tệp, tệp không có đuôi mở rộng `.ics`, hoặc phần mở rộng tệp bị cấm |
+| 400 | VALIDATION_ERROR | Không đính kèm tệp, cấu trúc multipart không hợp lệ hoặc tên tệp vượt quá 255 ký tự |
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 413 | FILE_TOO_LARGE | Dung lượng tệp vượt quá ngưỡng tối đa 5 MB ($5 \times 1024 \times 1024 = 5.242.880\text{ byte}$ theo BR-05) |
-| 422 | FILE_INVALID | Tệp rỗng (0 bytes); tệp sai định dạng RFC 5545 (thiếu `BEGIN:VCALENDAR`, khối lồng mồ côi, thẻ con `VALARM` chưa đóng); thiếu thuộc tính bắt buộc `DTSTART`, `SUMMARY`, `UID`; thiếu cả DTEND lẫn DURATION; thời gian kết thúc không sau thời gian bắt đầu ($DTEND \le DTSTART$); tên sự kiện vượt quá 200 ký tự NFC (BR-08). Toàn bộ tệp bị từ chối và trả tối đa 20 dòng lỗi đầu tiên (BR-06) |
+| 422 | FILE_INVALID | Tệp sai phần mở rộng (không có đuôi `.ics`, bỏ trống trường `line`); tệp rỗng (0 bytes); tệp sai định dạng RFC 5545 (thiếu `BEGIN:VCALENDAR`, khối lồng mồ côi, thẻ con `VALARM` chưa đóng); thiếu thuộc tính bắt buộc `DTSTART`, `SUMMARY`, `UID`; thiếu cả DTEND lẫn DURATION; thời gian kết thúc không sau thời gian bắt đầu ($DTEND \le DTSTART$); tên sự kiện vượt quá 200 ký tự NFC (BR-08). Toàn bộ tệp bị từ chối và trả tối đa 20 dòng lỗi đầu tiên (BR-06) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ phản hồi lỗi 413 (BR-05):
@@ -1744,10 +1744,10 @@ Không có.
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
-| 400 | VALIDATION_ERROR | Không đính kèm tệp hoặc tệp không có đuôi mở rộng `.csv` |
+| 400 | VALIDATION_ERROR | Không đính kèm tệp, cấu trúc multipart không hợp lệ hoặc tên tệp vượt quá 255 ký tự |
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 413 | FILE_TOO_LARGE | Dung lượng tệp vượt quá 5 MB (BR-05) |
-| 422 | FILE_INVALID | Tệp rỗng; thiếu các cột bắt buộc (`Tên môn học`, `Thứ trong tuần`, `Ngày bắt đầu`, `Ngày kết thúc`, `Giờ bắt đầu`, `Giờ kết thúc`, `Phòng học` theo US-15 AC1); dấu ngoặc kép không đóng; thứ trong tuần ghi sai; ngày tháng không tồn tại (31/02, 31/04); giờ kết thúc không sau giờ bắt đầu; tên môn học vượt quá 200 ký tự (BR-08). Trả tối đa 20 dòng lỗi đầu tiên kèm `totalErrors` (BR-06) |
+| 422 | FILE_INVALID | Tệp sai phần mở rộng (không có đuôi `.csv`, bỏ trống trường `line`); tệp rỗng; thiếu các cột bắt buộc (`Tên môn học`, `Thứ trong tuần`, `Ngày bắt đầu`, `Ngày kết thúc`, `Giờ bắt đầu`, `Giờ kết thúc`, `Phòng học` theo US-15 AC1); dấu ngoặc kép không đóng; thứ trong tuần ghi sai; ngày tháng không tồn tại (31/02, 31/04); giờ kết thúc không sau giờ bắt đầu; tên môn học vượt quá 200 ký tự (BR-08). Trả tối đa 20 dòng lỗi đầu tiên kèm `totalErrors` (BR-06) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ phản hồi lỗi 413 (BR-05):
@@ -2210,8 +2210,11 @@ sequenceDiagram
         alt Chưa đăng nhập hoặc token hết hạn
             API-->>FE: 401 UNAUTHORIZED
             FE-->>ND: Yêu cầu đăng nhập lại
-        else Không đính kèm tệp hoặc sai phần mở rộng tệp
+        else Không đính kèm tệp, multipart hỏng hoặc tên tệp vượt 255 ký tự
             API-->>FE: 400 VALIDATION_ERROR
+            FE-->>ND: Báo lỗi thiếu tệp hoặc yêu cầu tải lên không hợp lệ
+        else Sai phần mở rộng tệp
+            API-->>FE: 422 FILE_INVALID (bỏ trống trường line)
             FE-->>ND: Yêu cầu chọn đúng tệp có định dạng .ics
         else Content-Length vượt quá 5.242.880 byte (BR-05)
             API-->>FE: 413 FILE_TOO_LARGE
