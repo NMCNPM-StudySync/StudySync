@@ -179,7 +179,27 @@ export function CalendarPage() {
 
   const normalizedItems = useMemo(() => {
     if (!schedule) return [];
-    return normalizeWeekScheduleItems(schedule, now);
+    const baseItems = normalizeWeekScheduleItems(schedule, now);
+    const meetingItems: CalendarGridItem[] = (schedule.meetings ?? []).map((m) => ({
+      id: `meeting-${m.id}`,
+      rawId: m.id,
+      itemType: 'fixed_event',
+      category: 'fixed_other',
+      title: m.title,
+      startsAt: m.startsAt,
+      endsAt: m.endsAt,
+      location: m.location ?? m.groupName,
+      notes: m.notes,
+      hasOverlap: m.hasOverlap,
+      meetingInfo: {
+        proposalId: m.id,
+        groupId: m.groupId,
+        groupName: m.groupName,
+        organizerDisplayName: m.organizerDisplayName,
+        role: m.role,
+      },
+    }));
+    return [...baseItems, ...meetingItems];
   }, [schedule, now]);
 
   const filteredItems = useMemo(
@@ -337,7 +357,11 @@ export function CalendarPage() {
               <div className="font-heading text-[17px] font-bold text-brand-hover">
                 {schedule.fixedEvents.length} sự kiện
               </div>
-              <div className="text-xs text-brand-slate">trong tuần</div>
+              <div className="text-xs text-brand-slate">
+                {(schedule.meetings?.length ?? 0) > 0
+                  ? `trong tuần · ${schedule.meetings!.length} cuộc họp nhóm`
+                  : 'trong tuần'}
+              </div>
             </div>
 
             <div className="space-y-0.5 lg:pl-5">
@@ -569,6 +593,10 @@ export function CalendarPage() {
         onClose={() => setModalState(null)}
         onChangeModalState={setModalState}
         onSaved={handleModalSaved}
+        onOpenMeetingGroup={(groupId) => {
+          setModalState(null);
+          navigate(`/groups/${groupId}/meetings`);
+        }}
       />
     </div>
   );

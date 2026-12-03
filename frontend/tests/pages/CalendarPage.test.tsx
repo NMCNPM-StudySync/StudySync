@@ -1038,4 +1038,61 @@ describe('CalendarPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xóa sự kiện' }));
     expect(screen.getByText(/gồm cả các buổi đã qua/i)).toBeInTheDocument();
   });
+
+  it('tự động hiển thị cuộc họp nhóm đã chấp nhận trên lịch tuần cá nhân và mở modal chi tiết chỉ đọc', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const startMs = new Date(currentWeekStart).getTime();
+    const sampleData: WeekScheduleData = {
+      ...createSampleSchedule(currentWeekStart),
+      meetings: [
+        {
+          id: 'mp-accepted-1',
+          groupId: 'grp-04',
+          groupName: 'Đồ án NMCNPM nhóm 04',
+          organizerDisplayName: 'Trung Kiên',
+          title: 'Họp chốt Release v0.2',
+          startsAt: new Date(startMs + 2 * 86400 * 1000 + 19 * 3600 * 1000).toISOString(),
+          endsAt: new Date(startMs + 2 * 86400 * 1000 + 20 * 3600 * 1000).toISOString(),
+          location: 'https://meet.google.com/abc-defg-hij',
+          notes: 'Demo TV4',
+          role: 'attendee',
+          hasOverlap: false,
+        },
+      ],
+    };
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: sampleData }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/calendar']}>
+        <Routes>
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/groups/:id/meetings" element={<div>Trang Họp Nhóm</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Họp chốt Release v0.2').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Click vào khối cuộc họp nhóm -> mở modal chi tiết chỉ đọc kèm link Meet và nút chuyển sang Họp nhóm
+    fireEvent.click(screen.getAllByRole('button', { name: /Họp chốt Release v0\.2/i })[0]!);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Cuộc họp nhóm: Họp chốt Release v0.2');
+    expect(dialog).toHaveTextContent('Đồ án NMCNPM nhóm 04');
+    expect(dialog).toHaveTextContent('Đã xác nhận tham gia');
+    expect(
+      within(dialog).getByRole('link', { name: 'https://meet.google.com/abc-defg-hij' }),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Lưu thay đổi' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trong Họp nhóm' }));
+    expect(screen.getByText('Trang Họp Nhóm')).toBeInTheDocument();
+  });
 });
