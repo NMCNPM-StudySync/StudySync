@@ -36,6 +36,14 @@ function createFakeUserDb() {
         users.set(row.id, row);
         return { rows: [row], rowCount: 1 };
       }
+      if (text.startsWith('UPDATE users SET display_name')) {
+        const [displayName, id] = params as string[];
+        const row = users.get(id);
+        if (!row) return { rows: [], rowCount: 0 };
+        row.display_name = displayName;
+        row.updated_at = new Date('2026-11-06T13:00:00.000Z');
+        return { rows: [row], rowCount: 1 };
+      }
       if (text.includes('WHERE email = $1')) {
         const row = [...users.values()].find((u) => u.email === params?.[0]);
         return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
@@ -156,6 +164,49 @@ describe('AuthService', () => {
       statusCode: 401,
       code: 'UNAUTHORIZED',
     });
+  });
+
+  it('updateDisplayName: chuẩn hóa NFC, cắt khoảng trắng và chỉ sửa đúng tài khoản', async () => {
+    const an = await ctx.service.register(validInput);
+    const binh = await ctx.service.register({
+      ...validInput,
+      email: 'binh@example.com',
+      displayName: 'Trần Bình',
+    });
+
+    const updated = await ctx.service.updateDisplayName(
+      an.user.id,
+      `  ${'Nguyễn Văn An (K24)'.normalize('NFD')}  `,
+    );
+    expect(updated).toEqual({ ...an.user, displayName: 'Nguyễn Văn An (K24)' });
+    expect(JSON.stringify(updated)).not.toContain('passwordHash');
+    expect(ctx.users.get(an.user.id)!.display_name).toBe('Nguyễn Văn An (K24)');
+    expect(ctx.users.get(binh.user.id)!.display_name).toBe('Trần Bình');
+    expect((await ctx.service.getMe(an.user.id)).displayName).toBe('Nguyễn Văn An (K24)');
+  });
+
+  it('updateDisplayName: tên không hợp lệ -> 400, không ghi DB, dữ liệu cũ giữ nguyên', async () => {
+    const an = await ctx.service.register(validInput);
+    const calls = (ctx.db.query as ReturnType<typeof vi.fn>).mock.calls.length;
+
+    for (const bad of ['', '   ', 'a'.repeat(101), '😀'.repeat(101), 123, null, undefined]) {
+      await expect(ctx.service.updateDisplayName(an.user.id, bad)).rejects.toMatchObject({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        details: [expect.objectContaining({ field: 'displayName' })],
+      });
+    }
+    expect((ctx.db.query as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls);
+    expect(ctx.users.get(an.user.id)!.display_name).toBe('Nguyễn Văn An');
+
+    const max = await ctx.service.updateDisplayName(an.user.id, '😀'.repeat(100));
+    expect([...max.displayName]).toHaveLength(100);
+  });
+
+  it('updateDisplayName: tài khoản không còn tồn tại -> 401', async () => {
+    await expect(
+      ctx.service.updateDisplayName('00000000-0000-4000-8000-0000000000ff', 'Tên mới'),
+    ).rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
   });
 
   it('BR-08 displayName: 100 ký tự hợp lệ, 101 bị từ chối, emoji đếm theo code point', async () => {
@@ -307,6 +358,35 @@ describe('API /api/auth, /api/users/me, /api/groups', () => {
     expect(me.body.data.passwordHash).toBeUndefined();
 
     expect((await request(app).get('/api/users/me')).status).toBe(401);
+  });
+
+  it('PATCH /api/users/me: cần token, lưu tên hợp lệ, từ chối tên không hợp lệ', async () => {
+    const app = buildApp();
+    const reg = await request(app).post('/api/auth/register').send(validInput);
+    const auth = `Bearer ${reg.body.data.token}`;
+
+    const anonymous = await request(app).patch('/api/users/me').send({ displayName: 'Tên mới' });
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body.error.code).toBe('UNAUTHORIZED');
+
+    const ok = await request(app)
+      .patch('/api/users/me')
+      .set('Authorization', auth)
+      .send({ displayName: '  Nguyễn Văn An (K24) ' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data).toEqual({ ...reg.body.data.user, displayName: 'Nguyễn Văn An (K24)' });
+    expect(ok.body.data.passwordHash).toBeUndefined();
+
+    const me = await request(app).get('/api/users/me').set('Authorization', auth);
+    expect(me.body.data.displayName).toBe('Nguyễn Văn An (K24)');
+
+    for (const body of [{ displayName: '   ' }, { displayName: 'a'.repeat(101) }, {}, []]) {
+      const bad = await request(app).patch('/api/users/me').set('Authorization', auth).send(body);
+      expect(bad.status).toBe(400);
+      expect(bad.body.error.code).toBe('VALIDATION_ERROR');
+    }
+    const after = await request(app).get('/api/users/me').set('Authorization', auth);
+    expect(after.body.data.displayName).toBe('Nguyễn Văn An (K24)');
   });
 
   it('đăng ký trùng email -> 409; body không hợp lệ -> 400', async () => {
