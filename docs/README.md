@@ -16,5 +16,5 @@
 - [Thiết kế giải thuật xếp lịch TV3 (Scheduler Engine)](./scheduler-algorithm.md)
 - [Thiết kế giải thuật tìm giờ họp chung và nhắc việc TV4 (Meeting Slot Finder)](./meeting-slot-algorithm.md)
 - [Báo cáo M3 - Phân tích thiết kế hệ thống](./m3/0-M3-StudySync.md) - Bản đầy đủ chuyển từ Gist (issue #125), ảnh mục 6 ở `m3/images/`.
-- [Tài liệu kiểm thử M5 (Test Report)](./testing/test-report.md) - Khung báo cáo theo Template 3 Kiểm thử: kế hoạch kiểm thử rút gọn, bảng đánh giá thành viên, 28 test case cốt lõi và đặc tả 10 test case.
+- [Tài liệu kiểm thử M5 (Test Report)](./testing/Test-Report-StudySync.md) - Khung báo cáo theo Template 3 Kiểm thử: kế hoạch kiểm thử rút gọn, bảng đánh giá thành viên, 28 test case cốt lõi và đặc tả 10 test case.
 
