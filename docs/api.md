@@ -63,6 +63,7 @@ Bảng mã cảnh báo dùng chung (đã chốt ở việc 3 – `#56`):
 | `DEADLINE_PASSED` | BR-04 | Việc cần làm được lưu với hạn hoàn thành (`dueAt`) đã qua so với thời điểm hiện tại |
 | `MEMBER_NO_FIXED_EVENTS` | Yêu cầu 4.1 (U031) | Khi tìm giờ họp chung mà trong nhóm có thành viên chưa nhập sự kiện cố định nào trong tuần được chọn |
 | `NO_TASKS_TO_SCHEDULE` | Yêu cầu 3.6 (U021) | Gọi xếp lịch khi không có việc cần làm chưa hoàn thành; không tạo đề xuất |
+| `CANNOT_FIT_DEADLINE` | BR-01, yêu cầu 3.16 (U023) | Tái xếp (`replan`) nhưng có việc không đủ thời gian trống trước hạn chót; vẫn trả lượt đề xuất với phần xếp được, chi tiết ở `taskResults` |
 | `NO_MAKEUP_SLOT` | BR-01, yêu cầu 3.14 (U022) | Báo lỡ nhưng không còn khung giờ bù trong 7 ngày, trước hạn chót; khung vẫn ghi nhận "Bỏ lỡ" |
 
 ## Mã HTTP khi thành công
@@ -2427,6 +2428,7 @@ Hai mã này đã có trong bảng mã cảnh báo dùng chung ở đầu file:
 | Mã cảnh báo (`code`) | Quy tắc | Khi nào trả về |
 | --- | --- | --- |
 | `NO_TASKS_TO_SCHEDULE` | Yêu cầu 3.6 | Gọi `auto-plan` khi không có việc chưa hoàn thành ("Không có việc cần làm để xếp lịch"); `data.proposal` là `null` |
+| `CANNOT_FIT_DEADLINE` | BR-01, yêu cầu 3.16 | `replan` có việc không xếp đủ trước hạn chót ("Không đủ thời gian trống trước hạn chót. Hãy lùi hạn chót hoặc dành thêm thời gian trống để học") |
 | `NO_MAKEUP_SLOT` | BR-01, yêu cầu 3.14 | `missed-session` không tìm được khung giờ bù nào trong 7 ngày, trước hạn chót ("Không còn khung giờ bù trước hạn chót"); `data.proposal` là `null`, khung vẫn ghi nhận "Bỏ lỡ" |
 
 ### Danh sách endpoint TV3
@@ -2690,7 +2692,13 @@ Quyền: Chủ tài khoản.
 
 **Kết quả thành công (200)**
 
-Như `auto-plan` (gồm cả `freeMinutes`), với `proposal.kind = "replan"` và `slots[].replacesSlot` ghi khung cũ bị dời (khung của việc mới có `replacesSlot: null`). Không có khung nào bị giao và không có việc mới: `data.proposal` là `null`, không tạo lượt (U023 kịch bản phụ 2a).
+Như `auto-plan` (gồm cả `freeMinutes`), với `proposal.kind = "replan"` và `slots[].replacesSlot` ghi khung cũ bị dời (khung của việc mới có `replacesSlot: null`). Khung của việc ưu tiên thấp hơn bị dời mà không còn chỗ xếp lại thì được ghi ở `replacesSlot` của khung việc mới đã chiếm chỗ. Không có khung nào bị giao và không có việc mới (hoặc việc mới đã hoàn thành, đã xếp đủ thời lượng): `data.proposal` là `null`, không tạo lượt (U023 kịch bản phụ 2a).
+
+**Cảnh báo có thể gặp**
+
+| Mã cảnh báo (`warnings[].code`) | Điều kiện |
+| --- | --- |
+| `CANNOT_FIT_DEADLINE` | Có việc trong `taskResults` là `partial`, `not_enough_time` hoặc `overdue`. Không áp dụng với `beyond_range` |
 
 **Lỗi có thể gặp**
 
