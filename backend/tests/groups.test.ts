@@ -140,3 +140,55 @@ describe('MembershipService', () => {
     );
   });
 });
+
+describe('GroupMemberRepository - member management', () => {
+  it('removeMember: xóa thành viên khỏi nhóm', async () => {
+    const { db, query } = fakeDb(() => [{ rowCount: 1 }] as unknown as Row[]);
+    const repo = new GroupMemberRepository();
+    const result = await repo.removeMember('g1', 'u1', db);
+    expect(result).toBe(true);
+    expect(query.mock.calls[0]![0]).toContain('DELETE FROM group_members');
+    expect(query.mock.calls[0]![1]).toEqual(['g1', 'u1']);
+  });
+
+  it('transferLeadership: đổi role thành leader/member', async () => {
+    const { db, query } = fakeDb(() => [{ rowCount: 1 }]);
+    const repo = new GroupMemberRepository();
+    const result = await repo.transferLeadership('g1', 'u2', 'u1', db);
+    expect(result).toBe(true);
+    expect(query.mock.calls[0]![0]).toContain('UPDATE');
+    expect(query.mock.calls[0]![1]).toEqual(['g1', 'u1']);
+    expect(query.mock.calls[1]![1]).toEqual(['g1', 'u2']);
+  });
+
+  it('getUserRole: lấy role của user hoặc null nếu không thuộc nhóm', async () => {
+    const withRole = fakeDb(() => [{ role: 'leader' }]);
+    const repo = new GroupMemberRepository();
+    expect(await repo.getUserRole('g1', 'u1', withRole.db)).toBe('leader');
+    const noRole = fakeDb(() => []);
+    expect(await repo.getUserRole('g1', 'u1', noRole.db)).toBeNull();
+  });
+});
+
+describe('GroupRepository - group management', () => {
+  it('getGroupMembers: trả danh sách thành viên (BR-02)', async () => {
+    const { db, query } = fakeDb(() => [
+      { user_id: 'u1', display_name: 'An', role: 'leader', avatar: null },
+      { user_id: 'u2', display_name: 'Bình', role: 'member', avatar: 'avatar.jpg' },
+    ]);
+    const repo = new GroupRepository();
+    const members = await repo.getGroupMembers('g1', db);
+    expect(members).toHaveLength(2);
+    expect(members[0]).toMatchObject({ userId: 'u1', displayName: 'An', role: 'leader' });
+    expect(query.mock.calls[0]![0]).toContain('ORDER BY gm.joined_at ASC');
+  });
+
+  it('deleteGroup: xóa nhóm và thành viên', async () => {
+    const { db, query } = fakeDb((text) => [{ rowCount: text.includes('DELETE FROM groups') ? 1 : 1 }]);
+    const repo = new GroupRepository();
+    const result = await repo.deleteGroup('g1', db);
+    expect(result).toBe(true);
+    expect(query.mock.calls[0]![0]).toContain('DELETE FROM group_members');
+    expect(query.mock.calls[1]![0]).toContain('DELETE FROM groups');
+  });
+});

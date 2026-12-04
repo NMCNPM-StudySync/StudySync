@@ -28,4 +28,69 @@ export class GroupController extends BaseController {
       next(err);
     }
   };
+
+  public getDetail = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = String(req.params.id);
+      this.ok(res, await this.service.getDetail(id, getAuthUserId(req)));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getMembers = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = String(req.params.id);
+      this.ok(res, await this.service.getMembers(id, getAuthUserId(req)));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public removeMember = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = String(req.params.id);
+      const userId = String(req.params.userId);
+      await this.service.removeMember(id, getAuthUserId(req), userId);
+      this.noContent(res);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public transferOwner = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = String(req.params.id);
+      const { newOwnerId } = req.body;
+      if (!newOwnerId) {
+        throw new ValidationError('newOwnerId là bắt buộc', [
+          { field: 'newOwnerId', issue: 'bắt buộc' },
+        ]);
+      }
+      await this.service.transferOwner(id, getAuthUserId(req), newOwnerId);
+      this.noContent(res);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public deleteGroup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = String(req.params.id);
+      await this.service.deleteGroup(id, getAuthUserId(req));
+      this.noContent(res);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public leaveGroup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = String(req.params.id);
+      await this.service.leaveGroup(id, getAuthUserId(req));
+      this.noContent(res);
+    } catch (err) {
+      next(err);
+    }
+  };
 }

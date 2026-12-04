@@ -5,6 +5,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { CalendarPage } from './pages/calendar/CalendarPage';
+import { GroupDetailPage } from './pages/groups/GroupDetailPage';
 import { GroupsPage } from './pages/groups/GroupsPage';
 import { KanbanPage } from './pages/kanban/KanbanPage';
 import { MeetingsPage } from './pages/meetings/MeetingsPage';
@@ -23,6 +24,7 @@ export function App() {
             <Route path="/" element={<Navigate to="/calendar" replace />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/groups" element={<GroupsPage />} />
+            <Route path="/groups/:id" element={<GroupDetailPage />} />
             <Route path="/scheduler" element={<SchedulerPage />} />
             <Route path="/meetings" element={<MeetingsPage />} />
             <Route path="/kanban" element={<KanbanPage />} />

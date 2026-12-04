@@ -8,6 +8,13 @@ export interface GroupSummary {
   createdAt: string;
 }
 
+export interface GroupMember {
+  userId: string;
+  displayName: string;
+  role: string;
+  avatar?: string;
+}
+
 function toSummary(row: Record<string, unknown>): GroupSummary {
   const createdAt =
     row.created_at instanceof Date ? row.created_at : new Date(String(row.created_at));
@@ -63,5 +70,30 @@ export class GroupRepository {
       [userId],
     );
     return res.rows.map((r) => toSummary(r as Record<string, unknown>));
+  }
+
+  /** Lấy danh sách thành viên nhóm (chỉ tên, email, avatar - BR-02 compliance). */
+  public async getGroupMembers(groupId: string, db: Queryable): Promise<GroupMember[]> {
+    const res = await db.query(
+      `SELECT gm.user_id, u.display_name, gm.role, u.avatar
+         FROM group_members gm
+         JOIN users u ON u.id = gm.user_id
+        WHERE gm.group_id = $1
+        ORDER BY gm.joined_at ASC, gm.user_id ASC`,
+      [groupId],
+    );
+    return res.rows.map((r) => ({
+      userId: String(r.user_id),
+      displayName: String(r.display_name),
+      role: String(r.role),
+      avatar: r.avatar ? String(r.avatar) : undefined,
+    }));
+  }
+
+  /** Xóa nhóm và tất cả thành viên; trả `true` nếu xóa thành công. */
+  public async deleteGroup(groupId: string, db: Queryable): Promise<boolean> {
+    await db.query(`DELETE FROM group_members WHERE group_id = $1`, [groupId]);
+    const res = await db.query(`DELETE FROM groups WHERE id = $1`, [groupId]);
+    return (res.rowCount ?? 0) > 0;
   }
 }

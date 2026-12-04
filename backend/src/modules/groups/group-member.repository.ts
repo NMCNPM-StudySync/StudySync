@@ -70,4 +70,45 @@ export class GroupMemberRepository {
     const row = res.rows[0];
     return row ? toMemberInfo(row as Record<string, unknown>) : null;
   }
+
+  /** Xóa thành viên khỏi nhóm; trả `true` nếu xóa thành công. */
+  public async removeMember(
+    groupId: string,
+    userId: string,
+    db: Queryable,
+  ): Promise<boolean> {
+    const res = await db.query(
+      `DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`,
+      [groupId, userId],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  /** Chuyển quyền Trưởng nhóm: đổi role của user mới thành 'leader' và user cũ thành 'member'. */
+  public async transferLeadership(
+    groupId: string,
+    newLeaderId: string,
+    oldLeaderId: string,
+    db: Queryable,
+  ): Promise<boolean> {
+    await db.query(`UPDATE group_members SET role = 'member' WHERE group_id = $1 AND user_id = $2`, [
+      groupId,
+      oldLeaderId,
+    ]);
+    const res = await db.query(
+      `UPDATE group_members SET role = 'leader' WHERE group_id = $1 AND user_id = $2`,
+      [groupId, newLeaderId],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  /** Lấy role của user trong nhóm; trả `null` nếu không thuộc nhóm. */
+  public async getUserRole(groupId: string, userId: string, db: Queryable): Promise<string | null> {
+    const res = await db.query(
+      `SELECT role FROM group_members WHERE group_id = $1 AND user_id = $2`,
+      [groupId, userId],
+    );
+    const row = res.rows[0] as Record<string, unknown> | undefined;
+    return row ? String(row.role) : null;
+  }
 }
