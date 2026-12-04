@@ -380,13 +380,86 @@ describe('API /api/auth, /api/users/me, /api/groups', () => {
     const me = await request(app).get('/api/users/me').set('Authorization', auth);
     expect(me.body.data.displayName).toBe('Nguyễn Văn An (K24)');
 
-    for (const body of [{ displayName: '   ' }, { displayName: 'a'.repeat(101) }, {}, []]) {
+    for (const body of [
+      { displayName: '' },
+      { displayName: '   ' },
+      { displayName: '\u00A0\t\n' },
+      { displayName: 'a'.repeat(101) },
+      {},
+      [],
+    ]) {
       const bad = await request(app).patch('/api/users/me').set('Authorization', auth).send(body);
       expect(bad.status).toBe(400);
       expect(bad.body.error.code).toBe('VALIDATION_ERROR');
+      if (!Array.isArray(body) && Object.keys(body).length > 0) {
+        expect(bad.body.error.details).toEqual([expect.objectContaining({ field: 'displayName' })]);
+      }
     }
     const after = await request(app).get('/api/users/me').set('Authorization', auth);
     expect(after.body.data.displayName).toBe('Nguyễn Văn An (K24)');
+  });
+
+  it.each([
+    { mode: 'register' as const, label: 'đăng ký (US-01)' },
+    { mode: 'updateMe' as const, label: 'cập nhật tên hiển thị (US-06)' },
+  ])('TC-41 (BR-08): $label với biên 1, 100 và 101 code point', async ({ mode }) => {
+    const app = buildApp();
+    let authHeader = '';
+    if (mode === 'updateMe') {
+      const reg = await request(app).post('/api/auth/register').send(validInput);
+      authHeader = `Bearer ${reg.body.data.token}`;
+    }
+
+    for (const [idx, displayName] of ['A', 'A'.repeat(100), '😀'.repeat(100)].entries()) {
+      const res =
+        mode === 'register'
+          ? await request(app)
+              .post('/api/auth/register')
+              .send({
+                displayName,
+                email: `tc41-${idx}@example.com`,
+                password: validInput.password,
+              })
+          : await request(app)
+              .patch('/api/users/me')
+              .set('Authorization', authHeader)
+              .send({ displayName });
+
+      expect(res.status).toBe(mode === 'register' ? 201 : 200);
+      const saved =
+        mode === 'register' ? res.body.data.user.displayName : res.body.data.displayName;
+      expect([...String(saved)]).toHaveLength([...displayName].length);
+    }
+
+    const tooLong = await (mode === 'register'
+      ? request(app)
+          .post('/api/auth/register')
+          .send({
+            displayName: 'A'.repeat(101),
+            email: 'tc41-over@example.com',
+            password: validInput.password,
+          })
+      : request(app)
+          .patch('/api/users/me')
+          .set('Authorization', authHeader)
+          .send({ displayName: 'A'.repeat(101) }));
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.error.code).toBe('VALIDATION_ERROR');
+    expect(tooLong.body.error.details).toEqual([expect.objectContaining({ field: 'displayName' })]);
+  });
+
+  it('TC-69 (BR-08): tạo nhóm với tên rỗng hoặc chỉ khoảng trắng (kể cả NBSP) -> 400 và không ghi DB', async () => {
+    const app = buildApp();
+    const auth = await registerToken(app);
+    groupCalls = [];
+
+    for (const name of ['', '   ', '\u00A0\t\n']) {
+      const res = await request(app).post('/api/groups').set('Authorization', auth).send({ name });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details).toEqual([expect.objectContaining({ field: 'name' })]);
+    }
+    expect(groupCalls).toHaveLength(0);
   });
 
   it('đăng ký trùng email -> 409; body không hợp lệ -> 400', async () => {
