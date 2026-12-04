@@ -8,13 +8,6 @@ export interface GroupSummary {
   createdAt: string;
 }
 
-export interface GroupMember {
-  userId: string;
-  displayName: string;
-  role: string;
-  avatar?: string;
-}
-
 function toSummary(row: Record<string, unknown>): GroupSummary {
   const createdAt =
     row.created_at instanceof Date ? row.created_at : new Date(String(row.created_at));
@@ -59,6 +52,18 @@ export class GroupRepository {
     return res.rows.length > 0;
   }
 
+  public async findById(
+    groupId: string,
+    db: Queryable,
+  ): Promise<{ id: string; name: string; createdAt: string } | null> {
+    const res = await db.query('SELECT id, name, created_at FROM groups WHERE id = $1', [groupId]);
+    const row = res.rows[0] as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const createdAt =
+      row.created_at instanceof Date ? row.created_at : new Date(String(row.created_at));
+    return { id: String(row.id), name: String(row.name), createdAt: createdAt.toISOString() };
+  }
+
   public async findByUser(userId: string, db: Queryable): Promise<GroupSummary[]> {
     const res = await db.query(
       `SELECT g.id, g.name, g.created_at, gm.role AS my_role,
@@ -72,28 +77,25 @@ export class GroupRepository {
     return res.rows.map((r) => toSummary(r as Record<string, unknown>));
   }
 
-  /** Lấy danh sách thành viên nhóm (chỉ tên, email, avatar - BR-02 compliance). */
-  public async getGroupMembers(groupId: string, db: Queryable): Promise<GroupMember[]> {
+  public async findSummaryForUser(
+    groupId: string,
+    userId: string,
+    db: Queryable,
+  ): Promise<GroupSummary | null> {
     const res = await db.query(
-      `SELECT gm.user_id, u.display_name, gm.role, u.avatar
+      `SELECT g.id, g.name, g.created_at, gm.role AS my_role,
+              (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
          FROM group_members gm
-         JOIN users u ON u.id = gm.user_id
-        WHERE gm.group_id = $1
-        ORDER BY gm.joined_at ASC, gm.user_id ASC`,
-      [groupId],
+         JOIN groups g ON g.id = gm.group_id
+        WHERE g.id = $1 AND gm.user_id = $2`,
+      [groupId, userId],
     );
-    return res.rows.map((r) => ({
-      userId: String(r.user_id),
-      displayName: String(r.display_name),
-      role: String(r.role),
-      avatar: r.avatar ? String(r.avatar) : undefined,
-    }));
+    const row = res.rows[0];
+    return row ? toSummary(row as Record<string, unknown>) : null;
   }
 
-  /** Xóa nhóm và tất cả thành viên; trả `true` nếu xóa thành công. */
-  public async deleteGroup(groupId: string, db: Queryable): Promise<boolean> {
-    await db.query(`DELETE FROM group_members WHERE group_id = $1`, [groupId]);
-    const res = await db.query(`DELETE FROM groups WHERE id = $1`, [groupId]);
-    return (res.rowCount ?? 0) > 0;
+  /** Xóa nhóm; liên kết mời, thẻ Kanban và lời mời họp xóa theo (ON DELETE CASCADE). */
+  public async deleteById(groupId: string, db: Queryable): Promise<void> {
+    await db.query('DELETE FROM groups WHERE id = $1', [groupId]);
   }
 }

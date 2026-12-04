@@ -14,16 +14,10 @@ export interface ApiErrorPayload {
   code: string;
   message: string;
   details?: ApiErrorDetail[];
+  totalErrors?: number;
 }
 
 export interface ApiResponse<T> {
   data: T;
   warnings?: ApiWarning[];
-}
-
-export interface GroupMember {
-  userId: string;
-  displayName: string;
-  role: string;
-  avatar?: string;
 }
