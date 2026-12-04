@@ -2,11 +2,11 @@ import type { NextFunction, Request, Response } from 'express';
 import { requireUserId } from '../../shared/auth-user';
 import { BaseController } from '../../shared/base-controller';
 import { ValidationError } from '../../shared/errors';
-import { SchedulerService, type ConfirmInput } from './scheduler.service';
+import { SchedulerService, type ConfirmInput, type ReplanInput } from './scheduler.service';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Endpoint TV3 trong docs/api.md: auto-plan, confirm, missed-session, completed-session. */
+/** Endpoint TV3 trong docs/api.md: auto-plan, confirm, replan, missed-session, completed-session. */
 export class SchedulerController extends BaseController {
   constructor(private readonly service: SchedulerService = new SchedulerService()) {
     super();
@@ -28,6 +28,17 @@ export class SchedulerController extends BaseController {
       const input = readConfirmInput(req.body);
       const { data } = await this.service.confirm(userId, input);
       this.ok(res, data);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public replan = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const userId = requireUserId(req);
+      const input = readReplanInput(req.body);
+      const { data, warnings } = await this.service.replan(userId, input);
+      this.ok(res, data, warnings);
     } catch (err) {
       next(err);
     }
@@ -91,6 +102,19 @@ function readConfirmInput(body: unknown): ConfirmInput {
     input.slotId = readSlotId(raw);
   }
   return input;
+}
+
+/** Đọc body của POST /api/scheduler/replan: taskId (uuid, tùy chọn). */
+function readReplanInput(body: unknown): ReplanInput {
+  const taskId =
+    typeof body === 'object' && body !== null ? (body as { taskId?: unknown }).taskId : undefined;
+  if (taskId === undefined || taskId === null) return {};
+  if (typeof taskId !== 'string' || !UUID_PATTERN.test(taskId)) {
+    throw new ValidationError('Mã việc cần làm không đúng định dạng UUID', [
+      { field: 'taskId', issue: 'sai định dạng UUID' },
+    ]);
+  }
+  return { taskId };
 }
 
 function readSlotId(body: unknown): string {

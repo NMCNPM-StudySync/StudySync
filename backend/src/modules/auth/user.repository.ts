@@ -36,4 +36,18 @@ export class UserRepository extends BaseRepository<UserEntity> {
     );
     return this.toEntity(res.rows[0] as Record<string, unknown>);
   }
+
+  /** Cập nhật tên hiển thị; trả null nếu không còn tài khoản có id này. */
+  public async updateDisplayName(
+    id: string,
+    displayName: string,
+    db: Queryable,
+  ): Promise<UserEntity | null> {
+    const res = await db.query(
+      `UPDATE ${this.tableName} SET display_name = $1 WHERE id = $2 RETURNING *`,
+      [displayName, id],
+    );
+    const row = res.rows[0];
+    return row ? this.toEntity(row as Record<string, unknown>) : null;
+  }
 }
