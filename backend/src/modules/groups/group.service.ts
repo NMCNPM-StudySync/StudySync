@@ -261,6 +261,63 @@ export class GroupService {
     });
   }
 
+  /** Danh sách thành viên (BR-02 compliance: chỉ tên, avatar, không lộ sự kiện riêng tư). */
+  public async listMembers(
+    groupId: string,
+    userId: string,
+  ): Promise<{ members: GroupMemberDto[] }> {
+    await this.membership.requireMember(groupId, userId, this.db);
+    const list = await this.members.listMembers(groupId, this.db);
+    return {
+      members: list.map((m) => ({
+        userId: m.userId,
+        displayName: m.displayName,
+        role: m.role,
+        canOrganizeMeetings: m.role === 'leader' ? false : m.canOrganizeMeetings,
+        joinedAt: m.joinedAt.toISOString(),
+      })),
+    };
+  }
+
+  /** Xóa một thành viên khỏi nhóm. Chỉ Trưởng nhóm. */
+  public async removeMember(
+    groupId: string,
+    requesterId: string,
+    targetUserId: string,
+  ): Promise<void> {
+    return this.runTransaction(async (client) => {
+      if (!(await this.repo.lockForUpdate(groupId, client))) {
+        throw new NotFoundError('Không tìm thấy nhóm');
+      }
+      await this.membership.requireLeader(groupId, requesterId, client);
+      if (!(await this.members.findMember(groupId, targetUserId, client))) {
+        throw new NotFoundError(MEMBER_GONE_MESSAGE);
+      }
+      if (requesterId === targetUserId) {
+        throw new ValidationError('Không thể tự xóa chính mình. Hãy chuyển quyền hoặc rời nhóm.', [
+          { field: 'userId', issue: 'không thể tự xóa' },
+        ]);
+      }
+      await this.members.removeMember(groupId, targetUserId, client);
+    });
+  }
+
+  /** Giải tsan nhóm. Chỉ Trưởng nhóm. */
+  public async deleteGroup(groupId: string, requesterId: string): Promise<void> {
+    return this.runTransaction(async (client) => {
+      if (!(await this.repo.lockForUpdate(groupId, client))) {
+        throw new NotFoundError('Không tìm thấy nhóm');
+      }
+      await this.membership.requireLeader(groupId, requesterId, client);
+      // Xóa thành viên trước (để tránh vấn đề liên kết), rồi xóa nhóm
+      const members = await this.members.listMembers(groupId, client);
+      for (const member of members) {
+        await this.members.removeMember(groupId, member.userId, client);
+      }
+      await this.repo.deleteById(groupId, client);
+    });
+  }
+
   private toDto(record: { token: string; expiresAt: Date }): InviteLinkDto {
     return {
       token: record.token,

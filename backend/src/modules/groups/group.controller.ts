@@ -2,8 +2,9 @@ import type { NextFunction, Request, Response } from 'express';
 import { getAuthUserId } from '../../middlewares/require-user';
 import { BaseController } from '../../shared/base-controller';
 import { NotFoundError, ValidationError } from '../../shared/errors';
-import { UUID_REGEX } from '../../shared/uuid';
 import { GroupService } from './group.service';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function requireGroupId(req: Request): string {
   const groupId = req.params.groupId;
@@ -135,6 +136,41 @@ export class GroupController extends BaseController {
       const groupId = requireGroupId(req);
       const body = optionalBody(req);
       this.ok(res, await this.service.leave(getAuthUserId(req), groupId, body.successorId));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public listMembers = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const groupId = requireGroupId(req);
+      this.ok(res, await this.service.listMembers(groupId, getAuthUserId(req)));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public removeMember = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const groupId = requireGroupId(req);
+      const userId = req.params.userId;
+      if (typeof userId !== 'string' || !UUID_REGEX.test(userId)) {
+        throw new ValidationError('Mã người dùng không đúng định dạng UUID', [
+          { field: 'userId', issue: 'phải là UUID hợp lệ' },
+        ]);
+      }
+      await this.service.removeMember(groupId, getAuthUserId(req), userId);
+      this.noContent(res);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public deleteGroup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const groupId = requireGroupId(req);
+      await this.service.deleteGroup(groupId, getAuthUserId(req));
+      this.noContent(res);
     } catch (err) {
       next(err);
     }
