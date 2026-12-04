@@ -1,12 +1,13 @@
 /**
  * Component Thẻ Kanban (Card Item)
  *
- * Tham chiếu Figma Node 16:119 và 16:170
- * Issue #142 — Người viết: Kiên (tkien-ngdinh)
+ * Tham chiếu Figma Node 16:119, 16:170 và TC-56 (cắt hiển thị với dấu "..." nhưng giữ nguyên dữ liệu gốc)
+ * Issue #142, #197 — Người viết: Kiên (tkien-ngdinh)
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { KanbanCard, KanbanStatus } from '../../../types/kanban';
+import { getInitials } from '../../../utils/name-validation';
 import { formatVietnamDateTime } from '../../../utils/vietnam-time';
 
 interface KanbanCardItemProps {
@@ -16,15 +17,6 @@ interface KanbanCardItemProps {
   onStatusChange: (cardId: string, newStatus: KanbanStatus) => void;
   onDragStart?: (card: KanbanCard) => void;
   onDragEnd?: () => void;
-}
-
-function getInitials(name: string | null): string {
-  if (!name || name.trim().length === 0) return '??';
-  const parts = name.trim().split(/\s+/);
-  const first = parts[0] ?? '';
-  const last = parts[parts.length - 1] ?? '';
-  if (parts.length === 1) return first.substring(0, 2).toUpperCase();
-  return (first.charAt(0) + last.charAt(0)).toUpperCase();
 }
 
 export function KanbanCardItem({
@@ -37,6 +29,27 @@ export function KanbanCardItem({
 }: KanbanCardItemProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [currentTime] = useState(() => Date.now());
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isMenuOpen]);
   const isOverdue = card.status !== 'done' && new Date(card.dueAt).getTime() < currentTime;
   const isAssignedToMe = currentUserId && card.assignedToUserId === currentUserId;
 
@@ -56,23 +69,30 @@ export function KanbanCardItem({
       }}
       onDragEnd={() => onDragEnd?.()}
       onClick={() => onCardClick(card)}
-      className="group relative flex flex-col gap-2 rounded-[11px] border border-brand-borderDefault bg-white p-3 shadow-sm hover:shadow-md hover:border-brand-primary/50 transition-all cursor-pointer active:cursor-grabbing"
+      className="group relative flex flex-col gap-2 rounded-[11px] border border-brand-borderDefault bg-brand-surfaceCard p-3 shadow-sm hover:shadow-md hover:border-brand-primary/50 transition-all cursor-pointer active:cursor-grabbing"
       data-testid={`kanban-card-${card.id}`}
     >
-      {/* Tiêu đề thẻ (BR-08: tối đa 200 ký tự) */}
+      {/* Tiêu đề thẻ (BR-08: tối đa 200 ký tự, TC-56: cắt hiển thị kèm ellipsis) */}
       <div className="flex items-start justify-between gap-2">
-        <h3 className="font-heading font-semibold text-sm leading-snug text-brand-navy break-words flex-1">
+        <h3
+          title={card.title}
+          className="font-heading font-semibold text-sm leading-snug text-brand-navy truncate flex-1 min-w-0"
+        >
           {card.title}
         </h3>
 
         {/* Nút thao tác nhanh (Chuyển cột trên mobile / menu) */}
-        <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+        <div
+          ref={menuContainerRef}
+          className="relative shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             title="Thao tác nhanh"
             aria-label={`Thao tác thẻ ${card.title}`}
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="p-1 rounded text-brand-muted hover:text-brand-navy hover:bg-brand-surface/50 opacity-80 group-hover:opacity-100 transition-opacity"
+            className="p-1 rounded text-brand-muted hover:text-brand-navy hover:bg-brand-surface/50 opacity-80 group-hover:opacity-100 transition-opacity cursor-pointer"
           >
             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
               <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
@@ -92,7 +112,7 @@ export function KanbanCardItem({
                     setIsMenuOpen(false);
                     Promise.resolve(onStatusChange(card.id, status)).catch(() => {});
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-brand-surface hover:text-brand-primary font-medium"
+                  className="w-full text-left px-3 py-1.5 hover:bg-brand-surface hover:text-brand-primary font-medium cursor-pointer"
                 >
                   ➜ {label}
                 </button>
@@ -122,13 +142,13 @@ export function KanbanCardItem({
         {/* Người phụ trách */}
         {card.assignedToDisplayName ? (
           <div
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1.5 min-w-0"
             title={`Được giao cho: ${card.assignedToDisplayName}`}
           >
             <span
-              className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold border ${
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold border ${
                 isAssignedToMe
-                  ? 'bg-brand-primary text-white border-brand-primary'
+                  ? 'bg-brand-primary text-brand-textInverse border-brand-primary'
                   : 'bg-brand-surface text-brand-slate border-brand-borderDefault'
               }`}
             >
@@ -139,7 +159,7 @@ export function KanbanCardItem({
             </span>
           </div>
         ) : (
-          <span className="text-gray-400 italic text-[11px]">Chưa giao</span>
+          <span className="text-brand-muted italic text-[11px]">Chưa giao</span>
         )}
 
         {/* Người tạo */}

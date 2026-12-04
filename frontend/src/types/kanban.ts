@@ -70,3 +70,5 @@ export interface GroupDetailResponse {
 }
 
 export type KanbanFilterType = 'all' | 'my_cards' | 'overdue' | 'unassigned' | string;
+
+export type KanbanStatusFilter = 'all' | KanbanStatus;
