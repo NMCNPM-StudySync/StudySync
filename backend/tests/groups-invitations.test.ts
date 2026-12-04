@@ -21,7 +21,7 @@ const EXPIRES = new Date('2026-12-06T13:00:00Z');
 interface State {
   groupExists: boolean;
   linkActive: boolean;
-  members: Map<string, { role: string; can: boolean }>;
+  members: Map<string, { role: string; can: boolean; joinedAt?: Date }>;
   deletedGroup: boolean;
 }
 
@@ -44,7 +44,7 @@ function makeDb(overrides: Partial<State> = {}) {
       display_name: uid.slice(0, 4),
       role: m.role,
       can_organize_meetings: m.can,
-      joined_at: new Date('2026-11-05T13:00:00Z'),
+      joined_at: m.joinedAt ?? new Date('2026-11-05T13:00:00Z'),
     };
   };
   const query = vi.fn(async (text: string, params: unknown[] = []) => {
@@ -81,9 +81,23 @@ function makeDb(overrides: Partial<State> = {}) {
         const uid = String(params[1]);
         return state.members.has(uid) ? [memberRow(uid)] : [];
       }
+      if (text.includes('FROM group_members gm') && text.includes('WHERE gm.group_id = $1')) {
+        return [...state.members.keys()]
+          .map((uid) => ({ ...memberRow(uid), email: 'khong-duoc-lo@example.com' }))
+          .sort(
+            (a, b) =>
+              a.joined_at.getTime() - b.joined_at.getTime() || a.user_id.localeCompare(b.user_id),
+          );
+      }
       if (text.includes('COUNT(*) AS total')) return [{ total: state.members.size }];
       if (text.includes('UPDATE group_members SET role')) {
-        state.members.set(String(params[1]), { role: String(params[2]), can: false });
+        const uid = String(params[1]);
+        const prev = state.members.get(uid);
+        state.members.set(uid, {
+          role: String(params[2]),
+          can: false,
+          joinedAt: prev?.joinedAt,
+        });
         return [];
       }
       if (text.includes('DELETE FROM group_members')) {
@@ -299,5 +313,176 @@ describe('POST /api/groups/:groupId/leave', () => {
     expect((await leave(appWith({ groupExists: false }).app, MEMBER)).status).toBe(404);
     const bad = await request(app).post('/api/groups/abc/leave').set(auth(MEMBER));
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('GET /api/groups/:groupId/members', () => {
+  it('200: Trưởng nhóm đứng đầu (kể cả sau transferLeader hoặc joinedAt muộn hơn) và tuân thủ BR-02', async () => {
+    const { app } = appWith({
+      members: new Map([
+        [MEMBER, { role: 'member', can: true, joinedAt: new Date('2026-11-05T13:00:00Z') }],
+        [LEADER, { role: 'leader', can: true, joinedAt: new Date('2026-11-07T13:00:00Z') }],
+      ]),
+    });
+
+    const res = await request(app).get(`/api/groups/${GID}/members`).set(auth(MEMBER));
+    expect(res.status).toBe(200);
+    expect(res.body.data.members.map((m: { userId: string }) => m.userId)).toEqual([
+      LEADER,
+      MEMBER,
+    ]);
+    expect(res.body.data.members[0]).toEqual({
+      userId: LEADER,
+      displayName: LEADER.slice(0, 4),
+      role: 'leader',
+      canOrganizeMeetings: false,
+      joinedAt: '2026-11-07T13:00:00.000Z',
+    });
+    expect(res.body.data.members[1]).toEqual({
+      userId: MEMBER,
+      displayName: MEMBER.slice(0, 4),
+      role: 'member',
+      canOrganizeMeetings: true,
+      joinedAt: '2026-11-05T13:00:00.000Z',
+    });
+    expect(JSON.stringify(res.body)).not.toContain('email');
+    expect(JSON.stringify(res.body)).not.toContain('@');
+
+    // Sau khi chuyển quyền Trưởng nhóm, Trưởng nhóm mới đứng đầu danh sách
+    await request(app).put(`/api/groups/${GID}/leader`).set(auth(LEADER)).send({ userId: MEMBER });
+    const afterTransfer = await request(app).get(`/api/groups/${GID}/members`).set(auth(LEADER));
+    expect(afterTransfer.status).toBe(200);
+    expect(afterTransfer.body.data.members.map((m: { userId: string }) => m.userId)).toEqual([
+      MEMBER,
+      LEADER,
+    ]);
+  });
+
+  it('401 khi chưa đăng nhập, 403 người ngoài nhóm, 404 nhóm không tồn tại, 400 groupId sai', async () => {
+    const { app } = appWith();
+    expect((await request(app).get(`/api/groups/${GID}/members`)).status).toBe(401);
+    expect((await request(app).get(`/api/groups/${GID}/members`).set(auth(OUTSIDER))).status).toBe(
+      403,
+    );
+    expect(
+      (
+        await request(appWith({ groupExists: false }).app)
+          .get(`/api/groups/${GID}/members`)
+          .set(auth(LEADER))
+      ).status,
+    ).toBe(404);
+    const bad = await request(app).get('/api/groups/abc/members').set(auth(LEADER));
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('VALIDATION_ERROR');
+    expect(bad.body.error.details[0].field).toBe('groupId');
+  });
+});
+
+describe('DELETE /api/groups/:groupId/members/:userId', () => {
+  const remove = (
+    app: ReturnType<typeof appWith>['app'],
+    uid: string,
+    targetId: string = MEMBER,
+    groupId: string = GID,
+  ) => request(app).delete(`/api/groups/${groupId}/members/${targetId}`).set(auth(uid));
+
+  it('204: Trưởng nhóm xóa thành viên khác, gỡ giao thẻ Kanban và xóa lời mời họp', async () => {
+    const { app, state, query } = appWith();
+    const res = await remove(app, LEADER, MEMBER);
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+    expect(state.members.has(MEMBER)).toBe(false);
+
+    const calls = query.mock.calls as unknown as [string, unknown[]][];
+    const unassign = calls.find(([t]) =>
+      t.includes('UPDATE kanban_cards SET assigned_to_user_id = NULL'),
+    );
+    const dropInvites = calls.find(([t]) => t.includes('DELETE FROM meeting_invitations'));
+    expect(unassign?.[1]).toEqual([GID, MEMBER]);
+    expect(dropInvites?.[1]).toEqual([GID, MEMBER]);
+  });
+
+  it('chấp nhận UUID tổng quát dùng chung (không siết v1-v5/variant ở controller)', async () => {
+    const seedGid = '00000000-0000-0000-0000-000000000001';
+    const seedMember = '00000000-0000-0000-0000-000000000002';
+    const { app } = appWith({
+      members: new Map([
+        [LEADER, { role: 'leader', can: false }],
+        [seedMember, { role: 'member', can: false }],
+      ]),
+    });
+    const res = await request(app)
+      .delete(`/api/groups/${seedGid}/members/${seedMember}`)
+      .set(auth(LEADER));
+    expect(res.status).toBe(204);
+  });
+
+  it('400 khi tự xóa chính mình (không truy vấn findMember thừa) hoặc UUID không hợp lệ', async () => {
+    const { app, query } = appWith();
+    const selfRes = await remove(app, LEADER, LEADER);
+    expect(selfRes.status).toBe(400);
+    expect(selfRes.body.error.code).toBe('VALIDATION_ERROR');
+    expect(selfRes.body.error.details[0].field).toBe('userId');
+    // Kiểm tra tự xóa trước findMember của target (chỉ có 1 lần findMember cho requireLeader)
+    const findCalls = query.mock.calls.filter(([t]) => String(t).includes('gm.user_id = $2'));
+    expect(findCalls).toHaveLength(1);
+
+    const badGroup = await remove(app, LEADER, MEMBER, 'not-a-uuid');
+    expect(badGroup.status).toBe(400);
+    expect(badGroup.body.error.details[0].field).toBe('groupId');
+
+    const badUser = await remove(app, LEADER, 'not-a-uuid');
+    expect(badUser.status).toBe(400);
+    expect(badUser.body.error.details[0].field).toBe('userId');
+  });
+
+  it('401 chưa đăng nhập, 403 thành viên thường hoặc người ngoài nhóm, 404 nhóm hoặc thành viên không tồn tại', async () => {
+    const { app } = appWith();
+    expect((await request(app).delete(`/api/groups/${GID}/members/${MEMBER}`)).status).toBe(401);
+    expect((await remove(app, MEMBER, LEADER)).status).toBe(403);
+    expect((await remove(app, OUTSIDER, MEMBER)).status).toBe(403);
+    expect((await remove(appWith({ groupExists: false }).app, LEADER, MEMBER)).status).toBe(404);
+    const missingMember = await remove(app, LEADER, OUTSIDER);
+    expect(missingMember.status).toBe(404);
+    expect(missingMember.body.error.message).toBe('Thành viên không còn trong nhóm');
+  });
+});
+
+describe('DELETE /api/groups/:groupId', () => {
+  it('204: Trưởng nhóm giải tán nhóm trực tiếp qua deleteById (không lặp N+1 removeMember)', async () => {
+    const { app, state, query } = appWith();
+    const res = await request(app).delete(`/api/groups/${GID}`).set(auth(LEADER));
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+    expect(state.deletedGroup).toBe(true);
+    expect(query.mock.calls.some(([t]) => String(t).includes('DELETE FROM group_members'))).toBe(
+      false,
+    );
+  });
+
+  it('401 chưa đăng nhập, 403 thành viên thường hoặc người ngoài nhóm, 404 nhóm không tồn tại, 400 groupId sai', async () => {
+    const { app, state } = appWith();
+    expect((await request(app).delete(`/api/groups/${GID}`)).status).toBe(401);
+
+    const forbiddenMember = await request(app).delete(`/api/groups/${GID}`).set(auth(MEMBER));
+    expect(forbiddenMember.status).toBe(403);
+    expect(forbiddenMember.body.error.code).toBe('FORBIDDEN');
+    expect(state.deletedGroup).toBe(false);
+
+    const forbiddenOutsider = await request(app).delete(`/api/groups/${GID}`).set(auth(OUTSIDER));
+    expect(forbiddenOutsider.status).toBe(403);
+    expect(state.deletedGroup).toBe(false);
+
+    expect(
+      (
+        await request(appWith({ groupExists: false }).app)
+          .delete(`/api/groups/${GID}`)
+          .set(auth(LEADER))
+      ).status,
+    ).toBe(404);
+
+    const bad = await request(app).delete('/api/groups/abc').set(auth(LEADER));
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.details[0].field).toBe('groupId');
   });
 });

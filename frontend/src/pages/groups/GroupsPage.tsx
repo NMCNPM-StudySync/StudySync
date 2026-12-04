@@ -53,6 +53,21 @@ export function GroupsPage() {
     setCreateOpen(false);
   };
 
+  const handleGroupRemoved = (groupId: string) => {
+    const next = groups.filter((g) => g.id !== groupId);
+    setGroups(next);
+    if (selectedId === groupId) {
+      setSelectedId(next[0]?.id ?? null);
+    }
+  };
+
+  const handleGroupUpdated = (
+    groupId: string,
+    patch: Partial<Pick<GroupSummary, 'myRole' | 'memberCount'>>,
+  ) => {
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, ...patch } : g)));
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -136,7 +151,14 @@ export function GroupsPage() {
           </ul>
 
           <section aria-label="Chi tiết nhóm">
-            {selectedId && <GroupDetailPanel key={selectedId} groupId={selectedId} />}
+            {selectedId && (
+              <GroupDetailPanel
+                key={selectedId}
+                groupId={selectedId}
+                onGroupRemoved={handleGroupRemoved}
+                onGroupUpdated={handleGroupUpdated}
+              />
+            )}
           </section>
         </div>
       )}

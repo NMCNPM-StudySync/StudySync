@@ -139,4 +139,39 @@ export class GroupController extends BaseController {
       next(err);
     }
   };
+
+  public listMembers = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const groupId = requireGroupId(req);
+      this.ok(res, await this.service.listMembers(groupId, getAuthUserId(req)));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public removeMember = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const groupId = requireGroupId(req);
+      const userId = req.params.userId;
+      if (typeof userId !== 'string' || !UUID_REGEX.test(userId)) {
+        throw new ValidationError('Mã người dùng không đúng định dạng UUID', [
+          { field: 'userId', issue: 'phải là UUID hợp lệ' },
+        ]);
+      }
+      await this.service.removeMember(groupId, getAuthUserId(req), userId);
+      this.noContent(res);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public deleteGroup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const groupId = requireGroupId(req);
+      await this.service.deleteGroup(groupId, getAuthUserId(req));
+      this.noContent(res);
+    } catch (err) {
+      next(err);
+    }
+  };
 }
