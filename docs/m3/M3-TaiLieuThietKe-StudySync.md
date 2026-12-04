@@ -36,8 +36,6 @@
   - [Phụ lục B. Sơ đồ tuần tự và sơ đồ lớp tiêu biểu](#phụ-lục-b-sơ-đồ-tuần-tự-và-sơ-đồ-lớp-tiêu-biểu)
   - [Phụ lục C. Ma trận truy vết yêu cầu](#phụ-lục-c-ma-trận-truy-vết-yêu-cầu)
   - [Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống](#phụ-lục-d-tóm-tắt-chiến-lược-kiểm-thử-hệ-thống)
-- [Tài liệu tham khảo](#tài-liệu-tham-khảo)
-- [Ghi chú sử dụng AI](#ghi-chú-sử-dụng-ai)
 
 ---
 
@@ -145,7 +143,7 @@ Khi đối chiếu mô hình EER của StudySync với Báo cáo M2 và thiết 
 
 ### 3.1 Cây phân rã hệ thống
 
-StudySync là ứng dụng web viết bằng TypeScript ở cả hai phía. Hình 3.1 phân rã hệ thống theo chiều dọc thành ba khối lớn: Frontend chạy trên trình duyệt, Backend cung cấp giao diện lập trình ứng dụng (Application Programming Interface, API) kiểu REST, và cơ sở dữ liệu (CSDL) PostgreSQL. Mỗi khối lại chia thành các thành phần con, đánh số theo nhánh để phần mô tả bên dưới dẫn chiếu.
+StudySync là ứng dụng web viết bằng TypeScript ở cả hai phía. Hình 3.1 phân rã hệ thống theo chiều dọc thành ba khối lớn: Frontend chạy trên trình duyệt, Backend cung cấp giao diện lập trình ứng dụng (Application Programming Interface, API) kiểu REST, và cơ sở dữ liệu (CSDL) PostgreSQL. Mỗi khối lại chia thành các thành phần con, đánh số theo nhánh để phần diễn giải từng nhánh dẫn chiếu.
 
 <p align="center"><img src="./images/hinh-3.1.png" alt="Cây phân rã hệ thống StudySync" width="900"></p>
 
@@ -210,7 +208,7 @@ Bảng 3.2 liệt kê các mẫu thiết kế (Design Pattern) nhóm dùng, kèm
 | Repository | Mỗi bảng một lớp `...Repository` kế thừa `BaseRepository`, ví dụ `GroupRepository`, `StudySlotRepository`, `ReminderRepository`. Mọi phương thức nhận tham số cuối `db: Queryable` | Service không viết SQL. Nhiều Repository của nhiều module ghi chung một transaction khi Service truyền cùng một client |
 | Đảo ngược phụ thuộc (Dependency Inversion) và tiêm phụ thuộc (Dependency Injection) | Module TV4 khai báo cổng `MembershipPort`, `GroupGateway`, `BusyIntervalGateway` trong `meetings/ports.ts`. `meetings.module.ts` lắp lớp thật của TV1 (`MembershipService`, `GroupRepository`) vào các cổng này. `SchedulerService` nhận Repository và Engine qua hàm khởi tạo | TV4 chỉ phụ thuộc giao diện, không phụ thuộc cách TV1, TV2 cài đặt. Khi test, các phụ thuộc được thay bằng đối tượng giả |
 | Adapter | `PgBusyIntervalGateway` (`meetings/adapters.ts`) hiện thực `BusyIntervalGateway` bằng truy vấn chỉ chọn `user_id`, `starts_at`, `ends_at` | Đổi nguồn khoảng bận mà không sửa `MeetingSlotService` |
-| Bộ đọc tệp tách riêng (theo hướng Strategy) | `IcsParser` và `CsvParser` trong `events/parsers/` có cùng phương thức `parse()` trả cùng kiểu `ParseResult`. Endpoint `/import/ics` hay `/import/csv` quyết định dùng bộ nào, phần còn lại của `CalendarImportService` (kiểm tra 5 MB theo BR-05, dừng cả tệp khi có lỗi theo BR-06, kiểm tra trùng theo BR-01) dùng chung | Phần đọc định dạng tệp tách khỏi phần ghi CSDL. Thêm định dạng mới chỉ cần thêm một bộ đọc trả `ParseResult`. Sơ đồ lớp mục 4.7 bản chi tiết gom hai lớp dưới giao diện `CalendarFileParser`, mã hiện tại chưa khai báo giao diện này |
+| Bộ đọc tệp tách riêng (theo hướng Strategy) | `IcsParser` và `CsvParser` trong `events/parsers/` có cùng phương thức `parse()` trả cùng kiểu `ParseResult`. Endpoint `/import/ics` hay `/import/csv` quyết định dùng bộ nào, phần còn lại của `CalendarImportService` (kiểm tra 5 MB theo BR-05, dừng cả tệp khi có lỗi theo BR-06, kiểm tra trùng theo BR-01) dùng chung | Phần đọc định dạng tệp tách khỏi phần ghi CSDL. Thêm định dạng mới chỉ cần thêm một bộ đọc trả `ParseResult`. Ở mức thiết kế hướng đối tượng, hai lớp này được định hướng gom chung dưới giao diện CalendarFileParser; trong phiên bản mã nguồn hiện tại nhóm chưa tách giao diện này |
 | Lõi tính toán thuần (Functional Core) | `SchedulerEngine`, `findCommonFreeSlots` trong `meeting-slot.finder.ts`, các hàm của `utils/interval.ts` | Cùng đầu vào luôn cho cùng đầu ra, kiểm thử bằng unit test mà không cần CSDL (mục 3.2.4) |
 | Tác vụ nền quét định kỳ (Polling Worker) | `ReminderJob` gọi `ReminderService.dispatchDue(now)` mỗi `REMINDER_POLL_SECONDS` giây | Nhắc việc chạy độc lập với yêu cầu HTTP (mục 3.2.5) |
 | Transaction và khóa dòng | Hàm `withTransaction(work)` trong `config/db.ts`. Khóa bằng `SELECT ... FOR UPDATE` ở `GroupRepository.lockForUpdate`, `StudySlotRepository`, `ScheduleProposalRepository`, `MeetingInvitationRepository` | Các thao tác đồng thời trên cùng nhóm, cùng đề xuất xếp hàng nhau, tránh ghi đè lẫn nhau |
@@ -256,8 +254,9 @@ Hình 3.4 trình bày phương án triển khai theo thiết kế, dùng các g�
 
 <p align="center"><em>Hình 3.4: Kiến trúc triển khai và phương án dự phòng</em></p>
 
-Mỗi thành phần có một nơi dự phòng, chỉ bật khi dịch vụ chính gặp sự cố để không tốn hạn mức miễn phí: Frontend chuyển sang Cloudflare Pages (tệp `frontend/public/_redirects` đã có sẵn), Backend chuyển sang Railway, CSDL khôi phục sang Neon PostgreSQL từ bản `pg_dump` gần nhất. Trước mỗi buổi nghiệm thu, nhóm sao lưu CSDL bằng `pg_dump`. Khi demo tại lớp, máy thuyết trình chạy sẵn Frontend và Backend ở `localhost`, mất mạng thì chuyển sang PostgreSQL cục bộ đã nạp dữ liệu mẫu. Workflow keepalive của GitHub Actions chạy theo lịch và gửi một truy vấn nhẹ để Supabase không tự tạm dừng sau 7 ngày không hoạt động. Biến môi trường và cách quản lý khóa bí mật trình bày chi tiết ở mục 7 và 8 của `docs/m3/0-M3-StudySync.md`.
+Mỗi thành phần có một nơi dự phòng, chỉ bật khi dịch vụ chính gặp sự cố để không tốn hạn mức miễn phí: Frontend chuyển sang Cloudflare Pages (tệp `frontend/public/_redirects` đã có sẵn), Backend chuyển sang Railway, CSDL khôi phục sang Neon PostgreSQL từ bản `pg_dump` gần nhất. Trước mỗi buổi nghiệm thu, nhóm sao lưu CSDL bằng `pg_dump`. Khi demo tại lớp, máy thuyết trình chạy sẵn Frontend và Backend ở `localhost`, mất mạng thì chuyển sang PostgreSQL cục bộ đã nạp dữ liệu mẫu. Workflow keepalive của GitHub Actions chạy theo lịch và gửi một truy vấn nhẹ để Supabase không tự tạm dừng sau 7 ngày không hoạt động. Danh sách biến môi trường mẫu được quản lý tại tệp backend/.env.example trong repository mã nguồn.
 
+---
 
 ## 4. Thiết kế dữ liệu
 
@@ -451,7 +450,7 @@ timestamptz updated_at "NOT NULL, DEFAULT now(), trg_kanban_cards_set_updated_at
 }
 ```
 
-*Hình 4.1: Sơ đồ dữ liệu ERD vật lý 14 bảng của StudySync*
+<p align="center"><em>Hình 4.1: Sơ đồ dữ liệu ERD vật lý 14 bảng của StudySync</em></p>
 
 Bảng 4.1 liệt kê đầy đủ 24 khóa ngoại, đối chiếu trực tiếp với các câu lệnh `FOREIGN KEY` trong `backend/migrations/`.
 
@@ -505,7 +504,7 @@ Mục này đặc tả quy ước đặt tên, cơ chế quản lý lược đ�
 
 **Bảng 4.2: Quy ước đặt tên và kiểu dữ liệu của CSDL**
 
-| Mục | Quy ước |
+| **Mục** | **Quy ước** |
 | :---- | :---- |
 | Tên bảng và cột | Chữ thường, nối bằng gạch dưới, tiếng Anh không dấu |
 | Khóa chính | Cột id kiểu uuid, mặc định gen_random_uuid() |
@@ -757,7 +756,7 @@ Ràng buộc và chỉ mục theo migration:
 - Chỉ mục duy nhất có điều kiện `uq_schedule_proposals_user_id_pending` trên `(user_id)` `WHERE status = 'pending'`.
 - Chỉ mục `idx_schedule_proposals_user_id` trên `(user_id)`.
 - Chỉ mục `idx_schedule_proposals_missed_slot_id` trên `(missed_slot_id)`.
-- Cột `missed_slot_id` được thêm bằng `ALTER TABLE` sau khi tạo `study_slots` (khóa ngoại vòng, xem mục 4.1); `ck_schedule_proposals_missed_slot` bảo đảm `(kind = 'makeup') = (missed_slot_id IS NOT NULL)`; chỉ mục `idx_schedule_proposals_missed_slot_id` trên `(missed_slot_id)`.
+- Cột `missed_slot_id` được thêm bằng `ALTER TABLE` sau khi tạo `study_slots` (khóa ngoại vòng, xem mục 4.1); `ck_schedule_proposals_missed_slot` bảo đảm `(kind = 'makeup') = (missed_slot_id IS NOT NULL)`.
 - Trigger `trg_schedule_proposals_set_updated_at` (BEFORE UPDATE) gọi `set_updated_at()`.
 - Quy tắc xóa của khóa ngoại: `user_id` → `users.id`: RESTRICT; `missed_slot_id` → `study_slots.id`: CASCADE.
 
@@ -981,7 +980,7 @@ Luồng tương tác chính:
 2. Để nạp thời khóa biểu, sinh viên bấm Nhập lịch để chuyển sang trang `/calendar/import` (Hình 5.2), chọn hoặc kéo thả tệp `.ics`. Giao diện kiểm tra sơ bộ phần mở rộng `.ics` và dung lượng tối đa 5 MB ngay trên trình duyệt để chặn sớm tệp không hợp lệ trước khi gửi (BR-05). Khi tệp đạt kiểm tra sơ bộ, sinh viên bấm "Tải lên và nạp thời khóa biểu" để gửi một yêu cầu tới `POST /api/events/import/ics`; backend tách tệp, kiểm tra dung lượng phần tệp, phân tích nội dung, kiểm tra trùng lịch rồi ghi toàn bộ sự kiện vào CSDL trong cùng một giao dịch mà không qua bước xem trước.
 3. Khi nạp thành công (`200 OK`), kết quả (tổng số sự kiện đã nạp) và cảnh báo trùng lịch (nếu có) hiển thị ngay tại trang Nhập lịch, sau đó sinh viên bấm "Xem trên lịch tuần" để quay về `/calendar`. Cảnh báo trùng lịch (`FIXED_EVENT_OVERLAP`, BR-01) bao gồm cả sự kiện trùng với sự kiện cố định sẵn có trên lịch cá nhân lẫn các sự kiện trùng thời gian với nhau trong cùng tệp vừa nạp.
 4. Ở tầng API, phản hồi lỗi được tách biệt với bước chặn sơ bộ trên giao diện: trả `400 VALIDATION_ERROR` khi thiếu tệp hoặc sai phần mở rộng, trả `413 FILE_TOO_LARGE` khi phần tệp đã tách vượt 5 MB (5.242.880 byte), và trả `422 FILE_INVALID` (từ chối toàn bộ tệp, không lưu dòng nào) kèm tối đa 20 dòng lỗi đầu tiên (số dòng và lý do) khi cấu trúc hoặc nội dung tệp không hợp lệ (BR-06).
-5. Để tạo việc cần làm, sinh viên mở hộp thoại thêm việc và nhập tên việc, hạn chót, độ ưu tiên, độ khó và thời lượng dự kiến; khi lưu, giao diện gọi `POST /api/tasks`. Thời lượng để trống được hiểu là 1 giờ (BR-04).
+5. Để tạo việc cần làm, sinh viên mở hộp thoại thêm việc và nhập tên việc, hạn chót, độ ưu tiên, độ khó và thời lượng ước tính; khi lưu, giao diện gọi `POST /api/tasks`. Thời lượng để trống được hiểu là 1 giờ (BR-04).
 
 <p align="center"><img src="./images/hinh-6.1.png" alt="Màn hình Lịch tuần" width="100%"></p>
 <p align="center"><em>Hình 5.1: Màn hình Lịch tuần và quản lý sự kiện cá nhân (U013)</em></p>
@@ -1031,7 +1030,7 @@ Luồng tương tác chính:
 
 1. Người tổ chức họp (Trưởng nhóm hoặc thành viên được ủy quyền) gọi `POST /api/groups/{groupId}/meeting-slots/search` với `from`, `to`, `durationMinutes`.
 2. Chọn một khung và nhập tiêu đề, địa điểm hoặc đường dẫn họp, ghi chú; giao diện gọi `POST /api/groups/{groupId}/meeting-proposals` để gửi lời mời tới cả nhóm.
-3. Thành viên xem lời mời qua `GET /api/users/me/meeting-invitations` và phản hồi Đồng ý hoặc Từ chối qua `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond`.
+3. Thành viên xem lời mời qua `GET /api/users/me/meeting-invitations` và phản hồi Xác nhận hoặc Từ chối qua `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond`.
 4. Người tổ chức theo dõi phản hồi qua `GET /api/groups/{groupId}/meeting-proposals/{proposalId}`; nếu có người từ chối, giao diện cho phép quay lại chọn giờ khác.
 5. Trưởng nhóm bật hoặc tắt quyền tổ chức họp của thành viên qua `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission`.
 6. Nhắc việc chạy tự động ở phía máy chủ, không cần thao tác trên giao diện: tác vụ nền tạo thông báo cho việc cần làm chưa hoàn thành tại hai mốc 24 giờ và 1 giờ trước hạn chót; sinh viên xem danh sách qua `GET /api/users/me/reminders`.
@@ -1044,7 +1043,7 @@ Luồng tương tác chính:
 
 #### 5.3.5 Bảng Kanban của nhóm (TV5)
 
-Bảng Kanban (Hình 5.9) có 3 cột cố định: Cần làm (`todo`), Đang làm (`in_progress`) và Đã xong (`done`); người dùng không đổi tên hay thêm cột. Mỗi thẻ Kanban hiển thị tên thẻ, hạn chót (đổi sang màu cảnh báo khi quá hạn) và người được giao. Thẻ Kanban không có thời lượng dự kiến, mô tả hay môn học. Hộp thoại chi tiết thẻ (Hình 5.10) cho phép sửa tên (1 đến 200 ký tự, BR-08), sửa hạn chót, đổi cột và xóa thẻ.
+Bảng Kanban (Hình 5.9) có 3 cột cố định: Cần làm (`todo`), Đang làm (`in_progress`) và Đã xong (`done`); người dùng không đổi tên hay thêm cột. Mỗi thẻ Kanban hiển thị tên thẻ, hạn chót (đổi sang màu cảnh báo khi quá hạn) và người được giao. Thẻ Kanban không có thời lượng ước tính, mô tả hay môn học. Hộp thoại chi tiết thẻ (Hình 5.10) cho phép sửa tên (1 đến 200 ký tự, BR-08), sửa hạn chót, đổi cột và xóa thẻ.
 
 Luồng tương tác chính:
 
@@ -1249,7 +1248,7 @@ User "0..1" --> "0..*" KanbanCard : được giao
 
 <p align="center"><em>Hình PL.1: Sơ đồ lớp tổng thể các thực thể nghiệp vụ của 5 module</em></p>
 
-Bốn sơ đồ tuần tự rút gọn từ Hình PL.2 đến Hình PL.5 tóm tắt các bước chính và nhánh nghiệp vụ trọng yếu của 4 luồng cốt lõi: nạp thời khóa biểu (TV2), đề xuất và chấp nhận khung giờ học (TV3), tìm giờ rảnh chung (TV4) và cập nhật thẻ Kanban (TV5). Các sơ đồ đầy đủ kèm mọi nhánh phụ trợ và sơ đồ lớp chi tiết từng module được lưu tại mục 4 của báo cáo nguồn [docs/m3/0-M3-StudySync.md](./0-M3-StudySync.md).
+Bốn sơ đồ tuần tự rút gọn từ Hình PL.2 đến Hình PL.5 tóm tắt các bước chính và nhánh nghiệp vụ trọng yếu của 4 luồng cốt lõi: nạp thời khóa biểu (TV2), đề xuất và chấp nhận khung giờ học (TV3), tìm giờ rảnh chung (TV4) và cập nhật thẻ Kanban (TV5). Các sơ đồ đầy đủ kèm mọi nhánh phụ trợ và sơ đồ lớp chi tiết từng module được lưu tại thư mục tài liệu kỹ thuật trên repository của nhóm (mục 4) [docs/m3/0-M3-StudySync.md](./0-M3-StudySync.md).
 
 ```mermaid
 %%{init: {'theme': 'neutral'}}%%
@@ -1541,21 +1540,3 @@ Sáu kịch bản tích hợp liên module tại Bảng PL.12 kiểm tra tính n
 | IT-06 | TV1, TV4, TV5 | Vòng đời tài khoản và nhóm: đăng ký, liên kết mời, tham gia, chuyển quyền, rời nhóm gỡ giao thẻ và xóa nhóm |
 
 Lỗi phát hiện được ghi nhận thành Issue nhãn `bug` theo 4 mức: Blocker (vi phạm BR-01, BR-02 hoặc hỏng kịch bản demo, sửa trong ngày), High (vi phạm BR-03 đến BR-08, sửa trong Sprint hiện tại), Normal và Low. Một đợt phát hành đạt khi 100% ca mức Blocker và High đạt, không còn lỗi Blocker hoặc High đang mở, độ bao phủ unit test của backend đạt tối thiểu 70% số dòng, cả 8 quy định nghiệp vụ có ca đạt và 2 kịch bản E2E chạy thành công.
-
----
-
-## Tài liệu tham khảo
-
-<!--
-Định dạng theo Template 15:
-<STT>. <Tên tác giả>. (<Năm>). *<Tên tài liệu>*. Truy cập <ngày>, từ <Đường dẫn>
--->
-
----
-
-## Ghi chú sử dụng AI
-
-<!--
-Định dạng theo Template 15 (nếu có):
-<Công cụ>, truy cập <ngày>, prompt: "<prompt>", dùng hỗ trợ viết mục <số mục> trong báo cáo, AI đưa ra các gợi ý, sinh viên chọn lọc và đưa vào báo cáo.
--->
