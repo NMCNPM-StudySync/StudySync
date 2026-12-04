@@ -221,7 +221,7 @@ export function CardModal({
       title={isEditing ? 'Chi tiết thẻ công việc' : 'Tạo thẻ công việc mới'}
       size="md"
       footer={
-        <div className="flex items-center justify-between w-full">
+        <div className="flex flex-wrap items-center justify-between gap-2 w-full">
           <div>
             {isEditing && card && canEditOrDelete && (
               <Button
@@ -276,7 +276,7 @@ export function CardModal({
                   : 'text-brand-muted'
               }`}
             >
-              {titleCodePoints}/{KANBAN_CARD_TITLE_MAX_LENGTH} ký tự (BR-08)
+              {titleCodePoints}/{KANBAN_CARD_TITLE_MAX_LENGTH} ký tự
             </span>
           </div>
 
@@ -346,8 +346,7 @@ export function CardModal({
 
           {isOverdueWarning && (
             <p className="mt-1 text-xs text-brand-alertText bg-brand-alert p-2 rounded border border-brand-alertText/20">
-              ⚠ Hạn chót đã qua thời điểm hiện tại. Hệ thống vẫn lưu thẻ nhưng sẽ gắn nhãn cảnh báo{' '}
-              <strong>DEADLINE_PASSED</strong> (BR-04).
+              ⚠ Hạn chót đã qua thời điểm hiện tại. Hệ thống vẫn lưu thẻ nhưng sẽ đánh dấu quá hạn.
             </p>
           )}
         </div>
@@ -367,9 +366,9 @@ export function CardModal({
                 disabled={isSubmitting}
                 className="w-full rounded-lg border border-brand-borderDefault bg-white p-2.5 text-sm font-medium text-brand-slate shadow-sm outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               >
-                <option value="todo">Cần làm (todo)</option>
-                <option value="in_progress">Đang làm (in_progress)</option>
-                <option value="done">Đã xong (done)</option>
+                <option value="todo">Cần làm</option>
+                <option value="in_progress">Đang làm</option>
+                <option value="done">Đã xong</option>
               </select>
             </div>
 

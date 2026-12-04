@@ -97,7 +97,6 @@ export function KanbanPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedCardForEdit, setSelectedCardForEdit] = useState<KanbanCard | null>(null);
   const [cardToDelete, setCardToDelete] = useState<KanbanCard | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // Toast notifications & cleanup timeout (B4)
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -138,6 +137,7 @@ export function KanbanPage() {
     let ignore = false;
 
     async function initializeAndLoad() {
+      filterReqIdRef.current += 1;
       setIsLoading(true);
       setErrorMessage(null);
       setGroupName('');
@@ -242,6 +242,7 @@ export function KanbanPage() {
 
     return () => {
       ignore = true;
+      filterReqIdRef.current += 1;
     };
   }, [paramGroupId, reloadCounter, navigate, showToast]);
 
@@ -318,10 +319,11 @@ export function KanbanPage() {
   const handleAssigneeFilterChange = async (newAssigneeId: string) => {
     setSelectedAssigneeId(newAssigneeId);
     setFilterType('all');
+    // Xóa ngay mảng assigneeCards cũ để fallback sang allCards khi đang tải hoặc khi lỗi API
+    setAssigneeCards(null);
     if (!effectiveGroupId) return;
 
     if (!newAssigneeId) {
-      setAssigneeCards(null);
       await refreshCards('');
       return;
     }
@@ -369,15 +371,22 @@ export function KanbanPage() {
     searchQuery.trim() !== '',
   );
 
-  // Danh sách thẻ sau khi áp dụng toàn bộ bộ lọc (thành viên, nhanh, trạng thái cột, từ khóa tiêu đề)
-  const filteredCards = useMemo(() => {
-    let result = selectedAssigneeId && assigneeCards !== null ? assigneeCards : allCards;
+  // Tập thẻ thuộc phạm vi thành viên đang chọn (trước khi lọc nhanh, trạng thái cột, từ khóa)
+  const assigneeScopedCards = useMemo(() => {
+    const base = selectedAssigneeId && assigneeCards !== null ? assigneeCards : allCards;
 
     if (selectedAssigneeId === 'unassigned') {
-      result = result.filter((c) => c.assignedToUserId === null);
-    } else if (selectedAssigneeId) {
-      result = result.filter((c) => c.assignedToUserId === selectedAssigneeId);
+      return base.filter((c) => c.assignedToUserId === null);
     }
+    if (selectedAssigneeId) {
+      return base.filter((c) => c.assignedToUserId === selectedAssigneeId);
+    }
+    return base;
+  }, [allCards, assigneeCards, selectedAssigneeId]);
+
+  // Danh sách thẻ sau khi áp dụng toàn bộ bộ lọc (thành viên, nhanh, trạng thái cột, từ khóa tiêu đề)
+  const filteredCards = useMemo(() => {
+    let result = assigneeScopedCards;
 
     if (filterType === 'my_cards' && currentUserId) {
       result = result.filter((c) => c.assignedToUserId === currentUserId);
@@ -399,25 +408,16 @@ export function KanbanPage() {
     }
 
     return result;
-  }, [
-    allCards,
-    assigneeCards,
-    selectedAssigneeId,
-    filterType,
-    selectedStatus,
-    searchQuery,
-    currentUserId,
-    currentTime,
-  ]);
+  }, [assigneeScopedCards, filterType, selectedStatus, searchQuery, currentUserId, currentTime]);
 
-  // Thông báo trạng thái trống khi lọc không có thẻ (U044 2a, 2b & docs/api.md)
+  // Thông báo trạng thái trống khi lọc không có thẻ (U044 2a, 2b & lọc kết hợp)
   const emptyFilterMessage = useMemo(() => {
     if (!hasActiveFilters || filteredCards.length > 0) return null;
 
-    if (selectedAssigneeId === 'unassigned') {
-      return 'Không có thẻ nào chưa giao';
-    }
-    if (selectedAssigneeId) {
+    if (selectedAssigneeId && assigneeScopedCards.length === 0) {
+      if (selectedAssigneeId === 'unassigned') {
+        return 'Không có thẻ nào chưa giao';
+      }
       const targetMember = displayMembers.find((m) => m.userId === selectedAssigneeId);
       return targetMember
         ? `Chưa có thẻ nào được giao cho ${targetMember.displayName}`
@@ -426,10 +426,10 @@ export function KanbanPage() {
     if (searchQuery.trim()) {
       return `Không tìm thấy thẻ nào khớp với "${searchQuery.trim()}"`;
     }
-    if (filterType === 'my_cards') {
+    if (filterType === 'my_cards' && selectedStatus === 'all') {
       return 'Bạn chưa được giao thẻ công việc nào';
     }
-    if (filterType === 'overdue') {
+    if (filterType === 'overdue' && selectedStatus === 'all') {
       return 'Không có thẻ công việc nào quá hạn';
     }
     return 'Không có thẻ công việc nào phù hợp với bộ lọc hiện tại';
@@ -437,9 +437,11 @@ export function KanbanPage() {
     hasActiveFilters,
     filteredCards.length,
     selectedAssigneeId,
+    assigneeScopedCards.length,
     displayMembers,
     searchQuery,
     filterType,
+    selectedStatus,
   ]);
 
   // Thống kê số lượng cho filter bar (luôn tính trên allCards của nhóm)
@@ -632,7 +634,6 @@ export function KanbanPage() {
   const handleConfirmDelete = async () => {
     if (!cardToDelete || !effectiveGroupId) return;
     const targetCard = cardToDelete;
-    const wasInAssigneeList = assigneeCards?.some((c) => c.id === targetCard.id) ?? false;
 
     // Optimistic remove trên UI ngay sau khi người dùng xác nhận
     setAllCards((prev) => prev.filter((c) => c.id !== targetCard.id));
@@ -641,30 +642,24 @@ export function KanbanPage() {
     setSelectedCardForEdit(null);
 
     try {
-      setIsDeleting(true);
       await kanbanService.deleteCard(effectiveGroupId, targetCard.id);
       showToast(`Đã xóa vĩnh viễn thẻ "${targetCard.title}"`, 'success');
     } catch (err: unknown) {
       if (err instanceof ApiError && err.isNotFound) {
         await handleNotFoundCard();
       } else {
-        // Khôi phục thẻ nếu API xóa thất bại
-        setAllCards((prev) => upsertCardInList(prev, targetCard));
-        if (wasInAssigneeList) {
-          setAssigneeCards((prev) => (prev ? upsertCardInList(prev, targetCard) : null));
-        }
+        // Khôi phục thẻ đúng với bộ lọc hiện tại nếu API xóa thất bại
+        syncCardAcrossLists(targetCard);
         const message = err instanceof ApiError ? err.message : 'Không thể xóa thẻ';
         showToast(message, 'error');
       }
-    } finally {
-      setIsDeleting(false);
     }
   };
 
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto px-4 sm:px-6 py-4">
       {/* Toast thông báo */}
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none">
+      <div className="fixed top-4 left-4 right-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-md sm:w-full pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -818,7 +813,6 @@ export function KanbanPage() {
         onClose={() => setCardToDelete(null)}
         onConfirm={handleConfirmDelete}
         cardTitle={cardToDelete?.title || ''}
-        isLoading={isDeleting}
       />
     </div>
   );

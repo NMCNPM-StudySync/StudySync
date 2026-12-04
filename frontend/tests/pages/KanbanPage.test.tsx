@@ -571,8 +571,10 @@ describe('KanbanPage Integration Tests', () => {
     fireEvent.change(titleInput, { target: { value: '  Viết tài liệu kiến trúc v2  ' } });
     fireEvent.change(dueAtInput, { target: { value: '2020-01-01T17:00' } });
 
-    // Kiểm tra hiển thị cảnh báo hạn chót đã qua (TC-121)
-    expect(within(dialog).getByText(/DEADLINE_PASSED/i)).toBeInTheDocument();
+    // Kiểm tra hiển thị cảnh báo hạn chót đã qua không lộ mã nội bộ (TC-121)
+    expect(within(dialog).getByText(/Hạn chót đã qua thời điểm hiện tại/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/DEADLINE_PASSED/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/BR-04/i)).not.toBeInTheDocument();
 
     const saveBtn = within(dialog).getByRole('button', { name: 'Lưu thay đổi' });
     await act(async () => {
@@ -643,9 +645,8 @@ describe('KanbanPage Integration Tests', () => {
     const titleInput = within(dialog).getByLabelText(/Tên thẻ công việc/i);
 
     fireEvent.change(titleInput, { target: { value: `${'a'.repeat(200)}📚` } }); // 201 code point
-    expect(within(dialog).getByTestId('card-title-counter')).toHaveTextContent(
-      '201/200 ký tự (BR-08)',
-    );
+    expect(within(dialog).getByTestId('card-title-counter')).toHaveTextContent('201/200 ký tự');
+    expect(within(dialog).getByTestId('card-title-counter')).not.toHaveTextContent('BR-08');
 
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo thẻ' }));
@@ -655,9 +656,7 @@ describe('KanbanPage Integration Tests', () => {
 
     // Sửa lại thành đúng 200 code point có emoji -> hợp lệ và gửi API
     fireEvent.change(titleInput, { target: { value: `  ${longValidTitle}  ` } });
-    expect(within(dialog).getByTestId('card-title-counter')).toHaveTextContent(
-      '200/200 ký tự (BR-08)',
-    );
+    expect(within(dialog).getByTestId('card-title-counter')).toHaveTextContent('200/200 ký tự');
 
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo thẻ' }));
@@ -796,6 +795,120 @@ describe('KanbanPage Integration Tests', () => {
 
     await waitFor(() => {
       expect(kanbanService.getCards).toHaveBeenCalledWith('group-2');
+    });
+  });
+
+  it('TC-KB-20: Chuyển lọc từ thành viên A sang B không chớp empty state giả khi đang tải hoặc lỗi API', async () => {
+    let resolveSecondFilter: ((value: { data: { cards: KanbanCard[] } }) => void) | null = null;
+    vi.mocked(kanbanService.getCards).mockImplementation(async (_groupId, assigneeId) => {
+      if (assigneeId === 'user-001') {
+        return { data: { cards: [mockCards[0]!] } };
+      }
+      if (assigneeId === 'user-002') {
+        return new Promise((resolve) => {
+          resolveSecondFilter = resolve;
+        });
+      }
+      return { data: { cards: mockCards } };
+    });
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+    });
+
+    // Bước 1: Lọc theo Trung Kiên (user-001)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lọc theo thành viên Trung Kiên' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+      expect(screen.queryByText('Phát triển backend API')).not.toBeInTheDocument();
+    });
+
+    // Bước 2: Chuyển sang Lê Huyền Anh Thư (user-002) trong khi API đang pending -> dùng ngay allCards fallback, không chớp empty state
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lọc theo thành viên Lê Huyền Anh Thư' }));
+    });
+
+    expect(screen.queryByTestId('kanban-filter-empty-state')).not.toBeInTheDocument();
+    expect(screen.getByText('Phát triển backend API')).toBeInTheDocument();
+
+    // Hoàn tất promise của user-002
+    await act(async () => {
+      resolveSecondFilter?.({ data: { cards: [mockCards[1]!] } });
+    });
+    expect(screen.getByText('Phát triển backend API')).toBeInTheDocument();
+  });
+
+  it('TC-KB-21: Lọc kết hợp thành viên (có thẻ) + từ khóa / trạng thái rỗng hiển thị đúng thông báo ngữ cảnh', async () => {
+    vi.mocked(kanbanService.getCards).mockImplementation(async (_groupId, assigneeId) => {
+      if (assigneeId === 'user-001') {
+        return { data: { cards: [mockCards[0]!] } };
+      }
+      return { data: { cards: mockCards } };
+    });
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+    });
+
+    // Chọn thành viên có 1 thẻ (Trung Kiên - cột todo)
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Lọc theo người phụ trách'), {
+        target: { value: 'user-001' },
+      });
+    });
+
+    // Lọc thêm theo trạng thái "Đã xong" -> rỗng do lọc kết hợp, không phải thành viên chưa có thẻ
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Lọc theo trạng thái'), {
+        target: { value: 'done' },
+      });
+    });
+
+    expect(screen.getByTestId('kanban-filter-empty-state')).toHaveTextContent(
+      'Không có thẻ công việc nào phù hợp với bộ lọc hiện tại',
+    );
+    expect(screen.getByTestId('kanban-filter-empty-state')).not.toHaveTextContent(
+      'Chưa có thẻ nào được giao cho Trung Kiên',
+    );
+
+    // Nhập thêm từ khóa không khớp -> ưu tiên thông báo không khớp từ khóa
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Tìm kiếm thẻ công việc'), {
+        target: { value: 'khongtontai' },
+      });
+    });
+
+    expect(screen.getByTestId('kanban-filter-empty-state')).toHaveTextContent(
+      'Không tìm thấy thẻ nào khớp với "khongtontai"',
+    );
+  });
+
+  it('TC-KB-22: Khôi phục thẻ đúng ngữ cảnh khi API xóa thẻ thất bại', async () => {
+    vi.mocked(kanbanService.deleteCard).mockRejectedValueOnce(new Error('Lỗi xóa thẻ'));
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Viết tài liệu kiến trúc'));
+    const cardDialog = screen.getByRole('dialog');
+    fireEvent.click(within(cardDialog).getByRole('button', { name: 'Xóa thẻ' }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa vĩnh viễn' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Không thể xóa thẻ')).toBeInTheDocument();
+      expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
     });
   });
 });

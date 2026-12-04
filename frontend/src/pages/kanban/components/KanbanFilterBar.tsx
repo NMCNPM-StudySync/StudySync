@@ -92,11 +92,11 @@ export function KanbanFilterBar({
           </div>
 
           {/* Dropdown lọc theo thành viên phụ trách (U044) */}
-          <div className="relative">
+          <div className="relative max-w-full">
             <select
               value={selectedAssigneeId}
               onChange={(e) => onAssigneeFilterChange(e.target.value)}
-              className="cursor-pointer appearance-none rounded-lg border border-brand-borderDefault bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-brand-slate shadow-sm outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
+              className="max-w-full cursor-pointer appearance-none rounded-lg border border-brand-borderDefault bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-brand-slate shadow-sm outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               aria-label="Lọc theo người phụ trách"
             >
               <option value="">Thành viên: Tất cả</option>
@@ -120,11 +120,11 @@ export function KanbanFilterBar({
           </div>
 
           {/* Dropdown lọc theo trạng thái cột */}
-          <div className="relative">
+          <div className="relative max-w-full">
             <select
               value={selectedStatus}
               onChange={(e) => onStatusFilterChange(e.target.value as KanbanStatusFilter)}
-              className="cursor-pointer appearance-none rounded-lg border border-brand-borderDefault bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-brand-slate shadow-sm outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
+              className="max-w-full cursor-pointer appearance-none rounded-lg border border-brand-borderDefault bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-brand-slate shadow-sm outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               aria-label="Lọc theo trạng thái"
             >
               <option value="all">Trạng thái: Tất cả</option>

@@ -41,7 +41,7 @@ export function KanbanHeader({
                 aria-label="Chọn nhóm học tập"
                 value={activeGroupId}
                 onChange={(e) => onSelectGroup?.(e.target.value)}
-                className="cursor-pointer rounded-md border border-brand-borderDefault bg-white px-2 py-0.5 text-xs font-semibold text-brand-primary outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
+                className="max-w-full cursor-pointer rounded-md border border-brand-borderDefault bg-white px-2 py-0.5 text-xs font-semibold text-brand-primary outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               >
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -97,7 +97,7 @@ export function KanbanHeader({
         </div>
 
         {/* Cột 2: Đội ngũ */}
-        <div className="flex flex-col gap-0.5 border-r border-brand-borderDefault/50 pr-3">
+        <div className="flex flex-col gap-0.5 lg:border-r lg:border-brand-borderDefault/50 lg:pr-3">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Đội ngũ
           </span>
@@ -121,19 +121,19 @@ export function KanbanHeader({
           <span className="text-brand-muted text-[11px]">Trong bảng Kanban</span>
         </div>
 
-        {/* Cột 4: Quy định thẻ */}
+        {/* Cột 4: Thông tin trên thẻ */}
         <div className="flex flex-col gap-0.5">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
-            Quy định nghiệp vụ
+            Thông tin trên thẻ
           </span>
           <span className="font-heading font-bold text-sm text-brand-navy">
-            BR-04 · BR-07 · BR-08
+            Người thực hiện · Hạn chót
           </span>
           <span
             className="text-brand-muted text-[11px] truncate"
-            title="Tên thẻ 1–200 ký tự (NFC) · Hạn chót UTC Z"
+            title="Tên thẻ 1–200 ký tự · Hạn chót có ngày giờ"
           >
-            Tên 1–200 ký tự · Hạn chót có giờ
+            Tên thẻ 1–200 ký tự · Hạn chót có ngày giờ
           </span>
         </div>
       </div>

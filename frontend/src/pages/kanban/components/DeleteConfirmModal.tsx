@@ -46,8 +46,7 @@ export function DeleteConfirmModal({
           <strong className="text-brand-navy font-semibold break-all">"{cardTitle}"</strong> không?
         </p>
         <p className="text-xs text-brand-alertText bg-brand-alert p-2.5 rounded-lg border border-brand-alertText/20">
-          ⚠ Thao tác này sẽ xóa vĩnh viễn thẻ khỏi cơ sở dữ liệu và không thể khôi phục (HTTP 204 No
-          Content).
+          ⚠ Thao tác này sẽ xóa vĩnh viễn thẻ khỏi cơ sở dữ liệu và không thể khôi phục.
         </p>
       </div>
     </Modal>
