@@ -1,20 +1,24 @@
 /**
  * Gọi API cho trang Xếp lịch tự động (TV3).
  *
- * Đường dẫn theo docs/api.md: POST /api/scheduler/auto-plan và POST /api/scheduler/confirm.
- * Danh sách việc cần làm đọc qua GET /api/tasks của TV2 (chỉ đọc).
+ * Đường dẫn theo docs/api.md: POST /api/scheduler/auto-plan, /replan, /missed-session và /confirm.
+ * Danh sách việc cần làm đọc qua GET /api/tasks của TV2 (chỉ đọc). Khoảng bận đột xuất được lưu
+ * thành sự kiện cố định qua POST /api/events của TV2, sau đó mới gọi replan (docs/api.md, ghi chú replan).
  *
  * Chế độ dữ liệu giả: chỉ bật khi chạy dev server với VITE_USE_MOCK=true (xem schedulerMock.ts).
  * Bản build luôn gọi backend thật vì import.meta.env.DEV là false.
  *
- * Issue #146 — Module TV3
+ * Issue #146, #200 — Module TV3
  */
 import type { ApiResponse } from '../types/api';
 import type {
   AutoPlanResult,
+  BusyPeriodInput,
   ConfirmAction,
   ConfirmResult,
+  MissedSessionResult,
   ProposalConflictIssue,
+  ReplanResult,
   SchedulerTask,
   TaskListResult,
   WeekScheduleResult,
@@ -78,12 +82,49 @@ export function createSchedulerApi(http: SchedulerHttpClient) {
       return http.post<AutoPlanResult>('/scheduler/auto-plan', {});
     },
 
-    /** Chấp nhận hoặc từ chối cả lượt đề xuất. Đây là lời gọi duy nhất làm lịch tuần thay đổi (BR-03). */
-    async confirmProposal(proposalId: string, action: ConfirmAction): Promise<ConfirmResult> {
-      const response = await http.post<ConfirmResult>('/scheduler/confirm', {
-        proposalId,
-        action,
+    /**
+     * Lưu khoảng bận đột xuất thành sự kiện cố định loại "other" (POST /api/events, TV2).
+     * Từ đây engine không xếp khung giờ học đè lên khoảng này (BR-01).
+     */
+    async reportBusy(input: BusyPeriodInput): Promise<void> {
+      await http.post('/events', {
+        title: input.title,
+        kind: 'other',
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
       });
+    },
+
+    /**
+     * Đề xuất tái xếp lịch sau khi có việc phát sinh. Chỉ tạo lượt chờ, lịch tuần chưa đổi (BR-03).
+     * Trả cả warnings để nhận biết CANNOT_FIT_DEADLINE.
+     * @param taskId Việc cần làm mới vừa tạo; bỏ trống khi việc phát sinh là sự kiện cố định.
+     */
+    replan(taskId?: string): Promise<ApiResponse<ReplanResult>> {
+      return http.post<ReplanResult>('/scheduler/replan', taskId ? { taskId } : {});
+    },
+
+    /**
+     * Báo lỡ một khung giờ học và nhận lượt khung giờ bù đang chờ.
+     * Trả cả warnings để nhận biết NO_MAKEUP_SLOT.
+     */
+    reportMissed(slotId: string): Promise<ApiResponse<MissedSessionResult>> {
+      return http.post<MissedSessionResult>('/scheduler/missed-session', { slotId });
+    },
+
+    /**
+     * Chấp nhận hoặc từ chối cả lượt đề xuất. Đây là lời gọi duy nhất làm lịch tuần thay đổi (BR-03).
+     * @param slotId Khung giờ bù được chọn, chỉ gửi khi chấp nhận lượt "makeup".
+     */
+    async confirmProposal(
+      proposalId: string,
+      action: ConfirmAction,
+      slotId?: string,
+    ): Promise<ConfirmResult> {
+      const response = await http.post<ConfirmResult>(
+        '/scheduler/confirm',
+        slotId ? { proposalId, action, slotId } : { proposalId, action },
+      );
       return response.data;
     },
   };

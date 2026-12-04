@@ -199,4 +199,58 @@ describe('schedulerMock — máy chủ giả trả đúng đường dẫn và v�
     expect(proposal.taskResults.every((r) => r.result === 'not_enough_time')).toBe(true);
     expect(res.data.freeMinutes).toBe(0);
   });
+  it('báo bận rồi replan: dời khung "Đã xếp" bị giao, chấp nhận thì khung cũ bị gỡ (Issue #200)', async () => {
+    const { api } = setup();
+    // Khung "Ôn chương 2 Xác suất" Thứ Tư 25/11 20:00–21:30; báo bận 19:00–21:00
+    await api.reportBusy({
+      title: 'Bận đột xuất',
+      startsAt: '2026-11-25T12:00:00.000Z',
+      endsAt: '2026-11-25T14:00:00.000Z',
+    });
+    const res = await api.replan();
+    const proposal = res.data.proposal!;
+    expect(proposal.kind).toBe('replan');
+    expect(proposal.slots).toHaveLength(1);
+    const [moved] = proposal.slots;
+    expect(moved!.replacesSlot?.id).toBe('b2b2b2b2-0000-4000-8000-000000000001');
+    // Sau khoảng bận kết thúc 22:30 là quá 22:00 nên sang 19:00 hôm sau, giữ 90 phút
+    expect(moved!.startsAt).toBe('2026-11-26T12:00:00.000Z');
+    expect(minutes(moved!)).toBe(90);
+
+    // BR-03: chưa xác nhận thì lịch tuần chưa đổi
+    const before = await api.getWeekSchedule(WEEK_48);
+    expect(before.studySlots.some((s) => s.id === moved!.replacesSlot!.id)).toBe(true);
+
+    const saved = await api.confirmProposal(proposal.id, 'accept');
+    expect(saved.removedSlotIds).toEqual(['b2b2b2b2-0000-4000-8000-000000000001']);
+    const after = await api.getWeekSchedule(WEEK_48);
+    expect(after.studySlots.some((s) => s.id === moved!.replacesSlot!.id)).toBe(false);
+    expect(after.studySlots.some((s) => s.id === moved!.id && s.status === 'scheduled')).toBe(true);
+
+    // Không còn khung bị giao: replan trả proposal null
+    expect((await api.replan()).data.proposal).toBeNull();
+  });
+
+  it('báo lỡ: 2 khung giờ bù, chấp nhận bắt buộc slotId và chỉ lưu khung được chọn', async () => {
+    const { api } = setup();
+    const res = await api.reportMissed('b2b2b2b2-0000-4000-8000-000000000001');
+    expect(res.data.missedSlot.status).toBe('missed');
+    const proposal = res.data.proposal!;
+    expect(proposal.kind).toBe('makeup');
+    expect(proposal.slots).toHaveLength(2);
+
+    const missingChoice = await api.confirmProposal(proposal.id, 'accept').catch((e: unknown) => e);
+    expect((missingChoice as ApiError).status).toBe(400);
+
+    const chosen = proposal.slots[1]!;
+    const saved = await api.confirmProposal(proposal.id, 'accept', chosen.id);
+    expect(saved.savedSlots.map((s) => s.id)).toEqual([chosen.id]);
+  });
+
+  it('?mock=empty: báo lỡ không có khung giờ bù, trả cảnh báo NO_MAKEUP_SLOT', async () => {
+    const { api } = setup('empty');
+    const res = await api.reportMissed('b2b2b2b2-0000-4000-8000-000000000001');
+    expect(res.data.proposal).toBeNull();
+    expect(res.warnings?.map((w) => w.code)).toEqual(['NO_MAKEUP_SLOT']);
+  });
 });

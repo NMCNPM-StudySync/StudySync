@@ -121,3 +121,21 @@ export interface ConfirmResult {
 
 /** Giá trị details[].issue của lỗi 409 khi xác nhận. */
 export type ProposalConflictIssue = 'schedule_changed' | 'proposal_expired' | 'proposal_closed';
+
+/** Dữ liệu trả về của POST /api/scheduler/replan (cùng dạng auto-plan, proposal.kind = "replan"). */
+export type ReplanResult = AutoPlanResult;
+
+/** Dữ liệu trả về của POST /api/scheduler/missed-session. */
+export interface MissedSessionResult {
+  /** Khung vừa ghi nhận "Bỏ lỡ". */
+  missedSlot: StudySlot;
+  /** Lượt khung giờ bù (kind = "makeup"); null khi không còn khung bù (cảnh báo NO_MAKEUP_SLOT). */
+  proposal: Proposal | null;
+}
+
+/** Khoảng bận đột xuất sinh viên báo, lưu thành sự kiện cố định loại "other" qua POST /api/events. */
+export interface BusyPeriodInput {
+  title: string;
+  startsAt: string;
+  endsAt: string;
+}
