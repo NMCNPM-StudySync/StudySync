@@ -38,6 +38,7 @@ describe('Route TV3 /api/scheduler', () => {
   it.each([
     '/api/scheduler/auto-plan',
     '/api/scheduler/confirm',
+    '/api/scheduler/replan',
     '/api/scheduler/missed-session',
     '/api/scheduler/completed-session',
   ])('%s chưa đăng nhập -> 401 UNAUTHORIZED', async (path) => {
@@ -172,6 +173,53 @@ describe('Route TV3 /api/scheduler', () => {
         details: [{ field: 'slotId', issue }],
       });
     }
+  });
+
+  it('POST /replan -> 200, kind replan, replacesSlot trỏ tới khung cũ; không bị giao -> proposal null', async () => {
+    const store = storeWithSlot();
+    const app = appWithUser(new SchedulerService(store.deps(vn('2026-11-23 06:00'))));
+
+    const none = await request(app).post('/api/scheduler/replan');
+    expect(none.status).toBe(200);
+    expect(none.body.data.proposal).toBeNull();
+
+    store.addFixed(USER, span('2026-11-23', '09:30', '10:30'));
+    const res = await request(app).post('/api/scheduler/replan').send({ taskId: null });
+    expect(res.status).toBe(200);
+    expect(res.body.data.proposal.kind).toBe('replan');
+    expect(res.body.data.proposal.slots[0].replacesSlot).toEqual({
+      id: SLOT,
+      startsAt: '2026-11-23T02:00:00.000Z',
+      endsAt: '2026-11-23T03:00:00.000Z',
+    });
+    expect(store.slot(SLOT)?.status).toBe('scheduled');
+  });
+
+  it('thiếu body -> 400 ở confirm, missed-session; replan coi như không có taskId', async () => {
+    const app = appWithUser(new SchedulerService(new FakeStore().deps(vn('2026-11-23 06:00'))));
+    expect((await request(app).post('/api/scheduler/confirm')).status).toBe(400);
+    expect((await request(app).post('/api/scheduler/missed-session')).status).toBe(400);
+    expect((await request(app).post('/api/scheduler/replan')).status).toBe(200);
+  });
+
+  it('không truyền service thì route tự dựng service mặc định, vẫn yêu cầu đăng nhập', async () => {
+    const res = await request(createApp()).post('/api/scheduler/replan').send({});
+    expect(res.status).toBe(401);
+  });
+
+  it('POST /replan taskId sai định dạng -> 400; không tồn tại -> 404', async () => {
+    const app = appWithUser(new SchedulerService(storeWithSlot().deps(vn('2026-11-23 06:00'))));
+    for (const taskId of ['abc', 123, '']) {
+      const res = await request(app).post('/api/scheduler/replan').send({ taskId });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        details: [{ field: 'taskId', issue: 'sai định dạng UUID' }],
+      });
+    }
+    const res404 = await request(app).post('/api/scheduler/replan').send({ taskId: SLOT });
+    expect(res404.status).toBe(404);
+    expect(res404.body.error.code).toBe('NOT_FOUND');
   });
 
   it('POST /completed-session -> 200 khung studied; chưa đến giờ -> 400', async () => {

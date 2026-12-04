@@ -64,6 +64,11 @@ export interface ConfirmInput {
   slotId?: string;
 }
 
+export interface ReplanInput {
+  /** Việc cần làm mới vừa tạo; bỏ trống khi việc phát sinh là sự kiện cố định. */
+  taskId?: string;
+}
+
 /** Dữ liệu trả về của POST /api/scheduler/confirm (docs/api.md). */
 export interface ConfirmResultDto {
   proposalId: string;
@@ -92,6 +97,13 @@ export const NO_TASKS_TO_SCHEDULE: ApiWarning = {
 export const NO_MAKEUP_SLOT: ApiWarning = {
   code: 'NO_MAKEUP_SLOT',
   message: 'Không còn khung giờ bù trước hạn chót',
+};
+
+/** Lượt replan có việc không xếp đủ trước hạn chót; chi tiết từng việc nằm ở taskResults. */
+export const CANNOT_FIT_DEADLINE: ApiWarning = {
+  code: 'CANNOT_FIT_DEADLINE',
+  message:
+    'Không đủ thời gian trống trước hạn chót. Hãy lùi hạn chót hoặc dành thêm thời gian trống để học',
 };
 
 export interface SchedulerServiceDeps {
@@ -169,7 +181,63 @@ export class SchedulerService {
   }
 
   /**
-   * U021, U022 (bước xác nhận), POST /api/scheduler/confirm. Endpoint duy nhất làm lịch tuần đổi (BR-03).
+   * U023, POST /api/scheduler/replan. Chỉ tạo lượt đề xuất đang chờ, lịch tuần không đổi (BR-03).
+   * Không có khung bị ảnh hưởng và không có việc mới cần xếp thì không ghi CSDL.
+   */
+  public async replan(
+    userId: string,
+    input: ReplanInput = {},
+  ): Promise<ServiceResult<{ proposal: ProposalDto | null; freeMinutes: number }>> {
+    const { engine, slotRepo, taskRepo, runTransaction, clock } = this.deps;
+
+    return runTransaction(async (tx) => {
+      const now = clock();
+      if (input.taskId !== undefined) {
+        const task = await taskRepo.findById(input.taskId, tx);
+        // Việc của người khác trả 404 như việc không tồn tại (BR-02).
+        if (!task || task.userId !== userId) {
+          throw new NotFoundError('Không tìm thấy việc cần làm');
+        }
+      }
+
+      const window = engine.planWindow(now);
+      const ctx = await this.loadContext(userId, window, tx);
+      const busy = { fixed: ctx.fixed, slots: ctx.slots };
+      const freeMinutes = engine.freeMinutes(busy, window);
+      const result = engine.planReplan(ctx.tasks, busy, window, input.taskId ?? null);
+      if (!result) return { data: { proposal: null, freeMinutes } };
+
+      const proposal = await this.replacePendingProposal(userId, 'replan', null, now, tx);
+      const slots = result.slots.map((planned) =>
+        newProposedSlot(
+          userId,
+          planned.taskId,
+          proposal.id,
+          planned.interval,
+          now,
+          planned.replacesSlotId,
+        ),
+      );
+      await slotRepo.insertMany(slots, tx);
+
+      const titles = new Map(ctx.tasks.map((t) => [t.id, t.title]));
+      const current = new Map(ctx.slots.map((slot) => [slot.id, slot.interval]));
+      // beyond_range: hạn chót ngoài 7 ngày, phần còn lại vẫn xếp được ở lần sau nên không cảnh báo.
+      const cannotFit = result.taskResults.some(
+        (r) => r.result !== 'full' && r.result !== 'beyond_range',
+      );
+      return {
+        data: {
+          proposal: toProposalDto(proposal, slots, result.taskResults, titles, current),
+          freeMinutes,
+        },
+        ...(cannotFit ? { warnings: [CANNOT_FIT_DEADLINE] } : {}),
+      };
+    });
+  }
+
+  /**
+   * U021, U022, U023 (bước xác nhận), POST /api/scheduler/confirm. Endpoint duy nhất làm lịch tuần đổi (BR-03).
    * Theo bảng "Giao dịch TV3 nhiều bảng" (docs/data-dictionary.md) và mục 4.3.3 (scheduler-algorithm.md):
    * không tính lại khung mà chỉ kiểm tra lại. Lượt đã cũ thì ghi `outdated`, xóa khung proposed,
    * commit rồi mới trả 409 để giao diện tự đề xuất lại.
@@ -237,7 +305,8 @@ export class SchedulerService {
             ? own.filter((slot) => slot.id === input.slotId)
             : own.filter((slot) => slot.status === 'proposed');
         const ctx = await this.loadContext(userId, engine.planWindow(now), tx);
-        const issue = findStaleIssue(chosen, ctx, now);
+        const removedSlotIds = slotIdsToRemove(chosen, ctx);
+        const issue = findStaleIssue(chosen, ctx, now, new Set(removedSlotIds));
         if (issue) {
           proposal.markOutdated();
           await proposalRepo.updateStatus(proposal, tx);
@@ -252,18 +321,6 @@ export class SchedulerService {
         // Lượt makeup: khung bù còn lại bị bỏ. Lượt khác: không còn khung proposed nào.
         await slotRepo.deleteProposedOf(proposal.id, tx);
 
-        // Khung cũ lượt replan dời, và khung "Cần xếp lại" của việc vừa có khung mới (yêu cầu 3.7).
-        const replaced = new Set(chosen.map((slot) => slot.replacesSlotId));
-        const tasksWithNewSlots = new Set(chosen.map((slot) => slot.taskId));
-        const removedSlotIds = ctx.slots
-          .filter(
-            (slot) =>
-              replaced.has(slot.id) ||
-              (slot.status === 'scheduled' &&
-                slot.needsReschedule &&
-                tasksWithNewSlots.has(slot.taskId)),
-          )
-          .map((slot) => slot.id);
         await slotRepo.deleteByIds(removedSlotIds, tx);
 
         proposal.accept();
@@ -512,22 +569,42 @@ function assertSlotIdUsage(
   }
 }
 
+/** Khung cũ lượt replan dời, và khung "Cần xếp lại" của việc vừa có khung mới (yêu cầu 3.7). */
+function slotIdsToRemove(chosen: readonly StudySlot[], ctx: PlanContext): string[] {
+  const replaced = new Set(chosen.map((slot) => slot.replacesSlotId));
+  const tasksWithNewSlots = new Set(chosen.map((slot) => slot.taskId));
+  return ctx.slots
+    .filter(
+      (slot) =>
+        replaced.has(slot.id) ||
+        (slot.status === 'scheduled' && slot.needsReschedule && tasksWithNewSlots.has(slot.taskId)),
+    )
+    .map((slot) => slot.id);
+}
+
 /**
  * Kiểm tra lại các khung sắp lưu (mục 4.3.3): đã qua giờ bắt đầu thì proposal_expired; giao sự kiện
- * cố định hoặc khung scheduled, studied hiện có (trừ khung mà chính lượt sẽ dời), hoặc việc đã hoàn
- * thành, đã bị xóa thì schedule_changed (BR-01).
+ * cố định hoặc khung scheduled, studied hiện có (trừ khung mà chính lượt sẽ gỡ), khung cũ cần dời đã
+ * bắt đầu hoặc "Đã học", hoặc việc đã hoàn thành, đã bị xóa thì schedule_changed (BR-01).
  */
 function findStaleIssue(
   chosen: readonly StudySlot[],
   ctx: PlanContext,
   now: Date,
+  removed: ReadonlySet<string>,
 ): ProposalConflictIssue | null {
   if (chosen.some((slot) => slot.hasStarted(now))) return 'proposal_expired';
 
+  // Không xóa khung đã bắt đầu hoặc "Đã học" trong lúc lượt replan còn chờ.
   const replaced = new Set(chosen.map((slot) => slot.replacesSlotId));
+  const locked = ctx.slots.some(
+    (slot) => replaced.has(slot.id) && (slot.status === 'studied' || slot.interval.start <= now),
+  );
+  if (locked) return 'schedule_changed';
+
   const busy: TimeInterval[] = [
     ...ctx.fixed,
-    ...ctx.slots.filter((slot) => !replaced.has(slot.id)).map((slot) => slot.interval),
+    ...ctx.slots.filter((slot) => !removed.has(slot.id)).map((slot) => slot.interval),
   ];
   const openTasks = new Set(ctx.tasks.map((task) => task.id));
   const stale = chosen.some(
@@ -549,13 +626,14 @@ function newProposedSlot(
   proposalId: string,
   interval: TimeInterval,
   now: Date,
+  replacesSlotId: string | null = null,
 ): StudySlot {
   return new StudySlot({
     id: randomUUID(),
     userId,
     taskId,
     proposalId,
-    replacesSlotId: null,
+    replacesSlotId,
     status: 'proposed',
     startsAt: interval.start,
     endsAt: interval.end,
@@ -585,7 +663,14 @@ function toProposalDto(
   slots: readonly StudySlot[],
   taskResults: readonly TaskResult[],
   titles: Map<string, string>,
+  currentSlots: ReadonlyMap<string, TimeInterval> = new Map(),
 ): ProposalDto {
+  const replacesSlot = (id: string | null): ProposalSlotDto['replacesSlot'] => {
+    const old = id === null ? undefined : currentSlots.get(id);
+    return id !== null && old
+      ? { id, startsAt: old.start.toISOString(), endsAt: old.end.toISOString() }
+      : null;
+  };
   return {
     id: proposal.id,
     kind: proposal.kind,
@@ -597,7 +682,7 @@ function toProposalDto(
       taskTitle: slot.taskId ? (titles.get(slot.taskId) ?? null) : null,
       startsAt: slot.startsAt.toISOString(),
       endsAt: slot.endsAt.toISOString(),
-      replacesSlot: null,
+      replacesSlot: replacesSlot(slot.replacesSlotId),
     })),
     taskResults: taskResults.map((r) => ({
       taskId: r.taskId,

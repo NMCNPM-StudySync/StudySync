@@ -244,6 +244,38 @@ describe('API-IT-02: các nhánh lỗi và biên của xếp lịch (TV2 + TV3)'
     });
     expectStatus(fresh, 200);
   });
+
+  it('TC-95: sự kiện mới đè khung đã xếp -> replan đề xuất dời, lịch tuần chỉ đổi sau khi xác nhận (BR-01, BR-03)', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it02-replan');
+    await createTask(u, { title: 'Ôn tập', dueAt: T.FRI_DUE, durationMinutes: 60 });
+    const [old] = await planAndAccept(u);
+    const event = { startsAt: old!.startsAt, endsAt: old!.endsAt };
+    await createFixedEvent(u, 'Lịch thi đột xuất', event);
+
+    const res = await as(u).post('/api/scheduler/replan', {});
+    expectStatus(res, 200);
+    expectAllTimesIsoUtcMs(res.body);
+    const proposal = res.body.data.proposal;
+    expect(proposal).toMatchObject({ kind: 'replan', status: 'pending' });
+    expect(proposal.slots).toHaveLength(1);
+    expect(proposal.slots[0].replacesSlot).toEqual({ id: old!.id, ...event });
+    expect(overlaps(proposal.slots[0], event)).toBe(false);
+
+    const before = await getWeek(u, T.WEEK_START_UTC);
+    expect(before.studySlots.map((s) => s.id)).toEqual([old!.id]);
+
+    const confirm = await as(u).post('/api/scheduler/confirm', {
+      proposalId: proposal.id,
+      action: 'accept',
+    });
+    expectStatus(confirm, 200);
+    expect(confirm.body.data.removedSlotIds).toEqual([old!.id]);
+    const after = await getWeek(u, T.WEEK_START_UTC);
+    expect(after.studySlots.map((s) => [s.id, s.startsAt])).toEqual([
+      [proposal.slots[0].id, proposal.slots[0].startsAt],
+    ]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

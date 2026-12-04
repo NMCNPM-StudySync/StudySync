@@ -307,9 +307,7 @@ export class SchedulerEngine {
       });
     }
 
-    planned.sort(
-      (a, b) => a.interval.start.getTime() - b.interval.start.getTime() || cmp(a.taskId, b.taskId),
-    );
+    planned.sort(comparePlanned);
     return { slots: planned, taskResults };
   }
 
@@ -350,6 +348,162 @@ export class SchedulerEngine {
       }
     }
     return result.map(fromSpan);
+  }
+
+  // -------------------------------------------------------------------------
+  // planReplan (mục 5.1.9)
+  // -------------------------------------------------------------------------
+
+  /**
+   * Tái xếp khi có việc phát sinh (US-21): dời khung scheduled chưa bắt đầu đang giao sự kiện cố định
+   * và xếp khung cho việc mới. Trả null khi không có gì cần tái xếp.
+   *
+   * Khung cũ mà việc của nó không nhận được khung mới nào thì vẫn nằm trên lịch ("Cần xếp lại"), nên
+   * được trả lại khoảng bận rồi tính lại. Tập giữ lại chỉ tăng nên vòng lặp luôn dừng.
+   */
+  public planReplan(
+    tasks: readonly PlanTask[],
+    busy: PlanBusy,
+    window: PlanWindow,
+    newTaskId: string | null,
+  ): PlanResult | null {
+    const now = window.now.getTime();
+    const end = window.end.getTime();
+    const fixed = mergeIntervals(busy.fixed);
+    const taskById = new Map(tasks.map((task) => [task.id, task]));
+
+    const affected = busy.slots.filter((slot) => {
+      const start = slot.interval.start.getTime();
+      return (
+        slot.status === 'scheduled' &&
+        slot.taskId !== null &&
+        taskById.has(slot.taskId) &&
+        start > now &&
+        start < end &&
+        overlapsAny(slot.interval, fixed)
+      );
+    });
+    const candidate = newTaskId === null ? undefined : taskById.get(newTaskId);
+    const newTask =
+      candidate && this.remainingMinutes(candidate, busy.slots) > 0 ? candidate : undefined;
+    if (affected.length === 0 && !newTask) return null;
+
+    // Khung trong A tính là "Cần xếp lại": không vào thời lượng đã xếp dù còn giữ trong khoảng bận.
+    const affectedIds = new Set(affected.map((slot) => slot.id));
+    const slots = busy.slots.map((slot) =>
+      affectedIds.has(slot.id) ? { ...slot, needsReschedule: true } : slot,
+    );
+    const affectedTaskIds = new Set(affected.map((slot) => slot.taskId));
+    const targets = tasks.filter((task) => affectedTaskIds.has(task.id) || task === newTask);
+
+    const kept = new Set<string>();
+    for (;;) {
+      const moved = affected.filter((slot) => !kept.has(slot.id));
+      const movedIds = new Set(moved.map((slot) => slot.id));
+      const rest: PlanBusy = {
+        fixed: busy.fixed,
+        slots: slots.filter((slot) => !movedIds.has(slot.id)),
+      };
+      const base = this.planSlots(targets, rest, window);
+      const result =
+        (newTask &&
+          this.planWithRelease(tasks, targets, newTask, base, rest, moved, affectedIds, window)) ??
+        pairReplacedSlots(base, moved, [], null).result;
+
+      const placed = new Set(result.slots.map((slot) => slot.taskId));
+      const stuck = moved.filter((slot) => !placed.has(slot.taskId as string));
+      if (stuck.length === 0) return result;
+      for (const slot of stuck) kept.add(slot.id);
+    }
+  }
+
+  /**
+   * Bước 4 mục 5.1.9: việc mới không còn chỗ trước hạn chót thì nhả khung của việc có độ ưu tiên thấp
+   * hơn hẳn, ít nhất có thể. Trả null khi không cần nhả, nhả hết vẫn không đủ, hoặc có khung bị nhả mà
+   * không khung mới nào ghi được replacesSlotId (sinh viên phải thấy mọi khung sẽ bị gỡ, BR-03).
+   */
+  private planWithRelease(
+    tasks: readonly PlanTask[],
+    targets: readonly PlanTask[],
+    newTask: PlanTask,
+    base: PlanResult,
+    rest: PlanBusy,
+    moved: readonly PlanSlotInput[],
+    affectedIds: ReadonlySet<string>,
+    window: PlanWindow,
+  ): PlanResult | null {
+    if (isFull(base, newTask.id) || newTask.dueAt.getTime() > window.end.getTime()) return null;
+
+    const taskById = new Map(tasks.map((task) => [task.id, task]));
+    const candidates = rest.slots
+      .flatMap((slot) => {
+        const task = slot.taskId === null ? undefined : taskById.get(slot.taskId);
+        return task ? [{ slot, task }] : [];
+      })
+      .filter(
+        ({ slot, task }) =>
+          slot.status === 'scheduled' &&
+          !affectedIds.has(slot.id) &&
+          PRIORITY_RANK[task.priority] < PRIORITY_RANK[newTask.priority] &&
+          slot.interval.start > window.now &&
+          slot.interval.start < newTask.dueAt,
+      )
+      // Việc đứng cuối thứ tự xếp trước, khung muộn nhất trước.
+      .sort(
+        (a, b) =>
+          compareTasks(b.task, a.task) ||
+          b.slot.interval.start.getTime() - a.slot.interval.start.getTime(),
+      );
+
+    const without = (count: number): PlanBusy => {
+      const ids = new Set(candidates.slice(0, count).map(({ slot }) => slot.id));
+      return { fixed: rest.fixed, slots: rest.slots.filter((slot) => !ids.has(slot.id)) };
+    };
+    const planNew = (count: number) => this.planSlots(targets, without(count), window);
+    if (!isFull(planNew(candidates.length), newTask.id)) return null;
+
+    let count = 1;
+    let first = planNew(count);
+    while (!isFull(first, newTask.id) && count < candidates.length) {
+      count += 1;
+      first = planNew(count);
+    }
+
+    // Xếp lại các việc vừa bị nhả khung quanh những khung đã đặt, để việc mới vẫn giữ đủ chỗ.
+    const released = candidates.slice(0, count);
+    const targetIds = new Set(targets.map((task) => task.id));
+    const releasedTasks = [...new Set(released.map(({ task }) => task))].filter(
+      (task) => !targetIds.has(task.id),
+    );
+    const busyAfter = without(count);
+    const second = this.planSlots(
+      releasedTasks,
+      {
+        fixed: busyAfter.fixed,
+        slots: [
+          ...busyAfter.slots,
+          ...first.slots.map((slot, index) => ({
+            id: `planned-${index}`,
+            taskId: slot.taskId,
+            interval: slot.interval,
+            status: 'scheduled' as const,
+            needsReschedule: false,
+          })),
+        ],
+      },
+      window,
+    );
+
+    const paired = pairReplacedSlots(
+      {
+        slots: [...first.slots, ...second.slots].sort(comparePlanned),
+        taskResults: [...first.taskResults, ...second.taskResults],
+      },
+      moved,
+      released.map(({ slot }) => slot),
+      newTask.id,
+    );
+    return paired.complete ? paired.result : null;
   }
 
   // -------------------------------------------------------------------------
@@ -511,6 +665,49 @@ function compareTasks(a: PlanTask, b: PlanTask): number {
     a.createdAt.getTime() - b.createdAt.getTime() ||
     cmp(a.id, b.id)
   );
+}
+
+function comparePlanned(a: PlannedSlot, b: PlannedSlot): number {
+  return a.interval.start.getTime() - b.interval.start.getTime() || cmp(a.taskId, b.taskId);
+}
+
+/** Việc không có trong taskResults là việc không còn phần thiếu. */
+function isFull(result: PlanResult, taskId: string): boolean {
+  return result.taskResults.every((r) => r.taskId !== taskId || r.result === 'full');
+}
+
+/**
+ * Bước 5 mục 5.1.9: khung mới nhận một khung cũ của chính việc đó theo thứ tự thời gian. Khung bị nhả
+ * còn thừa được ghi ở khung của việc mới đã chiếm chỗ. `complete = false` khi vẫn còn khung bị nhả
+ * chưa ghi được. Khung trong A còn thừa không cần ghi: confirm gỡ theo nhãn "Cần xếp lại" (yêu cầu 3.7).
+ */
+function pairReplacedSlots(
+  plan: PlanResult,
+  moved: readonly PlanSlotInput[],
+  released: readonly PlanSlotInput[],
+  newTaskId: string | null,
+): { result: PlanResult; complete: boolean } {
+  const byStart = (a: PlanSlotInput, b: PlanSlotInput) =>
+    a.interval.start.getTime() - b.interval.start.getTime();
+  // Khung bị nhả đứng trước để được ghép trước khung trong A của cùng việc.
+  const waiting = [...[...released].sort(byStart), ...[...moved].sort(byStart)];
+  const take = (match: (slot: PlanSlotInput) => boolean): string | null => {
+    const index = waiting.findIndex(match);
+    return index < 0 ? null : (waiting.splice(index, 1)[0]?.id ?? null);
+  };
+
+  const releasedIds = new Set(released.map((slot) => slot.id));
+  const slots = plan.slots
+    .map((slot) => ({ ...slot, replacesSlotId: take((old) => old.taskId === slot.taskId) }))
+    .map((slot) =>
+      slot.taskId === newTaskId && slot.replacesSlotId === null
+        ? { ...slot, replacesSlotId: take((old) => releasedIds.has(old.id)) }
+        : slot,
+    );
+  return {
+    result: { slots, taskResults: plan.taskResults },
+    complete: !waiting.some((slot) => releasedIds.has(slot.id)),
+  };
 }
 
 function cmp(a: string, b: string): number {
