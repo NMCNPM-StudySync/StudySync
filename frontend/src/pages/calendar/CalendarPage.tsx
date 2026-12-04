@@ -79,6 +79,12 @@ const FILTER_OPTIONS: Array<{
     idleClass: 'bg-brand-warning/70 text-brand-warningText hover:brightness-95',
   },
   {
+    key: 'meeting',
+    label: 'Họp nhóm',
+    activeClass: 'bg-brand-primary text-brand-textInverse font-bold shadow-sm',
+    idleClass: 'bg-brand-surfaceCard/80 text-brand-primary hover:bg-brand-surfaceCard',
+  },
+  {
     key: 'other',
     label: 'Khác',
     activeClass: 'bg-brand-hover text-brand-textInverse font-bold shadow-sm',
@@ -179,27 +185,7 @@ export function CalendarPage() {
 
   const normalizedItems = useMemo(() => {
     if (!schedule) return [];
-    const baseItems = normalizeWeekScheduleItems(schedule, now);
-    const meetingItems: CalendarGridItem[] = (schedule.meetings ?? []).map((m) => ({
-      id: `meeting-${m.id}`,
-      rawId: m.id,
-      itemType: 'fixed_event',
-      category: 'fixed_other',
-      title: m.title,
-      startsAt: m.startsAt,
-      endsAt: m.endsAt,
-      location: m.location ?? m.groupName,
-      notes: m.notes,
-      hasOverlap: m.hasOverlap,
-      meetingInfo: {
-        proposalId: m.id,
-        groupId: m.groupId,
-        groupName: m.groupName,
-        organizerDisplayName: m.organizerDisplayName,
-        role: m.role,
-      },
-    }));
-    return [...baseItems, ...meetingItems];
+    return normalizeWeekScheduleItems(schedule, now);
   }, [schedule, now]);
 
   const filteredItems = useMemo(

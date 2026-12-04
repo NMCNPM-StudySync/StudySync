@@ -50,4 +50,10 @@ export const CATEGORY_STYLES: Record<CalendarItemCategory, CategoryStyleConfig> 
     dotClass: 'bg-brand-mintText',
     badgeVariant: 'success',
   },
+  group_meeting: {
+    label: 'Họp nhóm',
+    blockClass: `bg-brand-surface border border-brand-primary/40 text-brand-primary ${CARD_SHADOW}`,
+    dotClass: 'bg-brand-primary',
+    badgeVariant: 'default',
+  },
 };

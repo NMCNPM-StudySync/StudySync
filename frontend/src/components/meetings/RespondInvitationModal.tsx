@@ -65,24 +65,24 @@ export function RespondInvitationModal({
           <p className="text-sm font-semibold text-brand-slate">{invitation.title}</p>
           <p className="text-sm font-bold text-brand-primary">
             {formatSlotTimeVn(invitation.startsAt, invitation.endsAt)}
-            {invitation.location && (
-              <p className="pt-1 text-xs text-brand-slate">
-                <span className="font-semibold text-brand-navy">Địa điểm / Link họp: </span>
-                {isSafeHttpUrl(invitation.location) ? (
-                  <a
-                    href={invitation.location.trim()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-brand-primary underline break-all hover:text-brand-hover"
-                  >
-                    {invitation.location.trim()}
-                  </a>
-                ) : (
-                  invitation.location
-                )}
-              </p>
-            )}
           </p>
+          {invitation.location && (
+            <p className="pt-1 text-xs font-normal text-brand-slate">
+              <span className="font-semibold text-brand-navy">Địa điểm / Link họp: </span>
+              {isSafeHttpUrl(invitation.location) ? (
+                <a
+                  href={invitation.location.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-brand-primary underline break-all hover:text-brand-hover"
+                >
+                  {invitation.location.trim()}
+                </a>
+              ) : (
+                invitation.location
+              )}
+            </p>
+          )}
           {isSuperseded && (
             <p className="pt-1 text-xs font-medium text-brand-muted">
               Lời mời đã được thay bằng giờ mới.

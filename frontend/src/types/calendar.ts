@@ -83,12 +83,19 @@ export interface ImportCalendarResultDto {
   message: string;
 }
 
-export type CalendarCategoryFilter = 'all' | 'class' | 'exam' | 'task' | 'study' | 'work' | 'other';
+export type CalendarCategoryFilter =
+  'all' | 'class' | 'exam' | 'task' | 'study' | 'work' | 'meeting' | 'other';
 
 export type CalendarViewMode = 'hour' | 'session';
 
 export type CalendarItemCategory =
-  'fixed_class' | 'fixed_work' | 'fixed_other' | 'exam' | 'task_deadline' | 'study_slot';
+  | 'fixed_class'
+  | 'fixed_work'
+  | 'fixed_other'
+  | 'exam'
+  | 'task_deadline'
+  | 'study_slot'
+  | 'group_meeting';
 
 export interface CalendarGridItem {
   id: string;

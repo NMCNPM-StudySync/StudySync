@@ -1083,155 +1083,160 @@ export function MeetingsPage() {
             </div>
 
             {proposalTab === 'invitations' ? (
-              pendingInvitations.length === 0 && otherInvitations.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-brand-borderDefault bg-brand-bg/40 px-4 py-8 text-center">
-                  <p className="font-heading text-sm font-bold text-brand-navy">
-                    Không có lời mời họp nào đang chờ phản hồi
-                  </p>
-                  <p className="mt-1 text-xs text-brand-muted">
-                    Khi Người tổ chức họp gửi lời mời mới, bạn có thể xác nhận tham gia hoặc từ chối
-                    ngay tại đây.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {pendingInvitations.length === 0 ? (
-                    <p className="rounded-xl bg-brand-bg/50 px-3.5 py-3 text-xs text-brand-muted">
-                      Bạn đã phản hồi tất cả lời mời hiện tại.
+              <div className="space-y-4">
+                <p className="text-xs text-brand-muted">
+                  Hiển thị lời mời họp từ <strong>tất cả các nhóm</strong> bạn đang tham gia.
+                </p>
+                {pendingInvitations.length === 0 && otherInvitations.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-brand-borderDefault bg-brand-bg/40 px-4 py-8 text-center">
+                    <p className="font-heading text-sm font-bold text-brand-navy">
+                      Không có lời mời họp nào đang chờ phản hồi
                     </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {pendingInvitations.map((inv) => {
-                        const meta = getInvitationStatusMeta(inv.status);
-                        const isBusyAction = inlineRespondingId === inv.invitationId;
-                        return (
-                          <div
-                            key={inv.invitationId}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-warningText/25 bg-white p-4 shadow-sm"
-                          >
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Badge variant="default">{inv.groupName}</Badge>
-                                <Badge variant={meta.variant}>{meta.label}</Badge>
-                              </div>
-                              <h3 className="font-heading text-sm font-bold text-brand-navy">
-                                {inv.title}
-                              </h3>
-                              <p className="text-xs font-semibold text-brand-primary">
-                                {formatSlotTimeVn(inv.startsAt, inv.endsAt)}
-                              </p>
-                              {inv.location && (
-                                <p className="text-xs text-brand-slate">
-                                  Địa điểm:{' '}
-                                  {isSafeHttpUrl(inv.location) ? (
-                                    <a
-                                      href={inv.location.trim()}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="font-semibold text-brand-primary underline break-all hover:text-brand-hover"
-                                    >
-                                      {inv.location.trim()}
-                                    </a>
-                                  ) : (
-                                    <span className="font-medium text-brand-navy">
-                                      {inv.location}
-                                    </span>
-                                  )}
-                                </p>
-                              )}
-                              <p className="text-xs text-brand-muted">
-                                Người mời: {inv.organizerDisplayName}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                isLoading={isBusyAction}
-                                onClick={() => void handleInlineRespond(inv, 'accepted')}
-                              >
-                                Chấp nhận
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                isLoading={isBusyAction}
-                                onClick={() => void handleInlineRespond(inv, 'declined')}
-                              >
-                                Từ chối
-                              </Button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {otherInvitations.length > 0 && (
-                    <div className="space-y-2.5 pt-2 border-t border-brand-borderDefault/60">
-                      <p className="text-xs font-bold text-brand-slate">
-                        Lời mời đã phản hồi / đã thay thế ({otherInvitations.length})
+                    <p className="mt-1 text-xs text-brand-muted">
+                      Khi Người tổ chức họp gửi lời mời mới, bạn có thể xác nhận tham gia hoặc từ
+                      chối ngay tại đây.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {pendingInvitations.length === 0 ? (
+                      <p className="rounded-xl bg-brand-bg/50 px-3.5 py-3 text-xs text-brand-muted">
+                        Bạn đã phản hồi tất cả lời mời hiện tại.
                       </p>
-                      {otherInvitations.map((inv) => {
-                        const meta = getInvitationStatusMeta(inv.status);
-                        const isExpired = new Date(inv.startsAt).getTime() <= nowMs;
-                        const canChange = inv.status !== 'superseded' && !isExpired;
-                        const isBusyAction = inlineRespondingId === inv.invitationId;
-                        return (
-                          <div
-                            key={inv.invitationId}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-borderDefault/70 bg-brand-bg/30 p-3.5"
-                          >
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs font-bold text-brand-navy">
+                    ) : (
+                      <div className="space-y-3">
+                        {pendingInvitations.map((inv) => {
+                          const meta = getInvitationStatusMeta(inv.status);
+                          const isBusyAction = inlineRespondingId === inv.invitationId;
+                          return (
+                            <div
+                              key={inv.invitationId}
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-warningText/25 bg-white p-4 shadow-sm"
+                            >
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Badge variant="default">{inv.groupName}</Badge>
+                                  <Badge variant={meta.variant}>{meta.label}</Badge>
+                                </div>
+                                <h3 className="font-heading text-sm font-bold text-brand-navy">
                                   {inv.title}
-                                </span>
-                                <Badge variant={meta.variant}>{meta.label}</Badge>
-                              </div>
-                              <p className="text-xs text-brand-primary font-semibold">
-                                {formatSlotTimeVn(inv.startsAt, inv.endsAt)}
-                              </p>
-                              <p className="text-[11px] text-brand-muted">
-                                {inv.groupName} · Người mời: {inv.organizerDisplayName}
-                              </p>
-                              {inv.status === 'superseded' && (
-                                <p className="text-[11px] text-brand-muted">
-                                  Lời mời đã được thay bằng giờ mới.
+                                </h3>
+                                <p className="text-xs font-semibold text-brand-primary">
+                                  {formatSlotTimeVn(inv.startsAt, inv.endsAt)}
                                 </p>
+                                {inv.location && (
+                                  <p className="text-xs text-brand-slate">
+                                    Địa điểm:{' '}
+                                    {isSafeHttpUrl(inv.location) ? (
+                                      <a
+                                        href={inv.location.trim()}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="font-semibold text-brand-primary underline break-all hover:text-brand-hover"
+                                      >
+                                        {inv.location.trim()}
+                                      </a>
+                                    ) : (
+                                      <span className="font-medium text-brand-navy">
+                                        {inv.location}
+                                      </span>
+                                    )}
+                                  </p>
+                                )}
+                                <p className="text-xs text-brand-muted">
+                                  Người mời: {inv.organizerDisplayName}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  isLoading={isBusyAction}
+                                  onClick={() => void handleInlineRespond(inv, 'accepted')}
+                                >
+                                  Chấp nhận
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  isLoading={isBusyAction}
+                                  onClick={() => void handleInlineRespond(inv, 'declined')}
+                                >
+                                  Từ chối
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {otherInvitations.length > 0 && (
+                      <div className="space-y-2.5 pt-2 border-t border-brand-borderDefault/60">
+                        <p className="text-xs font-bold text-brand-slate">
+                          Lời mời đã phản hồi / đã thay thế ({otherInvitations.length})
+                        </p>
+                        {otherInvitations.map((inv) => {
+                          const meta = getInvitationStatusMeta(inv.status);
+                          const isExpired = new Date(inv.startsAt).getTime() <= nowMs;
+                          const canChange = inv.status !== 'superseded' && !isExpired;
+                          const isBusyAction = inlineRespondingId === inv.invitationId;
+                          return (
+                            <div
+                              key={inv.invitationId}
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-borderDefault/70 bg-brand-bg/30 p-3.5"
+                            >
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-bold text-brand-navy">
+                                    {inv.title}
+                                  </span>
+                                  <Badge variant={meta.variant}>{meta.label}</Badge>
+                                </div>
+                                <p className="text-xs text-brand-primary font-semibold">
+                                  {formatSlotTimeVn(inv.startsAt, inv.endsAt)}
+                                </p>
+                                <p className="text-[11px] text-brand-muted">
+                                  {inv.groupName} · Người mời: {inv.organizerDisplayName}
+                                </p>
+                                {inv.status === 'superseded' && (
+                                  <p className="text-[11px] text-brand-muted">
+                                    Lời mời đã được thay bằng giờ mới.
+                                  </p>
+                                )}
+                              </div>
+                              {canChange && (
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {inv.status !== 'accepted' && (
+                                    <Button
+                                      size="sm"
+                                      variant="primary"
+                                      isLoading={isBusyAction}
+                                      onClick={() => void handleInlineRespond(inv, 'accepted')}
+                                    >
+                                      Chấp nhận
+                                    </Button>
+                                  )}
+                                  {inv.status !== 'declined' && (
+                                    <Button
+                                      size="sm"
+                                      variant="danger"
+                                      isLoading={isBusyAction}
+                                      onClick={() => void handleInlineRespond(inv, 'declined')}
+                                    >
+                                      Từ chối
+                                    </Button>
+                                  )}
+                                </div>
                               )}
                             </div>
-                            {canChange && (
-                              <div className="flex items-center gap-2 shrink-0">
-                                {inv.status !== 'accepted' && (
-                                  <Button
-                                    size="sm"
-                                    variant="primary"
-                                    isLoading={isBusyAction}
-                                    onClick={() => void handleInlineRespond(inv, 'accepted')}
-                                  >
-                                    Chấp nhận
-                                  </Button>
-                                )}
-                                {inv.status !== 'declined' && (
-                                  <Button
-                                    size="sm"
-                                    variant="danger"
-                                    isLoading={isBusyAction}
-                                    onClick={() => void handleInlineRespond(inv, 'declined')}
-                                  >
-                                    Từ chối
-                                  </Button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             ) : displayedProposals.length === 0 ? (
               <div className="rounded-xl border border-dashed border-brand-borderDefault bg-brand-bg/40 px-4 py-8 text-center">
                 <p className="font-heading text-sm font-bold text-brand-navy">

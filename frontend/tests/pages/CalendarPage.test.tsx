@@ -1039,7 +1039,7 @@ describe('CalendarPage', () => {
     expect(screen.getByText(/gồm cả các buổi đã qua/i)).toBeInTheDocument();
   });
 
-  it('tự động hiển thị cuộc họp nhóm đã chấp nhận trên lịch tuần cá nhân và mở modal chi tiết chỉ đọc', async () => {
+  it('tự động hiển thị cuộc họp nhóm đã chấp nhận trong nhóm Họp nhóm, lọc tách biệt khỏi Khác và mở modal chỉ đọc', async () => {
     const currentWeekStart = getVietnamWeekStartIso();
     const startMs = new Date(currentWeekStart).getTime();
     const sampleData: WeekScheduleData = {
@@ -1056,6 +1056,19 @@ describe('CalendarPage', () => {
           location: 'https://meet.google.com/abc-defg-hij',
           notes: 'Demo TV4',
           role: 'attendee',
+          hasOverlap: false,
+        },
+        {
+          id: 'mp-no-location',
+          groupId: 'grp-04',
+          groupName: 'Đồ án NMCNPM nhóm 04',
+          organizerDisplayName: 'Trung Kiên',
+          title: 'Họp nhanh không địa điểm',
+          startsAt: new Date(startMs + 3 * 86400 * 1000 + 19 * 3600 * 1000).toISOString(),
+          endsAt: new Date(startMs + 3 * 86400 * 1000 + 20 * 3600 * 1000).toISOString(),
+          location: null,
+          notes: null,
+          role: 'organizer',
           hasOverlap: false,
         },
       ],
@@ -1081,7 +1094,22 @@ describe('CalendarPage', () => {
       expect(screen.getAllByText('Họp chốt Release v0.2').length).toBeGreaterThanOrEqual(1);
     });
 
-    // Click vào khối cuộc họp nhóm -> mở modal chi tiết chỉ đọc kèm link Meet và nút chuyển sang Họp nhóm
+    // B1: lọc "Khác" không chứa buổi họp nhóm; lọc "Họp nhóm" chỉ giữ buổi họp nhóm
+    fireEvent.click(screen.getByRole('button', { name: 'Khác' }));
+    expect(screen.queryByText('Họp chốt Release v0.2')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Hẹn bác sĩ định kỳ').length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Họp nhóm' }));
+    expect(screen.getAllByText('Họp chốt Release v0.2').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Hẹn bác sĩ định kỳ')).not.toBeInTheDocument();
+
+    // A2: cuộc họp không có địa điểm không lấy tên nhóm gán vào dòng địa điểm
+    fireEvent.click(screen.getAllByRole('button', { name: /Họp nhanh không địa điểm/i })[0]!);
+    const noLocDialog = screen.getByRole('dialog');
+    expect(noLocDialog).toHaveTextContent('Chưa cập nhật địa điểm hoặc đường dẫn họp');
+    fireEvent.click(within(noLocDialog).getByRole('button', { name: 'Đóng' }));
+
+    // Click vào cuộc họp có link Meet -> mở modal chỉ đọc và điều hướng sang trang Họp nhóm
     fireEvent.click(screen.getAllByRole('button', { name: /Họp chốt Release v0\.2/i })[0]!);
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('Cuộc họp nhóm: Họp chốt Release v0.2');

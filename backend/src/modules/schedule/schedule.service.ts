@@ -3,6 +3,7 @@ import type { Queryable } from '../../shared/base-repository';
 import { ValidationError } from '../../shared/errors';
 import { hasOverlap } from '../../utils/interval';
 import { FixedEventRepository } from '../events/events.repository';
+import { MeetingProposalRepository } from '../meetings/meeting-proposal.repository';
 import { TaskRepository } from '../tasks/tasks.repository';
 
 export interface WeekScheduleMeetingDto {
@@ -33,6 +34,7 @@ export class WeekScheduleService {
     private readonly eventRepo: FixedEventRepository = new FixedEventRepository(),
     private readonly taskRepo: TaskRepository = new TaskRepository(),
     private readonly db: Queryable = pool,
+    private readonly meetingProposalRepo: MeetingProposalRepository = new MeetingProposalRepository(),
   ) {}
 
   public async getWeekSchedule(userId: string, weekStartStr: string): Promise<WeekScheduleData> {
@@ -54,8 +56,14 @@ export class WeekScheduleService {
     // Tuần 7 ngày: [weekStart, weekEnd)
     const weekEnd = new Date(weekStart.getTime() + 7 * 86400 * 1000);
 
-    // 1. Lấy danh sách sự kiện cố định trong tuần
+    // 1. Lấy sự kiện cố định và buổi họp nhóm đã xác nhận trong tuần để tính hasOverlap 2 chiều (BR-01)
     const rawEvents = await this.eventRepo.findByUserIdAndRange(
+      userId,
+      weekStart,
+      weekEnd,
+      this.db,
+    );
+    const rawMeetings = await this.meetingProposalRepo.findCalendarMeetings(
       userId,
       weekStart,
       weekEnd,
@@ -86,10 +94,13 @@ export class WeekScheduleService {
       }
     }
 
-    // Tính toán trường động hasOverlap cho từng sự kiện (BR-01) và số buổi thuộc chuỗi lặp
+    // Tính toán trường động hasOverlap 2 chiều (trùng sự kiện cố định khác hoặc trùng buổi họp nhóm)
     const fixedEvents = rawEvents.map((e) => {
-      const hasConflict = rawEvents.some((other) => other.id !== e.id && e.overlaps(other));
-      e.hasOverlap = hasConflict;
+      const overlapsFixed = rawEvents.some((other) => other.id !== e.id && e.overlaps(other));
+      const overlapsMeeting = rawMeetings.some((m) =>
+        e.overlaps({ startsAt: m.startsAt, endsAt: m.endsAt }),
+      );
+      e.hasOverlap = overlapsFixed || overlapsMeeting;
       const dto = e.toResponseDto();
       if (e.recurringRuleId) {
         const startsList = ruleStartTimesByRule.get(e.recurringRuleId);
@@ -128,72 +139,11 @@ export class WeekScheduleService {
       status: String(row.status),
     }));
 
-    // 4. Lấy các cuộc họp nhóm mà người dùng là người tổ chức hoặc đã bấm "Chấp nhận" (Issue #205, BR-02)
-    // Chỉ trả thông tin buổi họp nhóm; tự loại cuộc họp đã hủy, người đã rời nhóm,
-    // và đề xuất cũ đã bị thay thế mà chưa đạt trạng thái "Đủ người".
-    const meetingsRes = await this.db.query(
-      `SELECT mp.id, mp.group_id, g.name AS group_name, u.display_name AS organizer_display_name,
-              mp.organizer_user_id, mp.title, mp.starts_at, mp.ends_at, mp.location, mp.notes
-       FROM meeting_proposals mp
-       JOIN groups g ON g.id = mp.group_id
-       JOIN users u ON u.id = mp.organizer_user_id
-       JOIN group_members gm ON gm.group_id = mp.group_id AND gm.user_id = $1
-       WHERE mp.starts_at < $3
-         AND mp.ends_at > $2
-         AND mp.status IN ('open', 'confirmed')
-         AND mp.created_at >= gm.joined_at
-         AND (
-           mp.organizer_user_id = $1
-           OR EXISTS (
-             SELECT 1
-             FROM meeting_invitations mi
-             WHERE mi.meeting_proposal_id = mp.id
-               AND mi.user_id = $1
-               AND mi.status = 'accepted'
-           )
-         )
-         AND (
-           NOT EXISTS (
-             SELECT 1
-             FROM meeting_proposals mp_newer
-             WHERE mp_newer.group_id = mp.group_id
-               AND mp_newer.created_at > mp.created_at
-           )
-           OR NOT EXISTS (
-             SELECT 1
-             FROM meeting_invitations mi_check
-             JOIN group_members gm_check
-               ON gm_check.group_id = mp.group_id AND gm_check.user_id = mi_check.user_id
-             WHERE mi_check.meeting_proposal_id = mp.id
-               AND mp.created_at >= gm_check.joined_at
-               AND mi_check.status <> 'accepted'
-           )
-         )
-       ORDER BY mp.starts_at ASC, mp.ends_at ASC, mp.id ASC`,
-      [userId, weekStart.toISOString(), weekEnd.toISOString()],
-    );
-
-    const parsedMeetings = (meetingsRes?.rows ?? []).map((row) => {
-      const r = row as Record<string, unknown>;
-      return {
-        id: String(r.id),
-        groupId: String(r.group_id),
-        groupName: String(r.group_name),
-        organizerDisplayName: String(r.organizer_display_name),
-        title: String(r.title),
-        startsAt: new Date(r.starts_at as string | Date),
-        endsAt: new Date(r.ends_at as string | Date),
-        location: r.location === null || r.location === undefined ? null : String(r.location),
-        notes: r.notes === null || r.notes === undefined ? null : String(r.notes),
-        role: (String(r.organizer_user_id) === userId ? 'organizer' : 'attendee') as
-          'organizer' | 'attendee',
-      };
-    });
-
-    const meetings: WeekScheduleMeetingDto[] = parsedMeetings.map((m) => {
+    // 4. Chuẩn hóa danh sách cuộc họp nhóm kèm hasOverlap 2 chiều (BR-01, BR-02)
+    const meetings: WeekScheduleMeetingDto[] = rawMeetings.map((m) => {
       const interval = { start: m.startsAt, end: m.endsAt };
       const overlapsFixed = rawEvents.some((ev) => hasOverlap(interval, ev.toInterval()));
-      const overlapsOtherMeeting = parsedMeetings.some(
+      const overlapsOtherMeeting = rawMeetings.some(
         (other) =>
           other.id !== m.id && hasOverlap(interval, { start: other.startsAt, end: other.endsAt }),
       );
@@ -207,7 +157,7 @@ export class WeekScheduleService {
         endsAt: m.endsAt.toISOString(),
         location: m.location,
         notes: m.notes,
-        role: m.role,
+        role: m.organizerUserId === userId ? 'organizer' : 'attendee',
         hasOverlap: overlapsFixed || overlapsOtherMeeting,
       };
     });
