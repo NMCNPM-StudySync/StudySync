@@ -63,6 +63,7 @@ Bảng mã cảnh báo dùng chung (đã chốt ở việc 3 – `#56`):
 | `DEADLINE_PASSED` | BR-04 | Việc cần làm được lưu với hạn hoàn thành (`dueAt`) đã qua so với thời điểm hiện tại |
 | `MEMBER_NO_FIXED_EVENTS` | Yêu cầu 4.1 (U031) | Khi tìm giờ họp chung mà trong nhóm có thành viên chưa nhập sự kiện cố định nào trong tuần được chọn |
 | `NO_TASKS_TO_SCHEDULE` | Yêu cầu 3.6 (U021) | Gọi xếp lịch khi không có việc cần làm chưa hoàn thành; không tạo đề xuất |
+| `CANNOT_FIT_DEADLINE` | BR-01, yêu cầu 3.16 (U023) | Tái xếp (`replan`) nhưng có việc không đủ thời gian trống trước hạn chót; vẫn trả lượt đề xuất với phần xếp được, chi tiết ở `taskResults` |
 | `NO_MAKEUP_SLOT` | BR-01, yêu cầu 3.14 (U022) | Báo lỡ nhưng không còn khung giờ bù trong 7 ngày, trước hạn chót; khung vẫn ghi nhận "Bỏ lỡ" |
 
 ## Mã HTTP khi thành công
@@ -2074,8 +2075,8 @@ Ghi chú: Khi việc cần làm bị xóa, giao dịch xóa thực hiện đồn
 
 ### GET /api/schedule/week
 
-Module: TV2 · Story: US-10, US-15 · Người viết: Hưng · Trạng thái: Nháp  
-Mô tả: Xem lịch tổng hợp trong một tuần (từ Thứ 2 đến Chủ nhật) gồm sự kiện cố định, việc cần làm có hạn trong tuần và các khung giờ học đề xuất của TV3.  
+Module: TV2 · Story: US-10, US-15, US-25 · Người viết: Hưng (cập nhật tích hợp TV4: Thư Q.A.) · Trạng thái: Nháp  
+Mô tả: Xem lịch tổng hợp trong một tuần (từ Thứ 2 đến Chủ nhật) gồm sự kiện cố định, việc cần làm có hạn trong tuần, các khung giờ học đề xuất đã xếp của TV3 và các buổi họp nhóm mà người dùng tổ chức hoặc đã xác nhận tham gia (TV4).  
 Quyền: Chủ tài khoản.
 
 **Tham số query**
@@ -2131,6 +2132,21 @@ Không có.
         "endsAt": "2026-11-17T04:00:00.000Z",
         "status": "scheduled"
       }
+    ],
+    "meetings": [
+      {
+        "id": "e1a2b3c4-5555-4666-8777-888899990003",
+        "groupId": "7d2c9a51-6b3e-4f08-8a1d-5e9c2b4f7a33",
+        "groupName": "Đồ án NMCNPM nhóm 04",
+        "organizerDisplayName": "Nguyễn Văn An",
+        "title": "Họp đồ án tuần 4",
+        "startsAt": "2026-11-18T12:00:00.000Z",
+        "endsAt": "2026-11-18T13:30:00.000Z",
+        "location": "https://meet.google.com/abc-defg-hij",
+        "notes": "Chuẩn bị slide demo",
+        "role": "attendee",
+        "hasOverlap": false
+      }
     ]
   }
 }
@@ -2144,7 +2160,7 @@ Không có.
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-Ghi chú: Lịch tuần được tính theo khoảng nửa mở 7 ngày `[weekStart, weekEnd)`. Tiêu chuẩn sắp xếp: `fixedEvents` sắp theo `starts_at ASC, ends_at ASC, id ASC`; `tasks` sắp theo `due_at ASC, created_at ASC, id ASC`; `studySlots` sắp theo `starts_at ASC, ends_at ASC, id ASC`. Với các phần tử `fixedEvents` thuộc chuỗi lặp (`recurringRuleId != null`), backend tính thêm hai trường tùy chọn: `recurringTotalCount` (`integer`, tổng số buổi hiện có thuộc cùng `recurringRuleId`, gồm cả các buổi đã qua) và `recurringFollowingCount` (`integer`, số buổi lặp diễn ra sau mốc `startsAt` của buổi hiện tại). Frontend nhận dữ liệu UTC và tự động phân bổ vào 7 cột Thứ Hai đến Chủ Nhật theo giờ địa phương Việt Nam (`Asia/Ho_Chi_Minh`, UTC+7).
+Ghi chú: Lịch tuần được tính theo khoảng nửa mở 7 ngày `[weekStart, weekEnd)`. Tiêu chuẩn sắp xếp: `fixedEvents` sắp theo `starts_at ASC, ends_at ASC, id ASC`; `tasks` sắp theo `due_at ASC, created_at ASC, id ASC`; `studySlots` sắp theo `starts_at ASC, ends_at ASC, id ASC`; `meetings` sắp theo `starts_at ASC, ends_at ASC, id ASC`. Với các phần tử `fixedEvents` thuộc chuỗi lặp (`recurringRuleId != null`), backend tính thêm hai trường tùy chọn: `recurringTotalCount` (`integer`, tổng số buổi hiện có thuộc cùng `recurringRuleId`, gồm cả các buổi đã qua) và `recurringFollowingCount` (`integer`, số buổi lặp diễn ra sau mốc `startsAt` của buổi hiện tại). Mảng `meetings` gồm các buổi họp nhóm giao khoảng `[weekStart, weekEnd)` mà người dùng hiện là thành viên, là người tổ chức (`role = "organizer"`) hoặc đã bấm chấp nhận (`role = "attendee"`, `status = 'accepted'`), loại trừ đề xuất đã hủy (`cancelled`) và đề xuất cũ đã bị thay thế mà chưa đạt trạng thái "Đủ người"; khi thành viên đổi phản hồi sang từ chối hoặc rời nhóm, buổi họp tự động không còn xuất hiện; `hasOverlap` kiểm tra trùng giờ với `fixedEvents` và các cuộc họp khác theo BR-01; chỉ trả thông tin buổi họp nhóm, không lộ lịch cá nhân của thành viên khác (BR-02). Frontend nhận dữ liệu UTC và tự động phân bổ vào 7 cột Thứ Hai đến Chủ Nhật theo giờ địa phương Việt Nam (`Asia/Ho_Chi_Minh`, UTC+7).
 
 ---
 
@@ -2412,6 +2428,7 @@ Hai mã này đã có trong bảng mã cảnh báo dùng chung ở đầu file:
 | Mã cảnh báo (`code`) | Quy tắc | Khi nào trả về |
 | --- | --- | --- |
 | `NO_TASKS_TO_SCHEDULE` | Yêu cầu 3.6 | Gọi `auto-plan` khi không có việc chưa hoàn thành ("Không có việc cần làm để xếp lịch"); `data.proposal` là `null` |
+| `CANNOT_FIT_DEADLINE` | BR-01, yêu cầu 3.16 | `replan` có việc không xếp đủ trước hạn chót ("Không đủ thời gian trống trước hạn chót. Hãy lùi hạn chót hoặc dành thêm thời gian trống để học") |
 | `NO_MAKEUP_SLOT` | BR-01, yêu cầu 3.14 | `missed-session` không tìm được khung giờ bù nào trong 7 ngày, trước hạn chót ("Không còn khung giờ bù trước hạn chót"); `data.proposal` là `null`, khung vẫn ghi nhận "Bỏ lỡ" |
 
 ### Danh sách endpoint TV3
@@ -2675,7 +2692,13 @@ Quyền: Chủ tài khoản.
 
 **Kết quả thành công (200)**
 
-Như `auto-plan` (gồm cả `freeMinutes`), với `proposal.kind = "replan"` và `slots[].replacesSlot` ghi khung cũ bị dời (khung của việc mới có `replacesSlot: null`). Không có khung nào bị giao và không có việc mới: `data.proposal` là `null`, không tạo lượt (U023 kịch bản phụ 2a).
+Như `auto-plan` (gồm cả `freeMinutes`), với `proposal.kind = "replan"` và `slots[].replacesSlot` ghi khung cũ bị dời (khung của việc mới có `replacesSlot: null`). Khung của việc ưu tiên thấp hơn bị dời mà không còn chỗ xếp lại thì được ghi ở `replacesSlot` của khung việc mới đã chiếm chỗ. Không có khung nào bị giao và không có việc mới (hoặc việc mới đã hoàn thành, đã xếp đủ thời lượng): `data.proposal` là `null`, không tạo lượt (U023 kịch bản phụ 2a).
+
+**Cảnh báo có thể gặp**
+
+| Mã cảnh báo (`warnings[].code`) | Điều kiện |
+| --- | --- |
+| `CANNOT_FIT_DEADLINE` | Có việc trong `taskResults` là `partial`, `not_enough_time` hoặc `overdue`. Không áp dụng với `beyond_range` |
 
 **Lỗi có thể gặp**
 
@@ -3251,6 +3274,7 @@ Quyền: Thành viên hiện tại của nhóm, danh sách giới hạn theo vai
         "title": "Họp đồ án tuần 4",
         "startsAt": "2026-11-10T01:00:00.000Z",
         "endsAt": "2026-11-10T03:00:00.000Z",
+        "location": "https://meet.google.com/abc-defg-hij",
         "status": "open",
         "createdAt": "2026-11-09T10:00:00.000Z",
         "replacedByProposalId": null,
@@ -3274,6 +3298,7 @@ Quyền: Thành viên hiện tại của nhóm, danh sách giới hạn theo vai
         "title": "Họp đồ án tuần 3",
         "startsAt": "2026-11-03T02:00:00.000Z",
         "endsAt": "2026-11-03T04:00:00.000Z",
+        "location": "Phòng họp B2",
         "status": "confirmed",
         "createdAt": "2026-11-01T04:00:00.000Z",
         "replacedByProposalId": null,
@@ -3293,7 +3318,7 @@ Quyền: Thành viên hiện tại của nhóm, danh sách giới hạn theo vai
 }
 ```
 
-Mỗi phần tử có `summary` và `viewScope` cùng ý nghĩa như ở `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` (kể cả bảng `state` và quy tắc `replacedByProposalId`), nhưng không có `members`, `location`, `notes`; muốn xem chi tiết thì gọi endpoint chi tiết. `declinedMembers` là danh sách thành viên đang ở trạng thái `declined` (`displayName`, `respondedAt`), mới nhất trước, dùng để hiện thông báo "<Tên> đã từ chối" cho người gửi lời mời và Trưởng nhóm (U033 3a, 3c) mà không phải gọi endpoint chi tiết cho từng đề xuất; chỉ có tên hiển thị (BR-02). Phần tử `viewScope = "self"` có `summary: null` và `declinedMembers: null`. Nhóm chưa có đề xuất nào thì `proposals` là mảng rỗng, vẫn trả 200.
+Mỗi phần tử có `summary` và `viewScope` cùng ý nghĩa như ở `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` (kể cả bảng `state` và quy tắc `replacedByProposalId`), kèm `location` (địa điểm hoặc đường dẫn họp trực tuyến của buổi họp nhóm), nhưng không có `members`, `notes`; muốn xem chi tiết thì gọi endpoint chi tiết. `declinedMembers` là danh sách thành viên đang ở trạng thái `declined` (`displayName`, `respondedAt`), mới nhất trước, dùng để hiện thông báo "<Tên> đã từ chối" cho người gửi lời mời và Trưởng nhóm (U033 3a, 3c) mà không phải gọi endpoint chi tiết cho từng đề xuất; chỉ có tên hiển thị (BR-02). Phần tử `viewScope = "self"` có `summary: null` và `declinedMembers: null`. Nhóm chưa có đề xuất nào thì `proposals` là mảng rỗng, vẫn trả 200.
 
 **Lỗi có thể gặp**
 
@@ -3560,6 +3585,7 @@ Quyền: Người dùng đang đăng nhập (chỉ trả lời mời của chín
         "title": "Họp đồ án tuần 4",
         "startsAt": "2026-11-10T01:00:00.000Z",
         "endsAt": "2026-11-10T02:00:00.000Z",
+        "location": "https://meet.google.com/abc-defg-hij",
         "status": "pending",
         "respondedAt": null
       }
@@ -3578,10 +3604,10 @@ Quyền: Người dùng đang đăng nhập (chỉ trả lời mời của chín
 | `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
 
 Ghi chú:
-- BR-02: chỉ trả tên nhóm, thời gian buổi họp và tên người gửi, không có dữ liệu lịch hay tên sự kiện cá nhân.
+- BR-02: chỉ trả tên nhóm, tiêu đề, thời gian buổi họp, địa điểm/link họp của nhóm và tên người gửi, không có dữ liệu lịch hay tên sự kiện cá nhân.
 - Sắp xếp theo `startsAt ASC, invitationId ASC`. Không phân trang vì mỗi người chỉ có vài lời mời còn hiệu lực.
 - Quy tắc lọc bảo đảm toàn vẹn khi thành viên rời nhóm (U033 2a, mục 1.5, 4.3): Khóa ngoại `user_id` dùng `ON DELETE RESTRICT` để ngăn xóa người dùng khi còn dữ liệu tham chiếu, ứng dụng giữ lại các dòng `meeting_invitations` để lưu lịch sử kiểm toán. Bảng `meeting_invitations` không có cột `group_id`, do đó câu truy vấn cần JOIN với `meeting_proposals` và chỉ lấy các lời mời thuộc những nhóm mà người dùng HIỆN ĐANG LÀ THÀNH VIÊN HOẠT ĐỘNG:
-  `SELECT mi.id AS invitation_id, mi.meeting_proposal_id AS proposal_id, mp.group_id, g.name AS group_name, u.display_name AS organizer_display_name, mp.title, mp.starts_at, mp.ends_at, mi.status, mi.responded_at FROM meeting_invitations mi JOIN meeting_proposals mp ON mi.meeting_proposal_id = mp.id JOIN groups g ON mp.group_id = g.id JOIN users u ON mp.organizer_user_id = u.id JOIN group_members gm ON gm.group_id = mp.group_id AND gm.user_id = mi.user_id WHERE mi.user_id = $currentUserId AND (mi.status IN ('pending', 'superseded') OR (mi.status IN ('accepted', 'declined') AND mp.status = 'open' AND mp.starts_at > now())) AND mp.created_at >= gm.joined_at ORDER BY mp.starts_at ASC, mi.id ASC`.
+  `SELECT mi.id AS invitation_id, mi.meeting_proposal_id AS proposal_id, mp.group_id, g.name AS group_name, u.display_name AS organizer_display_name, mp.title, mp.starts_at, mp.ends_at, mp.location, mi.status, mi.responded_at FROM meeting_invitations mi JOIN meeting_proposals mp ON mi.meeting_proposal_id = mp.id JOIN groups g ON mp.group_id = g.id JOIN users u ON mp.organizer_user_id = u.id JOIN group_members gm ON gm.group_id = mp.group_id AND gm.user_id = mi.user_id WHERE mi.user_id = $currentUserId AND (mi.status IN ('pending', 'superseded') OR (mi.status IN ('accepted', 'declined') AND mp.status = 'open' AND mp.starts_at > now())) AND mp.created_at >= gm.joined_at ORDER BY mp.starts_at ASC, mi.id ASC`.
   Điều kiện `mp.created_at >= gm.joined_at` đảm bảo nếu thành viên rời nhóm rồi sau đó tham gia lại (qua link mời mới), người này sẽ không thấy lại các lời mời từ đợt tham gia trước.
 
 ---

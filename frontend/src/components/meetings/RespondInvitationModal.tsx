@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { ApiError } from '../../services/apiClient';
 import { Badge, Button, Modal } from '../ui';
 import type { InvitationResponse, MyInvitation } from '../../types/meetings';
-import { formatSlotTimeVn, getInvitationStatusMeta } from '../../utils/meetings-helpers';
+import {
+  formatSlotTimeVn,
+  getInvitationStatusMeta,
+  isSafeHttpUrl,
+} from '../../utils/meetings-helpers';
 
 export interface RespondInvitationModalProps {
   isOpen: boolean;
@@ -62,6 +66,23 @@ export function RespondInvitationModal({
           <p className="text-sm font-bold text-brand-primary">
             {formatSlotTimeVn(invitation.startsAt, invitation.endsAt)}
           </p>
+          {invitation.location && (
+            <p className="pt-1 text-xs font-normal text-brand-slate">
+              <span className="font-semibold text-brand-navy">Địa điểm / Link họp: </span>
+              {isSafeHttpUrl(invitation.location) ? (
+                <a
+                  href={invitation.location.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-brand-primary underline break-all hover:text-brand-hover"
+                >
+                  {invitation.location.trim()}
+                </a>
+              ) : (
+                invitation.location
+              )}
+            </p>
+          )}
           {isSuperseded && (
             <p className="pt-1 text-xs font-medium text-brand-muted">
               Lời mời đã được thay bằng giờ mới.

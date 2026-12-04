@@ -89,7 +89,7 @@ Báo lỡ (`reportMissed`, U022):
 4. Engine trả danh sách rỗng: commit chỉ với thay đổi ở bước 2, trả 200 `{ data: { missedSlot, proposal: null }, warnings: [NO_MAKEUP_SLOT] }`. Lịch tuần không đổi.
 5. Engine trả 1 hoặc 2 khung: tạo lượt `makeup` (`missed_slot_id` là khung bị lỡ) như bước 6 của `autoPlan`, trả 200.
 
-Xác nhận (`confirm`): không tính lại khung mà chỉ kiểm tra lại. Sau khi khóa lượt đề xuất, Service nạp lại sự kiện cố định và khung `scheduled`, `studied` hiện có. Với mỗi khung của lượt (hoặc khung được chạm với lượt `makeup`): `startsAt <= now` thì lượt thành `outdated`, trả 409 `proposal_expired`; `hasOverlap` với một khoảng bận (trừ khung cũ mà chính lượt `replan` sẽ dời) thì lượt thành `outdated`, trả 409 `schedule_changed`. Hai bước ghi tiếp theo đúng bảng "Giao dịch TV3 nhiều bảng" của từ điển dữ liệu.
+Xác nhận (`confirm`): không tính lại khung mà chỉ kiểm tra lại. Sau khi khóa lượt đề xuất, Service nạp lại sự kiện cố định và khung `scheduled`, `studied` hiện có. Với mỗi khung của lượt (hoặc khung được chạm với lượt `makeup`): `startsAt <= now` thì lượt thành `outdated`, trả 409 `proposal_expired`; `hasOverlap` với một khoảng bận (trừ khung cũ mà chính lượt sẽ gỡ), hoặc khung cũ cần dời đã bắt đầu hay đã "Đã học", thì lượt thành `outdated`, trả 409 `schedule_changed`. Hai bước ghi tiếp theo đúng bảng "Giao dịch TV3 nhiều bảng" của từ điển dữ liệu.
 
 Tái xếp (`replan`, U023): Service nạp như `autoPlan`, thêm việc mới nếu có `taskId`, rồi gọi `SchedulerEngine.planReplan` (mục 5.1.9). Không có khung bị ảnh hưởng và không có việc mới: trả `data.proposal = null`, không tạo lượt.
 
@@ -395,6 +395,9 @@ Hình 5.1a: Lưu đồ tìm khung giờ bù (`findMakeupSlots`)
    - Thử nhả hết ứng viên. Nếu việc mới vẫn không đủ thì không nhả khung nào, giữ kết quả bước 3.
    - Nếu đủ: nhả lần lượt từ ứng viên của việc đứng cuối thứ tự xếp, khung muộn nhất trước, dừng ngay khi việc mới đủ. Sau đó gọi `planSlots` một lần nữa cho các việc vừa bị nhả khung.
 5. Ghép `replacesSlotId`: mỗi khung mới của một việc có khung bị dời (thuộc A hoặc bị nhả ở bước 4) nhận một khung cũ của chính việc đó theo thứ tự thời gian. Khung cũ còn thừa (việc không xếp lại đủ) được ghi `not_enough_time` hoặc `partial` trong `taskResults` (U023 3b).
+
+   - Khung bị nhả còn thừa sau khi ghép theo việc được ghi ở khung của việc mới. Nếu vẫn còn khung bị nhả chưa ghi được ở khung nào thì không nhả khung nào, giữ kết quả bước 3: sinh viên phải thấy mọi khung của việc khác sẽ bị gỡ trước khi xác nhận (BR-03).
+   - Khung trong A mà việc của nó không nhận được khung mới nào thì vẫn nằm trên lịch tuần với nhãn "Cần xếp lại". Khung này được trả lại khoảng bận rồi tính lại, để khung mới của việc khác không đè lên và `confirm` không báo `schedule_changed` nhầm.
 
 ```text
 function planReplan(tasks, busy, window, newTaskId):

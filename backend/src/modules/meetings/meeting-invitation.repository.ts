@@ -31,6 +31,7 @@ export interface MyInvitationRow {
   title: string;
   startsAt: Date;
   endsAt: Date;
+  location: string | null;
   status: InvitationStatus;
   respondedAt: Date | null;
 }
@@ -167,7 +168,7 @@ export class MeetingInvitationRepository extends BaseRepository<MeetingInvitatio
     const res = await db.query(
       `SELECT mi.id AS invitation_id, mi.meeting_proposal_id AS proposal_id, mp.group_id,
               g.name AS group_name, u.display_name AS organizer_display_name, mp.title,
-              mp.starts_at, mp.ends_at, mi.status, mi.responded_at
+              mp.starts_at, mp.ends_at, mp.location, mi.status, mi.responded_at
          FROM meeting_invitations mi
          JOIN meeting_proposals mp ON mi.meeting_proposal_id = mp.id
          JOIN groups g ON mp.group_id = g.id
@@ -191,6 +192,7 @@ export class MeetingInvitationRepository extends BaseRepository<MeetingInvitatio
         title: String(r.title),
         startsAt: toDate(r.starts_at),
         endsAt: toDate(r.ends_at),
+        location: r.location === null || r.location === undefined ? null : String(r.location),
         status: String(r.status) as InvitationStatus,
         respondedAt: toNullableDate(r.responded_at),
       };

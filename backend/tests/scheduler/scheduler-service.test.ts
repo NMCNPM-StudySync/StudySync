@@ -3,7 +3,7 @@ import { SchedulerService } from '../../src/modules/scheduler/scheduler.service'
 import { ConflictError, NotFoundError, ValidationError } from '../../src/shared/errors';
 import { hasOverlap } from '../../src/utils/interval';
 import { FakeStore } from './fake-store';
-import { fmt, span, vn } from './helpers';
+import { fmt, fullDays, span, vn } from './helpers';
 
 const USER = '0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10';
 const OTHER = '1c9f7f6e-3d2b-4d8f-8e5c-4b6f2f8d0b21';
@@ -286,6 +286,60 @@ describe('SchedulerService.markCompleted (U024)', () => {
       service('2026-11-23 10:00').markCompleted(USER, SLOT),
       'needs_reschedule',
     );
+  });
+});
+
+describe('Khung chưa vào lịch hoặc không còn việc cần làm', () => {
+  const addOwnSlot = (props: { taskId: string | null; status?: 'proposed' | 'studied' }) =>
+    store.addSlot({ id: SLOT, userId: USER, ...range('2026-11-23', '09:00', '10:00'), ...props });
+
+  it('khung proposed: không đánh dấu đã học, không báo lỡ (BR-03)', async () => {
+    store.addTask({ id: TASK, userId: USER });
+    addOwnSlot({ taskId: TASK, status: 'proposed' });
+    const svc = service('2026-11-23 10:00');
+    await expectSlotError(svc.markCompleted(USER, SLOT), 'invalid_status');
+    await expectSlotError(svc.reportMissed(USER, SLOT), 'invalid_status');
+  });
+
+  it('việc đã bị xóa: vẫn đánh dấu đã học, taskTitle null', async () => {
+    addOwnSlot({ taskId: null });
+    const res = await service('2026-11-23 10:00').markCompleted(USER, SLOT);
+    expect(res.data).toMatchObject({ status: 'studied', taskId: null, taskTitle: null });
+  });
+
+  it('việc đã bị xóa: không báo lỡ được vì không còn gì để bù', async () => {
+    addOwnSlot({ taskId: null });
+    await expectSlotError(service('2026-11-23 10:00').reportMissed(USER, SLOT), 'task_unavailable');
+  });
+
+  it('khung đang "Cần xếp lại" thì không báo lỡ', async () => {
+    store.addTask({ id: TASK, userId: USER });
+    addOwnSlot({ taskId: TASK });
+    store.addFixed(USER, span('2026-11-23', '09:30', '10:30'));
+    await expectSlotError(service('2026-11-23 10:00').reportMissed(USER, SLOT), 'needs_reschedule');
+  });
+
+  it('xác nhận lại lượt đã chấp nhận sau khi việc bị xóa -> taskTitle null', async () => {
+    store.addProposal({ id: OLD_PROPOSAL, userId: USER, status: 'accepted' });
+    store.addSlot({
+      id: SLOT,
+      userId: USER,
+      taskId: null,
+      proposalId: OLD_PROPOSAL,
+      ...range('2026-11-24', '09:00', '10:00'),
+    });
+    store.addSlot({
+      id: 'b2b2b2b2-0000-4000-8000-000000000003',
+      userId: USER,
+      taskId: TASK2,
+      proposalId: OLD_PROPOSAL,
+      ...range('2026-11-25', '09:00', '10:00'),
+    });
+    const res = await service('2026-11-23 10:00').confirm(USER, {
+      proposalId: OLD_PROPOSAL,
+      action: 'accept',
+    });
+    expect(res.data.savedSlots.map((s) => s.taskTitle)).toEqual([null, null]);
   });
 });
 
@@ -642,6 +696,165 @@ describe('SchedulerService.confirm (US-18, US-20, BR-03)', () => {
       expect(res.data.status).toBe('rejected');
       expect(store.state.slots).toEqual([]);
     });
+  });
+});
+
+describe('SchedulerService.replan (U023, US-21, BR-01, BR-03)', () => {
+  const NOW = '2026-11-23 06:00';
+
+  /** Việc TASK có khung 24/11 08:00-09:00, sau đó phát sinh sự kiện cố định 08:30-10:00. */
+  function addConflict() {
+    store.addTask({ id: TASK, userId: USER, title: 'Ôn Giải tích' });
+    store.addSlot({
+      id: SLOT,
+      userId: USER,
+      taskId: TASK,
+      ...range('2026-11-24', '08:00', '09:00'),
+    });
+    store.addFixed(USER, span('2026-11-24', '08:30', '10:00'));
+  }
+
+  it('không có khung bị ảnh hưởng và không có việc mới -> proposal null, không ghi CSDL', async () => {
+    store.addTask({ id: TASK, userId: USER });
+    store.addProposal({ id: OLD_PROPOSAL, userId: USER });
+    const before = structuredClone(store.state);
+
+    const res = await service(NOW).replan(USER);
+
+    expect(res).toEqual({ data: { proposal: null, freeMinutes: 1680 } });
+    expect(store.state).toEqual(before);
+  });
+
+  it('BR-03: tạo lượt replan đang chờ, khung cũ giữ nguyên đến khi xác nhận', async () => {
+    addConflict();
+    store.addProposal({ id: OLD_PROPOSAL, userId: USER });
+    const oldSlot = structuredClone(store.slot(SLOT));
+
+    const res = await service(NOW).replan(USER);
+
+    expect(res.warnings).toBeUndefined();
+    expect(res.data.proposal).toMatchObject({ kind: 'replan', status: 'pending' });
+    expect(res.data.proposal!.slots).toEqual([
+      expect.objectContaining({
+        taskId: TASK,
+        taskTitle: 'Ôn Giải tích',
+        replacesSlot: {
+          id: SLOT,
+          startsAt: vn('2026-11-24 08:00').toISOString(),
+          endsAt: vn('2026-11-24 09:00').toISOString(),
+        },
+      }),
+    ]);
+    expect(store.slot(SLOT)).toEqual(oldSlot);
+    expect(store.state.slots.filter((s) => s.status === 'scheduled')).toHaveLength(1);
+    expect(store.proposal(OLD_PROPOSAL)?.status).toBe('outdated');
+  });
+
+  it('accept: khung cũ bị gỡ, khung mới không trùng sự kiện cố định (BR-01)', async () => {
+    addConflict();
+    const proposalId = (await service(NOW).replan(USER)).data.proposal!.id;
+
+    const res = await service(NOW).confirm(USER, { proposalId, action: 'accept' });
+
+    expect(res.data.removedSlotIds).toEqual([SLOT]);
+    expect(store.state.slots).toHaveLength(1);
+    const saved = store.state.slots[0]!;
+    expect(saved.status).toBe('scheduled');
+    for (const f of store.state.fixed) {
+      expect(hasOverlap({ start: saved.startsAt, end: saved.endsAt }, f)).toBe(false);
+    }
+  });
+
+  it('reject: lịch tuần giữ nguyên khung cũ', async () => {
+    addConflict();
+    const proposalId = (await service(NOW).replan(USER)).data.proposal!.id;
+    await service(NOW).confirm(USER, { proposalId, action: 'reject' });
+    expect(store.state.slots.map((s) => [s.id, s.status])).toEqual([[SLOT, 'scheduled']]);
+  });
+
+  it('gộp hai khung cũ của một việc: accept gỡ cả hai, không báo schedule_changed giả', async () => {
+    const SLOT2 = 'b2b2b2b2-0000-4000-8000-000000000002';
+    store.addTask({ id: TASK, userId: USER, durationMinutes: 120 });
+    store.addSlot({
+      id: SLOT,
+      userId: USER,
+      taskId: TASK,
+      ...range('2026-11-23', '08:00', '09:00'),
+    });
+    store.addSlot({
+      id: SLOT2,
+      userId: USER,
+      taskId: TASK,
+      ...range('2026-11-23', '11:30', '12:30'),
+    });
+    store.addFixed(USER, span('2026-11-23', '07:00', '12:00'));
+    const proposal = (await service(NOW).replan(USER)).data.proposal!;
+    expect(proposal.slots).toHaveLength(1);
+
+    const res = await service(NOW).confirm(USER, { proposalId: proposal.id, action: 'accept' });
+
+    expect([...res.data.removedSlotIds].sort()).toEqual([SLOT, SLOT2]);
+    expect(store.state.slots).toHaveLength(1);
+  });
+
+  it('khung cũ đã bắt đầu trước khi xác nhận -> 409 schedule_changed, không xóa khung', async () => {
+    addConflict();
+    const proposalId = (await service(NOW).replan(USER)).data.proposal!.id;
+    store.slot(SLOT)!.status = 'studied';
+
+    const err = await service(NOW)
+      .confirm(USER, { proposalId, action: 'accept' })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ConflictError);
+    expect((err as ConflictError).details).toEqual([
+      { field: 'proposalId', issue: 'schedule_changed' },
+    ]);
+    expect(store.slot(SLOT)?.status).toBe('studied');
+  });
+
+  it('việc mới: khung mới có replacesSlot null', async () => {
+    store.addTask({ id: TASK, userId: USER });
+    const res = await service(NOW).replan(USER, { taskId: TASK });
+    expect(res.data.proposal!.slots.map((s) => [s.taskId, s.replacesSlot])).toEqual([[TASK, null]]);
+  });
+
+  it('không xếp đủ trước hạn chót -> cảnh báo CANNOT_FIT_DEADLINE kèm taskResults', async () => {
+    store.addTask({ id: TASK, userId: USER, dueAt: vn('2026-11-23 06:30') });
+    const res = await service(NOW).replan(USER, { taskId: TASK });
+    expect(res.warnings?.map((w) => w.code)).toEqual(['CANNOT_FIT_DEADLINE']);
+    expect(res.data.proposal).toMatchObject({
+      slots: [],
+      taskResults: [expect.objectContaining({ taskId: TASK, result: 'not_enough_time' })],
+    });
+  });
+
+  it('hạn chót ngoài 7 ngày, chưa xếp đủ -> không cảnh báo CANNOT_FIT_DEADLINE', async () => {
+    store.addTask({ id: TASK, userId: USER, dueAt: vn('2026-12-20 12:00') });
+    for (const f of fullDays('2026-11-23', 8)) store.addFixed(USER, f);
+    const res = await service(NOW).replan(USER, { taskId: TASK });
+    expect(res.data.proposal!.taskResults[0]?.result).toBe('beyond_range');
+    expect(res.warnings).toBeUndefined();
+  });
+
+  it('taskId không tồn tại hoặc của người khác -> NotFoundError (BR-02), không ghi CSDL', async () => {
+    store.addTask({ id: TASK2, userId: OTHER });
+    const before = structuredClone(store.state);
+    for (const taskId of [TASK, TASK2]) {
+      await expect(service(NOW).replan(USER, { taskId })).rejects.toBeInstanceOf(NotFoundError);
+    }
+    expect(store.state).toEqual(before);
+  });
+
+  it('lỗi khi ghi khung -> rollback, lượt cũ vẫn đang chờ', async () => {
+    addConflict();
+    store.addProposal({ id: OLD_PROPOSAL, userId: USER });
+    store.failOnInsertSlots = () => {
+      throw new Error('lỗi ghi');
+    };
+    await expect(service(NOW).replan(USER)).rejects.toThrow('lỗi ghi');
+    expect(store.proposal(OLD_PROPOSAL)?.status).toBe('pending');
+    expect(store.state.proposals).toHaveLength(1);
   });
 });
 

@@ -11,12 +11,14 @@ import {
   getInitials,
   getInvitationStatusMeta,
   getMeetingStateMeta,
+  isSafeHttpUrl,
 } from '../../utils/meetings-helpers';
 import { formatVietnamDateTime } from '../../utils/vietnam-time';
 
 export interface ProposalDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onRefresh?: () => void;
   detail: ProposalDetail | null;
   isLoading: boolean;
   error: string | null;
@@ -67,6 +69,7 @@ const STATUS_GROUPS: Array<{
 export function ProposalDetailModal({
   isOpen,
   onClose,
+  onRefresh,
   detail,
   isLoading,
   error,
@@ -138,6 +141,11 @@ export function ProposalDetailModal({
             )}
           </div>
           <div className="flex items-center gap-2">
+            {onRefresh && detail && (
+              <Button size="sm" variant="secondary" onClick={onRefresh} disabled={isLoading}>
+                Làm mới
+              </Button>
+            )}
             {isOrganizer && detail?.summary?.state === 'insufficient' && (
               <Button variant="secondary" onClick={onChooseOtherSlot}>
                 Chọn giờ khác
@@ -183,9 +191,20 @@ export function ProposalDetailModal({
               <p className="text-xs font-bold text-brand-navy">
                 Địa điểm / Đường dẫn họp trực tuyến
               </p>
-              <p className="text-sm text-brand-slate">
-                {detail.location || 'Chưa cập nhật địa điểm hoặc đường dẫn họp'}
-              </p>
+              {detail.location && isSafeHttpUrl(detail.location) ? (
+                <a
+                  href={detail.location.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-semibold text-brand-primary underline break-all hover:text-brand-hover"
+                >
+                  {detail.location.trim()}
+                </a>
+              ) : (
+                <p className="text-sm text-brand-slate">
+                  {detail.location || 'Chưa cập nhật địa điểm hoặc đường dẫn họp'}
+                </p>
+              )}
             </div>
             {detail.notes && (
               <div>
