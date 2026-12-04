@@ -2142,7 +2142,7 @@ Không có.
         "title": "Họp đồ án tuần 4",
         "startsAt": "2026-11-18T12:00:00.000Z",
         "endsAt": "2026-11-18T13:30:00.000Z",
-        "location": "[https://meet.google.com/abc-defg-hij](https://meet.google.com/abc-defg-hij)",
+        "location": "https://meet.google.com/abc-defg-hij",
         "notes": "Chuẩn bị slide demo",
         "role": "attendee",
         "hasOverlap": false
@@ -3274,7 +3274,7 @@ Quyền: Thành viên hiện tại của nhóm, danh sách giới hạn theo vai
         "title": "Họp đồ án tuần 4",
         "startsAt": "2026-11-10T01:00:00.000Z",
         "endsAt": "2026-11-10T03:00:00.000Z",
-        "location": "[https://meet.google.com/abc-defg-hij](https://meet.google.com/abc-defg-hij)",
+        "location": "https://meet.google.com/abc-defg-hij",
         "status": "open",
         "createdAt": "2026-11-09T10:00:00.000Z",
         "replacedByProposalId": null,
@@ -3585,7 +3585,7 @@ Quyền: Người dùng đang đăng nhập (chỉ trả lời mời của chín
         "title": "Họp đồ án tuần 4",
         "startsAt": "2026-11-10T01:00:00.000Z",
         "endsAt": "2026-11-10T02:00:00.000Z",
-        "location": "[https://meet.google.com/abc-defg-hij](https://meet.google.com/abc-defg-hij)",
+        "location": "https://meet.google.com/abc-defg-hij",
         "status": "pending",
         "respondedAt": null
       }

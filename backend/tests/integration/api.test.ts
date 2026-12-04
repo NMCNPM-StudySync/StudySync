@@ -30,6 +30,7 @@ import {
   getInviteToken,
   getWeek,
   importFile,
+  joinGroup,
   planAndAccept,
   registerActor,
   registerActors,
@@ -539,6 +540,131 @@ describe('API-IT-04: nhóm 5 người tìm giờ họp chung, gửi lời mời,
     expect(own.body.data.members).toHaveLength(1);
     expect(own.body.data.members[0].userId).toBe(m4.id);
     expectAllTimesIsoUtcMs(detail.body);
+  });
+
+  it('đồng bộ cuộc họp nhóm lên GET /api/schedule/week (chấp nhận, từ chối, trùng giờ 2 chiều, đề xuất mới, rời/vào lại nhóm)', async () => {
+    freezeAt(T.MON_0000_VN);
+    const [leader, m1, m2] = await registerActors(['wk-leader', 'wk-m1', 'wk-m2']);
+    const group = await createGroupWithMembers(leader, [m1, m2], 'Nhóm lịch tuần họp');
+
+    // M1 có lớp học cố định Thứ Ba 09:00-11:00 giờ VN (02:00Z-04:00Z) để kiểm tra hasOverlap 2 chiều (B3)
+    const m1Class = await createFixedEvent(m1, 'Lớp riêng của M1', {
+      startsAt: '2030-01-08T02:00:00.000Z',
+      endsAt: '2030-01-08T04:00:00.000Z',
+    });
+
+    const getInvId = async (actor: typeof m1, proposalId: string): Promise<string> => {
+      const res = await as(actor).get('/api/users/me/meeting-invitations');
+      expectStatus(res, 200);
+      const found = (
+        res.body.data.invitations as Array<{ invitationId: string; proposalId: string }>
+      ).find((i) => i.proposalId === proposalId);
+      expect(found, `không thấy lời mời của ${actor.displayName} cho ${proposalId}`).toBeDefined();
+      return found!.invitationId;
+    };
+
+    const respondTo = (
+      actor: typeof m1,
+      proposalId: string,
+      invitationId: string,
+      response: 'accepted' | 'declined',
+    ) =>
+      as(actor).post(
+        `/api/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${invitationId}/respond`,
+        { response },
+      );
+
+    // 1. Tạo đề xuất P1 trùng khung với lớp học của M1
+    const p1Res = await as(leader).post(`/api/groups/${group.id}/meeting-proposals`, {
+      title: 'Họp đợt 1',
+      startsAt: '2030-01-08T03:00:00.000Z',
+      endsAt: '2030-01-08T04:00:00.000Z',
+      location: 'https://meet.google.com/it-sync',
+    });
+    expectStatus(p1Res, 201);
+    const p1Id = p1Res.body.data.id as string;
+
+    // Người tổ chức thấy ngay P1; M1 chưa chấp nhận nên chưa thấy và lớp học chưa báo trùng
+    const leaderWeek1 = await getWeek(leader, T.MON_0000_VN);
+    expect(leaderWeek1.meetings).toHaveLength(1);
+    expect(leaderWeek1.meetings[0]).toMatchObject({
+      id: p1Id,
+      groupId: group.id,
+      role: 'organizer',
+      location: 'https://meet.google.com/it-sync',
+    });
+    expect(JSON.stringify(leaderWeek1)).not.toContain('Lớp riêng của M1'); // BR-02
+
+    const m1WeekBefore = await getWeek(m1, T.MON_0000_VN);
+    expect(m1WeekBefore.meetings).toEqual([]);
+    expect(m1WeekBefore.fixedEvents.find((e) => e.id === m1Class.id)?.hasOverlap).toBe(false);
+
+    // 2. M1 bấm Chấp nhận -> P1 hiện trên lịch tuần M1 và hasOverlap = true ở cả 2 chiều
+    const m1P1Inv = await getInvId(m1, p1Id);
+    expectStatus(await respondTo(m1, p1Id, m1P1Inv, 'accepted'), 200);
+
+    const m1WeekRaw = await as(m1).get(
+      withQuery('/api/schedule/week', { weekStart: T.MON_0000_VN }),
+    );
+    expectStatus(m1WeekRaw, 200);
+    expectAllTimesIsoUtcMs(m1WeekRaw.body); // BR-07
+    const m1WeekAccepted = m1WeekRaw.body.data as Awaited<ReturnType<typeof getWeek>>;
+    expect(m1WeekAccepted.meetings).toHaveLength(1);
+    expect(m1WeekAccepted.meetings[0]).toMatchObject({
+      id: p1Id,
+      role: 'attendee',
+      location: 'https://meet.google.com/it-sync',
+      hasOverlap: true,
+    });
+    expect(m1WeekAccepted.fixedEvents.find((e) => e.id === m1Class.id)?.hasOverlap).toBe(true);
+
+    // 3. M1 đổi sang Từ chối -> P1 biến mất khỏi lịch tuần và lớp học hết trùng
+    expectStatus(await respondTo(m1, p1Id, m1P1Inv, 'declined'), 200);
+    const m1WeekDeclined = await getWeek(m1, T.MON_0000_VN);
+    expect(m1WeekDeclined.meetings).toEqual([]);
+    expect(m1WeekDeclined.fixedEvents.find((e) => e.id === m1Class.id)?.hasOverlap).toBe(false);
+
+    // 4. M1 chấp nhận lại P1 (M2 vẫn pending => P1 chưa đủ người), Trưởng nhóm gửi P2 -> P1 bị ẩn
+    expectStatus(await respondTo(m1, p1Id, m1P1Inv, 'accepted'), 200);
+    const p2Res = await as(leader).post(`/api/groups/${group.id}/meeting-proposals`, {
+      title: 'Họp đợt 2',
+      startsAt: '2030-01-09T02:00:00.000Z',
+      endsAt: '2030-01-09T03:00:00.000Z',
+    });
+    expectStatus(p2Res, 201);
+    const p2Id = p2Res.body.data.id as string;
+
+    expect((await getWeek(leader, T.MON_0000_VN)).meetings.map((m) => m.id)).toEqual([p2Id]);
+    expect((await getWeek(m1, T.MON_0000_VN)).meetings).toEqual([]);
+
+    // 5. Cả M1 và M2 chấp nhận P2 (đủ người), Trưởng nhóm gửi P3 -> P2 vẫn hiển thị
+    const m1P2Inv = await getInvId(m1, p2Id);
+    const m2P2Inv = await getInvId(m2, p2Id);
+    expectStatus(await respondTo(m1, p2Id, m1P2Inv, 'accepted'), 200);
+    expectStatus(await respondTo(m2, p2Id, m2P2Inv, 'accepted'), 200);
+
+    const p3Res = await as(leader).post(`/api/groups/${group.id}/meeting-proposals`, {
+      title: 'Họp đợt 3',
+      startsAt: '2030-01-10T02:00:00.000Z',
+      endsAt: '2030-01-10T03:00:00.000Z',
+    });
+    expectStatus(p3Res, 201);
+    const p3Id = p3Res.body.data.id as string;
+
+    expect((await getWeek(leader, T.MON_0000_VN)).meetings.map((m) => m.id)).toEqual([p2Id, p3Id]);
+    const m1WeekFull = await getWeek(m1, T.MON_0000_VN);
+    expect(m1WeekFull.meetings.map((m) => m.id)).toEqual([p2Id]);
+    expect(m1WeekFull.meetings[0]?.location).toBeNull();
+    expect((await getWeek(m2, T.MON_0000_VN)).meetings.map((m) => m.id)).toEqual([p2Id]);
+
+    // 6. M1 rời nhóm rồi vào lại bằng liên kết mời -> không thấy lại P2 (mp.created_at < gm.joined_at)
+    expectStatus(await as(m1).post(`/api/groups/${group.id}/leave`), 200);
+    expect((await getWeek(m1, T.MON_0000_VN)).meetings).toEqual([]);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const inviteToken = await getInviteToken(leader, group.id);
+    await joinGroup(inviteToken, m1);
+    expect((await getWeek(m1, T.MON_0000_VN)).meetings).toEqual([]);
   });
 });
 
