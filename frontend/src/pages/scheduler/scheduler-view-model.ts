@@ -5,9 +5,10 @@
  * Đổi UTC sang giờ Việt Nam chỉ qua utils/vietnam-time.ts (BR-07).
  * Chữ hiển thị bám theo Figma Node 12:2 và 98:1286.
  *
- * Issue #146 — Module TV3
+ * Issue #146, #200 — Module TV3
  */
 import type {
+  Proposal,
   ProposalSlot,
   SchedulerTask,
   StudySlot,
@@ -16,7 +17,12 @@ import type {
   TaskResult,
   TaskResultCode,
 } from '../../types/scheduler';
-import { formatVietnamFull, toVietnamDateString } from '../../utils/vietnam-time';
+import { validateName } from '../../utils/name-validation';
+import {
+  formatVietnamFull,
+  parseVietnamDateTimeToIsoUtc,
+  toVietnamDateString,
+} from '../../utils/vietnam-time';
 
 /** Khung giờ học hằng ngày mà engine dùng (Bảng 1.3 đặc tả TV3). */
 export const STUDY_WINDOW_LABEL = '07:00-22:00';
@@ -279,4 +285,91 @@ export function buildWeekTimeline(
   return [...scheduled, ...pending]
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     .slice(0, limit);
+}
+
+/** Tên việc tối đa 200 ký tự (BR-08), áp dụng cho tên khoảng bận vì được lưu thành sự kiện cố định. */
+export const BUSY_TITLE_MAX_LENGTH = 200;
+
+/** Tên mặc định của khoảng bận đột xuất. */
+export const DEFAULT_BUSY_TITLE = 'Bận đột xuất';
+
+/** Kết quả kiểm tra biểu mẫu "Báo bận đột xuất". */
+export type BusyFormResult =
+  | { ok: true; title: string; startsAt: string; endsAt: string }
+  | { ok: false; errors: Partial<Record<'title' | 'date' | 'startTime' | 'endTime', string>> };
+
+/**
+ * Kiểm tra biểu mẫu "Báo bận đột xuất" và đổi giờ Việt Nam sang ISO UTC (BR-07).
+ * Tên theo BR-08 (chuẩn hóa NFC, 1–200 code point, không tự cắt).
+ * Khoảng bận nằm trong một ngày: giờ kết thúc phải sau giờ bắt đầu.
+ * @param date Ngày dạng "yyyy-mm-dd" (giá trị của input type="date").
+ * @param startTime Giờ bắt đầu "hh:mm" (giờ Việt Nam).
+ * @param endTime Giờ kết thúc "hh:mm" (giờ Việt Nam).
+ */
+export function validateBusyForm(
+  title: string,
+  date: string,
+  startTime: string,
+  endTime: string,
+): BusyFormResult {
+  const errors: Partial<Record<'title' | 'date' | 'startTime' | 'endTime', string>> = {};
+  const name = validateName(title, 'Tên khoảng bận', BUSY_TITLE_MAX_LENGTH);
+  if (name.error) errors.title = name.error;
+
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
+  const vnDate = dateMatch ? `${dateMatch[3]}/${dateMatch[2]}/${dateMatch[1]}` : null;
+  if (!vnDate) errors.date = 'Vui lòng chọn ngày';
+
+  const startsAt = vnDate ? parseVietnamDateTimeToIsoUtc(vnDate, startTime) : null;
+  const endsAt = vnDate ? parseVietnamDateTimeToIsoUtc(vnDate, endTime) : null;
+  if (vnDate && !startsAt) errors.startTime = 'Giờ bắt đầu không hợp lệ';
+  if (vnDate && !endsAt) errors.endTime = 'Giờ kết thúc không hợp lệ';
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+    errors.endTime = 'Giờ kết thúc phải sau giờ bắt đầu';
+  }
+
+  if (Object.keys(errors).length > 0 || !startsAt || !endsAt) return { ok: false, errors };
+  return { ok: true, title: name.value, startsAt, endsAt };
+}
+
+/**
+ * Khung có thể báo lỡ: khung "Đã xếp" đã đến giờ bắt đầu (backend từ chối khung chưa bắt đầu)
+ * và khung "Bỏ lỡ" (gọi lại để tìm khung giờ bù mới, US-20). Khung mới nhất lên đầu.
+ * @param nowIso Giờ hiện tại dạng ISO UTC, truyền từ ngoài vào để test được.
+ */
+export function missableSlots(weekSlots: readonly StudySlot[], nowIso: string): StudySlot[] {
+  const now = Date.parse(nowIso);
+  return weekSlots
+    .filter(
+      (slot) =>
+        slot.status === 'missed' ||
+        (slot.status === 'scheduled' && !slot.needsReschedule && Date.parse(slot.startsAt) <= now),
+    )
+    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
+}
+
+/** Một dòng trong bảng so sánh lịch cũ và lịch mới. */
+export interface ChangeRow {
+  /** Khung mới đề xuất. */
+  slot: ProposalSlot;
+  /** Khung cũ bị dời (lượt replan); null khi là khung thêm mới. */
+  replaced: { startsAt: string; endsAt: string } | null;
+}
+
+/** Ghép các dòng so sánh của lượt tái xếp, sắp theo giờ bắt đầu của khung mới. */
+export function buildChangeRows(proposal: Proposal): ChangeRow[] {
+  return [...proposal.slots]
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+    .map((slot) => ({ slot, replaced: slot.replacesSlot }));
+}
+
+/** Câu tóm tắt lượt tái xếp: "Dời 1 khung, thêm 2 khung mới". */
+export function summarizeChanges(rows: readonly ChangeRow[]): string {
+  const moved = rows.filter((row) => row.replaced !== null).length;
+  const added = rows.length - moved;
+  const parts: string[] = [];
+  if (moved > 0) parts.push(`Dời ${moved} khung`);
+  if (added > 0) parts.push(`thêm ${added} khung mới`);
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

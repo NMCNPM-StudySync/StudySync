@@ -1,12 +1,13 @@
 /**
- * Trang Xếp lịch tự động (/scheduler) — Module TV3, US-17, US-18.
+ * Trang Xếp lịch tự động (/scheduler) — Module TV3, US-17 đến US-21.
  *
  * Luồng: xem việc chờ xếp → "Đề xuất xếp lịch" (POST /api/scheduler/auto-plan)
  * → xem trước khung đề xuất → "Xác nhận áp dụng lịch" hoặc "Hủy đề xuất" (POST /api/scheduler/confirm).
  * Lịch tuần chỉ đổi khi xác nhận (BR-03); engine không xếp đè sự kiện cố định (BR-01).
+ * Nút "Báo việc phát sinh" mở luồng tái xếp lịch đột xuất (báo bận, bỏ lỡ buổi học), xem ReplanFlow.
  *
  * Tham chiếu thiết kế: Figma Node 12:2 và 98:1286, Mục 6 M3, docs/api.md (TV3).
- * Issue #146 — Module TV3
+ * Issue #146, #200 — Module TV3
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -21,6 +22,7 @@ import type { ConfirmAction, Proposal, SchedulerTask, StudySlot } from '../../ty
 import { NoSlotState } from './components/NoSlotState';
 import { ProposalDetailPanel } from './components/ProposalDetailPanel';
 import { ProposalPreview, SlotTag, TaskSlotCard } from './components/ProposalPreview';
+import { ReplanFlow } from './components/ReplanFlow';
 import { SchedulerSidebar } from './components/SchedulerSidebar';
 import { UnscheduledTaskList } from './components/UnscheduledTaskList';
 import {
@@ -45,7 +47,7 @@ type Phase =
 
 type Tab = 'proposal' | 'scheduled';
 
-type NoticeTone = 'success' | 'info' | 'error';
+type NoticeTone = 'success' | 'info' | 'error' | 'warning';
 
 interface Notice {
   tone: NoticeTone;
@@ -56,6 +58,7 @@ const noticeToneClasses: Record<NoticeTone, string> = {
   success: 'bg-brand-mint text-brand-mintText border-brand-mintText/20',
   info: 'bg-brand-surface text-brand-navy border-brand-borderDefault',
   error: 'bg-brand-alert text-brand-alertText border-brand-alertText/20',
+  warning: 'bg-brand-warning text-brand-warningText border-brand-warningText/20',
 };
 
 /** Thông báo khi không gọi được máy chủ (trình duyệt chỉ trả "Failed to fetch" bằng tiếng Anh). */
@@ -319,6 +322,15 @@ export function SchedulerPage() {
               Dữ liệu giả lập
             </span>
           )}
+          <ReplanFlow
+            weekSlots={weekSlots}
+            nowIso={nowIso}
+            taskById={taskById}
+            // Đang xem lượt auto-plan thì khóa: lượt replan mới sẽ làm lượt đó thành outdated
+            disabled={isBusy || weekLoading || phase.kind === 'preview'}
+            onNotice={setNotice}
+            onWeekChanged={reloadWeek}
+          />
           {phase.kind === 'no_slot' ? (
             <button
               type="button"

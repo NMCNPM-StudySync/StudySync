@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildChangeRows,
   buildSlotReason,
   buildWeekTimeline,
   describeTaskResult,
@@ -15,15 +16,24 @@ import {
   formatSlotTimeLabel,
   formatWeekdayDate,
   formatWeekdayShortDate,
+  missableSlots,
   priorityLabel,
   resultCodeLabel,
   slotMinutes,
+  summarizeChanges,
   tasksWithoutSlot,
   totalSlotMinutes,
   vietnamIsoWeek,
+  validateBusyForm,
   vietnamWeekStartIso,
 } from '../../src/pages/scheduler/scheduler-view-model';
-import type { ProposalSlot, SchedulerTask, StudySlot, TaskResult } from '../../src/types/scheduler';
+import type {
+  Proposal,
+  ProposalSlot,
+  SchedulerTask,
+  StudySlot,
+  TaskResult,
+} from '../../src/types/scheduler';
 
 function makeResult(overrides: Partial<TaskResult>): TaskResult {
   return {
@@ -289,6 +299,165 @@ describe('scheduler-view-model', () => {
         makeStudySlot({ id: `s-${i}`, startsAt: `2026-11-0${(i % 7) + 2}T02:00:00.000Z` }),
       );
       expect(buildWeekTimeline(slots, [], 5)).toHaveLength(5);
+    });
+  });
+});
+
+describe('luồng tái xếp lịch (Issue #200)', () => {
+  describe('validateBusyForm', () => {
+    it('đổi giờ Việt Nam sang ISO UTC và chuẩn hóa tên (BR-07, BR-08)', () => {
+      expect(validateBusyForm('  Họp lớp  ', '2026-11-05', '20:00', '22:00')).toEqual({
+        ok: true,
+        title: 'Họp lớp',
+        startsAt: '2026-11-05T13:00:00.000Z',
+        endsAt: '2026-11-05T15:00:00.000Z',
+      });
+      // 00:30 giờ Việt Nam là 17:30 UTC hôm trước
+      expect(validateBusyForm('Bận', '2026-11-05', '00:30', '01:00')).toMatchObject({
+        ok: true,
+        startsAt: '2026-11-04T17:30:00.000Z',
+      });
+    });
+
+    it('tên đúng 200 ký tự hợp lệ, 201 ký tự bị từ chối, đếm theo code point', () => {
+      expect(validateBusyForm('a'.repeat(200), '2026-11-05', '08:00', '09:00').ok).toBe(true);
+      expect(validateBusyForm('a'.repeat(201), '2026-11-05', '08:00', '09:00')).toEqual({
+        ok: false,
+        errors: { title: 'Tên khoảng bận tối đa 200 ký tự' },
+      });
+      // Emoji ngoài BMP: 200 code point nhưng .length là 400
+      expect(validateBusyForm('😀'.repeat(200), '2026-11-05', '08:00', '09:00').ok).toBe(true);
+      expect(validateBusyForm('   ', '2026-11-05', '08:00', '09:00')).toEqual({
+        ok: false,
+        errors: { title: 'Tên khoảng bận không được để trống' },
+      });
+    });
+
+    it('giờ kết thúc phải sau giờ bắt đầu; khoảng nối tiếp 1 phút vẫn hợp lệ', () => {
+      expect(validateBusyForm('Bận', '2026-11-05', '20:00', '20:00')).toEqual({
+        ok: false,
+        errors: { endTime: 'Giờ kết thúc phải sau giờ bắt đầu' },
+      });
+      expect(validateBusyForm('Bận', '2026-11-05', '21:00', '20:00').ok).toBe(false);
+      expect(validateBusyForm('Bận', '2026-11-05', '20:00', '20:01').ok).toBe(true);
+    });
+
+    it('thiếu ngày hoặc giờ thì báo lỗi tại trường', () => {
+      expect(validateBusyForm('Bận', '', '20:00', '21:00')).toEqual({
+        ok: false,
+        errors: { date: 'Vui lòng chọn ngày' },
+      });
+      expect(validateBusyForm('Bận', '2026-11-05', '', '25:00')).toEqual({
+        ok: false,
+        errors: {
+          startTime: 'Giờ bắt đầu không hợp lệ',
+          endTime: 'Giờ kết thúc không hợp lệ',
+        },
+      });
+    });
+  });
+
+  describe('missableSlots', () => {
+    const base = { taskId: 't-1', taskTitle: 'Ôn tập' };
+    const slots: StudySlot[] = [
+      {
+        ...base,
+        id: 'future',
+        startsAt: '2026-11-05T14:00:00.000Z',
+        endsAt: '2026-11-05T15:00:00.000Z',
+        status: 'scheduled',
+      },
+      {
+        ...base,
+        id: 'started',
+        startsAt: '2026-11-05T03:00:00.000Z',
+        endsAt: '2026-11-05T04:00:00.000Z',
+        status: 'scheduled',
+      },
+      {
+        ...base,
+        id: 'past',
+        startsAt: '2026-11-04T13:00:00.000Z',
+        endsAt: '2026-11-04T14:00:00.000Z',
+        status: 'scheduled',
+      },
+      {
+        ...base,
+        id: 'missed',
+        startsAt: '2026-11-03T13:00:00.000Z',
+        endsAt: '2026-11-03T14:00:00.000Z',
+        status: 'missed',
+      },
+      {
+        ...base,
+        id: 'studied',
+        startsAt: '2026-11-02T13:00:00.000Z',
+        endsAt: '2026-11-02T14:00:00.000Z',
+        status: 'studied',
+      },
+      {
+        ...base,
+        id: 'needs',
+        startsAt: '2026-11-02T03:00:00.000Z',
+        endsAt: '2026-11-02T04:00:00.000Z',
+        status: 'scheduled',
+        needsReschedule: true,
+      },
+    ];
+
+    it('chỉ lấy khung "Đã xếp" đã đến giờ (tính cả đúng lúc bắt đầu) và khung "Bỏ lỡ", mới nhất trước', () => {
+      expect(missableSlots(slots, '2026-11-05T03:00:00.000Z').map((s) => s.id)).toEqual([
+        'started',
+        'past',
+        'missed',
+      ]);
+    });
+  });
+
+  describe('buildChangeRows và summarizeChanges', () => {
+    const proposal: Proposal = {
+      id: 'p-1',
+      kind: 'replan',
+      status: 'pending',
+      createdAt: '2026-11-05T03:00:00.000Z',
+      slots: [
+        {
+          id: 'b',
+          taskId: 't-2',
+          taskTitle: 'B',
+          startsAt: '2026-11-07T02:00:00.000Z',
+          endsAt: '2026-11-07T03:00:00.000Z',
+          replacesSlot: null,
+        },
+        {
+          id: 'a',
+          taskId: 't-1',
+          taskTitle: 'A',
+          startsAt: '2026-11-06T12:00:00.000Z',
+          endsAt: '2026-11-06T13:00:00.000Z',
+          replacesSlot: {
+            id: 'old',
+            startsAt: '2026-11-05T14:00:00.000Z',
+            endsAt: '2026-11-05T15:00:00.000Z',
+          },
+        },
+      ],
+      taskResults: [],
+      missedSlotId: null,
+    };
+
+    it('sắp theo giờ khung mới, ghép khung cũ bị dời', () => {
+      const rows = buildChangeRows(proposal);
+      expect(rows.map((r) => r.slot.id)).toEqual(['a', 'b']);
+      expect(rows[0]!.replaced?.startsAt).toBe('2026-11-05T14:00:00.000Z');
+      expect(rows[1]!.replaced).toBeNull();
+    });
+
+    it('tóm tắt số khung bị dời và thêm mới', () => {
+      const rows = buildChangeRows(proposal);
+      expect(summarizeChanges(rows)).toBe('Dời 1 khung, thêm 1 khung mới');
+      expect(summarizeChanges(rows.slice(0, 1))).toBe('Dời 1 khung');
+      expect(summarizeChanges(rows.slice(1))).toBe('Thêm 1 khung mới');
     });
   });
 });
