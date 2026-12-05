@@ -47,14 +47,15 @@ describe('StatsService', () => {
     it('trả về đủ 7 ngày liên tục và tổng thời lượng khi không truyền from/to (lấy tuần hiện tại)', async () => {
       vi.spyOn(repo, 'getWeeklyStats').mockResolvedValue({
         totalMinutes: 270,
+        topics: [],
         days: [
-          { date: '2026-11-09', dayOfWeek: 1, minutes: 90 },
-          { date: '2026-11-11', dayOfWeek: 3, minutes: 120 },
-          { date: '2026-11-13', dayOfWeek: 5, minutes: 60 },
+          { date: '2026-11-09', dayOfWeek: 1, minutes: 90, plannedMinutes: 90 },
+          { date: '2026-11-11', dayOfWeek: 3, minutes: 120, plannedMinutes: 120 },
+          { date: '2026-11-13', dayOfWeek: 5, minutes: 60, plannedMinutes: 60 },
         ],
       });
 
-      const res = await service.getWeeklyStats(userId, undefined, undefined, fixedNow);
+      const res = await service.getWeeklyStats(userId, undefined, undefined, { now: fixedNow });
 
       expect(res.from).toBe('2026-11-08T17:00:00.000Z');
       expect(res.to).toBe('2026-11-15T17:00:00.000Z');
@@ -67,48 +68,41 @@ describe('StatsService', () => {
 
     it('TC-137: từ chối khi chỉ truyền from hoặc chỉ truyền to với mã 400 VALIDATION_ERROR', async () => {
       await expect(
-        service.getWeeklyStats(userId, '2026-11-08T17:00:00.000Z', undefined, fixedNow),
+        service.getWeeklyStats(userId, '2026-11-08T17:00:00.000Z', undefined, { now: fixedNow }),
       ).rejects.toThrow(ValidationError);
 
       await expect(
-        service.getWeeklyStats(userId, undefined, '2026-11-15T17:00:00.000Z', fixedNow),
+        service.getWeeklyStats(userId, undefined, '2026-11-15T17:00:00.000Z', { now: fixedNow }),
       ).rejects.toThrow(ValidationError);
     });
 
     it('TC-137: từ chối chuỗi thời gian có offset +07:00 hoặc thiếu Z với mã 400 VALIDATION_ERROR', async () => {
       await expect(
-        service.getWeeklyStats(
-          userId,
-          '2026-11-09T00:00:00+07:00',
-          '2026-11-16T00:00:00+07:00',
-          fixedNow,
-        ),
+        service.getWeeklyStats(userId, '2026-11-09T00:00:00+07:00', '2026-11-16T00:00:00+07:00', {
+          now: fixedNow,
+        }),
       ).rejects.toThrow(ValidationError);
 
       await expect(
-        service.getWeeklyStats(userId, '2026-11-08T17:00:00', '2026-11-15T17:00:00', fixedNow),
+        service.getWeeklyStats(userId, '2026-11-08T17:00:00', '2026-11-15T17:00:00', {
+          now: fixedNow,
+        }),
       ).rejects.toThrow(ValidationError);
     });
 
     it('TC-137: từ chối khoảng thời gian không đúng 7 ngày hoặc không bắt đầu vào 00:00:00 Thứ Hai giờ VN', async () => {
       // 5 ngày thay vì 7 ngày
       await expect(
-        service.getWeeklyStats(
-          userId,
-          '2026-11-08T17:00:00.000Z',
-          '2026-11-13T17:00:00.000Z',
-          fixedNow,
-        ),
+        service.getWeeklyStats(userId, '2026-11-08T17:00:00.000Z', '2026-11-13T17:00:00.000Z', {
+          now: fixedNow,
+        }),
       ).rejects.toThrow(ValidationError);
 
       // Bắt đầu vào Thứ Ba thay vì Thứ Hai
       await expect(
-        service.getWeeklyStats(
-          userId,
-          '2026-11-09T17:00:00.000Z',
-          '2026-11-16T17:00:00.000Z',
-          fixedNow,
-        ),
+        service.getWeeklyStats(userId, '2026-11-09T17:00:00.000Z', '2026-11-16T17:00:00.000Z', {
+          now: fixedNow,
+        }),
       ).rejects.toThrow(ValidationError);
     });
 
@@ -117,9 +111,9 @@ describe('StatsService', () => {
       const futureFrom = '2026-11-15T17:00:00.000Z';
       const futureTo = '2026-11-22T17:00:00.000Z';
 
-      await expect(service.getWeeklyStats(userId, futureFrom, futureTo, fixedNow)).rejects.toThrow(
-        ValidationError,
-      );
+      await expect(
+        service.getWeeklyStats(userId, futureFrom, futureTo, { now: fixedNow }),
+      ).rejects.toThrow(ValidationError);
     });
 
     it('TC-136 & TC-138: xử lý kết quả tuần quá khứ hợp lệ', async () => {
@@ -128,13 +122,14 @@ describe('StatsService', () => {
 
       vi.spyOn(repo, 'getWeeklyStats').mockResolvedValue({
         totalMinutes: 180,
+        topics: [],
         days: [
-          { date: '2026-11-02', dayOfWeek: 1, minutes: 60 },
-          { date: '2026-11-08', dayOfWeek: 7, minutes: 120 },
+          { date: '2026-11-02', dayOfWeek: 1, minutes: 60, plannedMinutes: 60 },
+          { date: '2026-11-08', dayOfWeek: 7, minutes: 120, plannedMinutes: 120 },
         ],
       });
 
-      const res = await service.getWeeklyStats(userId, pastFrom, pastTo, fixedNow);
+      const res = await service.getWeeklyStats(userId, pastFrom, pastTo, { now: fixedNow });
       expect(res.totalMinutes).toBe(180);
       expect(res.days.find((d) => d.dayOfWeek === 7)?.minutes).toBe(120);
     });

@@ -315,6 +315,21 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
       expect(slot.endsAt <= task.dueAt).toBe(true); // trước hạn chót
     }
 
+    const range = { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN };
+    const plannedMinutes = saved.reduce(
+      (total, slot) => total + minutesBetween(slot.startsAt, slot.endsAt),
+      0,
+    );
+    const statsBefore = await as(u).get(withQuery('/api/statistics/weekly', range));
+    expectStatus(statsBefore, 200);
+    expect(statsBefore.body.data.totalMinutes).toBe(0);
+    expect(
+      statsBefore.body.data.days.reduce(
+        (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
+        0,
+      ),
+    ).toBe(plannedMinutes);
+
     const chosen = proposal.slots[0];
     const confirm = await as(u).post('/api/scheduler/confirm', {
       proposalId: proposal.id,
@@ -353,6 +368,16 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     // khung đã "Đã học" không báo lỡ được
     freezeAt(addMinutes(chosen.startsAt, 5));
     expectStatus(await as(u).post('/api/scheduler/completed-session', { slotId: chosen.id }), 200);
+    const statsAfter = await as(u).get(withQuery('/api/statistics/weekly', range));
+    expectStatus(statsAfter, 200);
+    const makeupMinutes = minutesBetween(chosen.startsAt, chosen.endsAt);
+    expect(statsAfter.body.data.totalMinutes).toBe(makeupMinutes);
+    expect(
+      statsAfter.body.data.days.reduce(
+        (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
+        0,
+      ),
+    ).toBe(plannedMinutes + makeupMinutes);
     expectError(
       await as(u).post('/api/scheduler/missed-session', { slotId: chosen.id }),
       400,
@@ -866,7 +891,9 @@ describe('API-IT-06: Kanban, phân quyền thẻ và thống kê tuần (TV1 + T
     expectStatus(await as(b).post('/api/scheduler/completed-session', { slotId: slot.id }), 200);
 
     const range = { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN };
-    const statsB = await as(b).get(withQuery('/api/statistics/weekly', range));
+    await make(leader, 'Ngoài tuần đang xem', T.NEXT_MON_0000_VN);
+    const scopedRange = { ...range, groupId: group.id };
+    const statsB = await as(b).get(withQuery('/api/statistics/weekly', scopedRange));
     expectStatus(statsB, 200);
     const minutes = minutesBetween(slot.startsAt, slot.endsAt);
     expect(statsB.body.data.totalMinutes).toBe(minutes);
@@ -874,9 +901,28 @@ describe('API-IT-06: Kanban, phân quyền thẻ và thống kê tuần (TV1 + T
     expect(
       statsB.body.data.days.find((d: { date: string }) => d.date === vnDate(slot.startsAt)).minutes,
     ).toBe(minutes);
-    const statsA = await as(a).get(withQuery('/api/statistics/weekly', range));
+    expect(statsB.body.data.topics).toEqual([
+      expect.objectContaining({ title: 'Ôn tập cá nhân của B', minutes }),
+    ]);
+    expect(
+      statsB.body.data.days.find((day: { plannedMinutes: number }) => day.plannedMinutes > 0),
+    ).toMatchObject({ plannedMinutes: minutes, minutes });
+    expect(statsB.body.data.kanban).toEqual({
+      groupId: group.id,
+      personal: { done: 0, total: 0 },
+      group: { done: 1, total: 3 },
+    });
+
+    const statsA = await as(a).get(withQuery('/api/statistics/weekly', scopedRange));
     expectStatus(statsA, 200);
     expect(statsA.body.data.totalMinutes).toBe(0);
+    expect(statsA.body.data.topics).toEqual([]);
+    expect(statsA.body.data.kanban.personal).toEqual({ done: 1, total: 1 });
+    expectError(
+      await as(outsider).get(withQuery('/api/statistics/weekly', scopedRange)),
+      403,
+      'FORBIDDEN',
+    );
 
     // tuần hoàn toàn ở tương lai -> 400
     expectError(
@@ -1392,6 +1438,8 @@ describe('API-IT-10: xóa việc cần làm xuyên module (TV2 + TV3 + TV5)', ()
       withQuery('/api/statistics/weekly', { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN }),
     );
     expectStatus(stats, 200);
-    expect(stats.body.data.totalMinutes).toBe(minutesBetween(studied.startsAt, studied.endsAt));
+    const minutes = minutesBetween(studied.startsAt, studied.endsAt);
+    expect(stats.body.data.totalMinutes).toBe(minutes);
+    expect(stats.body.data.topics).toEqual([{ taskId: null, title: 'Việc đã xóa', minutes }]);
   });
 });

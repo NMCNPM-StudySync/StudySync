@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StatsPage } from '../../src/pages/stats/StatsPage';
 import { apiClient, ApiError } from '../../src/services/apiClient';
+import { groupService } from '../../src/services/groupService';
+import type { ApiResponse } from '../../src/types/api';
+import type { GroupSummary } from '../../src/types/group';
 import type { WeeklyStudyStatsResponse } from '../../src/types/stats';
 
 const mockWeeklyStatsSuccess: WeeklyStudyStatsResponse = {
@@ -38,6 +41,7 @@ const mockWeeklyStatsEmpty: WeeklyStudyStatsResponse = {
 describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #143)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(groupService, 'list').mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -67,7 +71,7 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     });
 
     // 3 thẻ KPI
-    expect(screen.getByText('12 giờ 30 phút')).toBeInTheDocument();
+    expect(await screen.findByText('12 giờ 30 phút')).toBeInTheDocument();
     expect(screen.getByText('Tổng thời lượng: 750 phút')).toBeInTheDocument();
     expect(screen.getByText('1g 47')).toBeInTheDocument();
     expect(screen.getByText('750 phút / 7 ngày trong tuần')).toBeInTheDocument();
@@ -75,14 +79,12 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     expect(screen.getByText('Mức cao nhất: 150 phút/ngày')).toBeInTheDocument();
 
     // Biểu đồ cột 7 ngày
-    expect(screen.getByText(/Tổng phút học mỗi ngày · tuần 46/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Tổng phút học mỗi ngày/i })).toBeInTheDocument();
     expect(screen.getByText('09/11')).toBeInTheDocument();
     expect(screen.getByText('15/11')).toBeInTheDocument();
 
-    // Thẻ chi tiết và Đọc nhanh
-    expect(screen.getByRole('heading', { level: 2, name: 'Dữ liệu thống kê' })).toBeInTheDocument();
-    expect(screen.getByText('studied')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Xem lịch tuần/i })).toBeInTheDocument();
+    expect(screen.getByText('Theo đề tài học')).toBeInTheDocument();
+    expect(screen.getByText('Tham gia một nhóm để xem tiến độ thẻ Kanban.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Đọc nhanh' })).toBeInTheDocument();
   });
 
@@ -284,5 +286,129 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Đang nạp dữ liệu thống kê')).toBeInTheDocument();
+  });
+
+  const groups: GroupSummary[] = [
+    { id: 'group-a', name: 'Nhóm A', myRole: 'member', memberCount: 2, createdAt: '' },
+    { id: 'group-b', name: 'Nhóm B', myRole: 'member', memberCount: 3, createdAt: '' },
+  ];
+
+  it('hiển thị giờ dự kiến, thực tế, đề tài và tiến độ cá nhân/nhóm chung một tuần', async () => {
+    vi.mocked(groupService.list).mockResolvedValue(groups);
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        ...mockWeeklyStatsSuccess,
+        days: mockWeeklyStatsSuccess.days.map((day) => ({ ...day, plannedMinutes: 180 })),
+        topics: [{ title: 'Ôn tập CSDL', minutes: 60, taskId: 'task-a' }],
+        kanban: {
+          groupId: 'group-a',
+          personal: { done: 1, total: 2 },
+          group: { done: 3, total: 4 },
+        },
+      },
+      warnings: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <StatsPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Ôn tập CSDL')).toBeInTheDocument();
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Nhóm thống kê' })).toHaveValue('group-a');
+
+    fireEvent.click(screen.getByText('Số liệu từng ngày'));
+    const rows = within(screen.getByRole('table')).getAllByRole('row');
+    expect(rows).toHaveLength(8);
+    expect(within(rows[1]!).getByRole('cell', { name: '180' })).toBeInTheDocument();
+    expect(within(rows[1]!).getByRole('cell', { name: '150' })).toBeInTheDocument();
+
+    get.mockResolvedValueOnce({
+      data: {
+        ...mockWeeklyStatsSuccess,
+        kanban: {
+          groupId: 'group-b',
+          personal: { done: 0, total: 0 },
+          group: { done: 3, total: 3 },
+        },
+      },
+      warnings: [],
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Nhóm thống kê' }), {
+      target: { value: 'group-b' },
+    });
+
+    expect(await screen.findByText('100%')).toBeInTheDocument();
+    expect(screen.getByText('Không có thẻ đến hạn')).toBeInTheDocument();
+    expect(get.mock.calls[1]?.[1]?.params).toMatchObject({
+      ...get.mock.calls[0]?.[1]?.params,
+      groupId: 'group-b',
+    });
+  });
+
+  it('hiển thị riêng tuần đã có kế hoạch nhưng chưa ghi nhận giờ thực tế', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        ...mockWeeklyStatsEmpty,
+        topics: [],
+        days: mockWeeklyStatsEmpty.days.map((day) => ({ ...day, plannedMinutes: 30 })),
+      },
+      warnings: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <StatsPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Đã có lịch dự kiến, chưa ghi nhận buổi đã học')).toBeVisible();
+    expect(screen.getByText('Tuần này chưa có buổi đã học.')).toBeVisible();
+  });
+
+  it('vẫn hiển thị dữ liệu học cá nhân khi nhóm vừa mất quyền truy cập', async () => {
+    vi.mocked(groupService.list).mockResolvedValue(groups);
+    const get = vi
+      .spyOn(apiClient, 'get')
+      .mockRejectedValueOnce(new ApiError('Không thuộc nhóm', 403, 'FORBIDDEN'))
+      .mockResolvedValueOnce({ data: mockWeeklyStatsSuccess, warnings: [] });
+
+    render(
+      <MemoryRouter>
+        <StatsPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('12 giờ 30 phút')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Bạn không còn quyền');
+    expect(get.mock.calls[1]?.[1]?.params).not.toHaveProperty('groupId');
+  });
+
+  it('bỏ qua phản hồi cũ khi chuyển nhanh qua nhiều tuần', async () => {
+    let resolveOld!: (response: ApiResponse<WeeklyStudyStatsResponse>) => void;
+    const oldRequest = new Promise<ApiResponse<WeeklyStudyStatsResponse>>((resolve) => {
+      resolveOld = resolve;
+    });
+    const get = vi
+      .spyOn(apiClient, 'get')
+      .mockReturnValueOnce(oldRequest)
+      .mockResolvedValueOnce({ data: mockWeeklyStatsEmpty, warnings: [] });
+
+    render(
+      <MemoryRouter>
+        <StatsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem tuần trước' }));
+    expect(await screen.findByText('Chưa có dữ liệu học tập cho tuần này')).toBeInTheDocument();
+
+    await act(async () => resolveOld({ data: mockWeeklyStatsSuccess, warnings: [] }));
+    expect(get.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(screen.queryByText('12 giờ 30 phút')).not.toBeInTheDocument();
   });
 });

@@ -1,10 +1,11 @@
 import { pool } from '../../config/db';
 import type { Queryable } from '../../shared/base-repository';
-import { ValidationError } from '../../shared/errors';
+import { ForbiddenError, ValidationError } from '../../shared/errors';
 import type { DayStudyStat, WeeklyStudyStatsResponse } from './stats.dto';
 import { StatsRepository } from './stats.repository';
 
 const ISO_UTC_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const UUID_REGEX = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
@@ -45,7 +46,7 @@ export class StatsService {
     userId: string,
     fromQuery?: string,
     toQuery?: string,
-    now: Date = new Date(),
+    { now = new Date(), groupId }: { now?: Date; groupId?: string } = {},
   ): Promise<WeeklyStudyStatsResponse> {
     let fromDate: Date;
     let toDate: Date;
@@ -80,7 +81,12 @@ export class StatsService {
       fromDate = new Date(fromQuery!);
       toDate = new Date(toQuery!);
 
-      if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+      if (
+        Number.isNaN(fromDate.getTime()) ||
+        Number.isNaN(toDate.getTime()) ||
+        fromDate.toISOString().slice(0, 19) !== fromQuery!.slice(0, 19) ||
+        toDate.toISOString().slice(0, 19) !== toQuery!.slice(0, 19)
+      ) {
         throw new ValidationError('Mốc thời gian from hoặc to không hợp lệ');
       }
 
@@ -122,7 +128,21 @@ export class StatsService {
       }
     }
 
-    const { totalMinutes, days } = await this.repo.getWeeklyStats(
+    if (groupId !== undefined && !UUID_REGEX.test(groupId)) {
+      throw new ValidationError('Mã nhóm phải là UUID hợp lệ', [
+        { field: 'groupId', issue: 'Mã nhóm không hợp lệ' },
+      ]);
+    }
+
+    const kanban =
+      groupId === undefined
+        ? null
+        : await this.repo.getWeeklyKanbanStats(userId, groupId, fromDate, toDate, this.db);
+    if (groupId !== undefined && !kanban) {
+      throw new ForbiddenError('Bạn không có quyền xem thống kê của nhóm này.');
+    }
+
+    const { totalMinutes, days, topics } = await this.repo.getWeeklyStats(
       userId,
       fromDate,
       toDate,
@@ -136,11 +156,12 @@ export class StatsService {
       const dateStr = dayDate.toISOString().slice(0, 10);
       const dayOfWeek = i + 1; // 1: Thứ Hai -> 7: Chủ Nhật
 
-      const existing = days.find((d) => d.date === dateStr || d.dayOfWeek === dayOfWeek);
+      const existing = days.find((d) => d.date === dateStr);
       normalizedDays.push({
         date: dateStr,
         dayOfWeek,
-        minutes: existing ? existing.minutes : 0,
+        minutes: existing?.minutes ?? 0,
+        plannedMinutes: existing?.plannedMinutes ?? 0,
       });
     }
 
@@ -149,6 +170,8 @@ export class StatsService {
       to: toDate.toISOString(),
       totalMinutes,
       days: normalizedDays,
+      topics,
+      kanban,
     };
   }
 }

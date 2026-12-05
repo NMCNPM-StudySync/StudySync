@@ -153,10 +153,11 @@ describe('TC-146 [Scenario] Kịch bản tích hợp IT-04: Luồng Kanban và T
       if (uid === memberB) {
         return {
           totalMinutes: 120,
-          days: [{ date: '2026-11-09', dayOfWeek: 1, minutes: 120 }],
+          topics: [],
+          days: [{ date: '2026-11-09', dayOfWeek: 1, minutes: 120, plannedMinutes: 120 }],
         };
       }
-      return { totalMinutes: 0, days: [] };
+      return { totalMinutes: 0, topics: [], days: [] };
     });
 
     const statsBRes = await request(app)
