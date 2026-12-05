@@ -4,6 +4,9 @@ import { tokenStorage } from '../services/tokenStorage';
 import type { AuthResponseData, LoginRequest, RegisterRequest, User } from '../types/auth';
 import { AuthContext, type AuthContextType } from './authContextDef';
 
+/** Giới hạn của setTimeout (~24,8 ngày); token 7 ngày mặc định nằm trong giới hạn này. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 interface AuthProviderProps {
   children: ReactNode;
 }
@@ -30,7 +33,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, []);
 
-  // Phiên hết hạn (refresh thất bại): dọn state để ProtectedRoute chuyển về /login
+  // Phiên hết hạn (apiClient gặp token quá hạn hoặc 401): dọn state để ProtectedRoute chuyển về /login
   useEffect(() => {
     const handleExpired = () => {
       setToken(null);
@@ -39,6 +42,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
     window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
   }, []);
+
+  // v0.1 không có refresh token: khi token hết hạn lúc tab vẫn mở thì đăng xuất ngay,
+  // không để giao diện giữ trạng thái đăng nhập đến khi có request tiếp theo.
+  useEffect(() => {
+    if (!token) return;
+    const expiresAt = new Date(tokenStorage.getExpiresAt() ?? '').getTime();
+    const delay = Number.isNaN(expiresAt) ? 0 : Math.max(expiresAt - Date.now(), 0);
+    // Hạn quá xa so với giới hạn setTimeout: để apiClient xử lý khi gửi request.
+    if (delay > MAX_TIMEOUT_MS) return;
+    const timer = window.setTimeout(() => {
+      if (tokenStorage.getRawToken() === token) {
+        tokenStorage.clearAuth();
+      }
+      setToken(null);
+      setUser(null);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [token]);
 
   const login = useCallback(async (credentials: LoginRequest): Promise<AuthResponseData> => {
     const res = await apiClient.post<AuthResponseData>('/auth/login', credentials, {

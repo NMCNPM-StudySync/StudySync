@@ -1,6 +1,5 @@
 import type { ApiErrorDetail, ApiResponse, ApiWarning } from '../types/api';
-import type { AuthResponseData } from '../types/auth';
-import { tokenStorage } from './tokenStorage';
+import { isTokenExpired, tokenStorage } from './tokenStorage';
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -57,44 +56,23 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
   params?: Record<string, string | number | boolean | undefined | null>;
   skipAuth?: boolean;
-  /** Nội bộ: đánh dấu request đã được thử lại sau khi refresh token, tránh lặp vô hạn. */
-  retried?: boolean;
 }
 
-/** Sự kiện phát ra khi phiên hết hạn và không thể làm mới; AuthContext lắng nghe để đăng xuất. */
+/** Sự kiện phát ra khi phiên đăng nhập không còn hợp lệ; AuthContext lắng nghe để đăng xuất. */
 export const SESSION_EXPIRED_EVENT = 'studysync:session-expired';
 
-let refreshInFlight: Promise<boolean> | null = null;
+export const SESSION_EXPIRED_MESSAGE = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
 
-/** Gọi POST /auth/refresh (single-flight). Trả về true nếu lưu được token mới. */
-async function refreshSession(): Promise<boolean> {
-  if (!refreshInFlight) {
-    refreshInFlight = (async () => {
-      try {
-        const res = await apiClient.post<AuthResponseData>('/auth/refresh', undefined, {
-          retried: true,
-          // Refresh token nằm trong cookie HttpOnly nên chỉ request này cần gửi cookie cross-origin.
-          credentials: 'include',
-        });
-        const { token, user, expiresAt } = res.data;
-        tokenStorage.setAuth(token, user, expiresAt);
-        return true;
-      } catch (err: unknown) {
-        // Chỉ đăng xuất khi máy chủ từ chối refresh token (401/403); lỗi mạng hoặc 5xx tạm thời
-        // giữ nguyên phiên. Gọi trong single-flight nên sự kiện chỉ phát một lần.
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          expireSession();
-        }
-        return false;
-      }
-    })().finally(() => {
-      refreshInFlight = null;
-    });
+/**
+ * Kết thúc phiên đang lưu và báo cho AuthContext.
+ * v0.1 không có refresh token (docs/api.md), nên token hết hạn hoặc bị máy chủ từ chối là hết phiên.
+ * Chỉ xóa khi storage vẫn giữ đúng token đã dùng: tránh xóa phiên mới nếu người dùng vừa đăng nhập lại
+ * trong lúc request cũ đang chờ, và các request đồng thời cùng nhận 401 chỉ phát sự kiện một lần.
+ */
+function expireSession(token: string): void {
+  if (tokenStorage.getRawToken() !== token) {
+    return;
   }
-  return refreshInFlight;
-}
-
-function expireSession(): void {
   tokenStorage.clearAuth();
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
@@ -143,14 +121,7 @@ export const apiClient = {
   },
 
   async request<T>(endpoint: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-    const {
-      body,
-      params,
-      skipAuth = false,
-      retried = false,
-      headers: customHeaders,
-      ...customInit
-    } = options;
+    const { body, params, skipAuth = false, headers: customHeaders, ...customInit } = options;
     const url = buildUrl(endpoint, params);
 
     const headers = new Headers(customHeaders);
@@ -159,25 +130,17 @@ export const apiClient = {
       headers.set('Accept', 'application/json');
     }
 
-    let attachedToken = false;
+    let attachedToken: string | null = null;
     if (!skipAuth && !headers.has('Authorization')) {
-      // Có refresh đang chạy (do request khác kích hoạt): chờ xong để dùng token mới,
-      // tránh gửi request song song không kèm token.
-      if (refreshInFlight && !retried) {
-        await refreshInFlight;
-      }
-      // Đọc token thô trước: getToken() tự xóa storage khi token đã quá hạn.
-      const hadStoredToken = tokenStorage.getRawToken() !== null;
-      let token = tokenStorage.getToken();
-      if (!token && hadStoredToken && !retried) {
-        // Token đã hết hạn phía client: thử làm mới, thất bại thì refreshSession() sẽ đăng xuất.
-        if (await refreshSession()) {
-          token = tokenStorage.getToken();
-        }
-      }
+      const token = tokenStorage.getRawToken();
       if (token) {
+        if (isTokenExpired(tokenStorage.getExpiresAt())) {
+          // Token đã hết hạn phía client: kết thúc phiên ngay, không gửi request chắc chắn bị 401.
+          expireSession(token);
+          throw new ApiError(SESSION_EXPIRED_MESSAGE, 401, 'UNAUTHORIZED');
+        }
         headers.set('Authorization', `Bearer ${token}`);
-        attachedToken = true;
+        attachedToken = token;
       }
     }
 
@@ -201,8 +164,8 @@ export const apiClient = {
     let response: Response;
     try {
       response = await fetch(url, {
-        // Xác thực hiện dùng Bearer JWT trong header Authorization, backend chưa phát cookie refresh,
-        // nên không gửi cookie cross-origin. Truyền `credentials: 'include'` qua init khi có hợp đồng cookie.
+        // Xác thực dùng Bearer JWT trong header Authorization; v0.1 không có cookie refresh token
+        // nên không gửi cookie cross-origin.
         credentials: 'same-origin',
         ...customInit,
         headers,
@@ -217,11 +180,10 @@ export const apiClient = {
       throw new ApiError(message, 0, 'NETWORK_ERROR');
     }
 
-    // 401 khi đang đăng nhập: thử làm mới token một lần rồi gửi lại; thất bại thì đăng xuất.
-    if (response.status === 401 && attachedToken && !retried) {
-      if (await refreshSession()) {
-        return this.request<T>(endpoint, { ...options, retried: true });
-      }
+    // Máy chủ từ chối token đang dùng (hết hạn, sai chữ ký, tài khoản không còn): hết phiên.
+    // 403 là thiếu quyền trên tài nguyên, lỗi mạng và 5xx là lỗi tạm thời: đều giữ nguyên phiên.
+    if (response.status === 401 && attachedToken) {
+      expireSession(attachedToken);
     }
 
     // Xử lý HTTP 204 No Content
