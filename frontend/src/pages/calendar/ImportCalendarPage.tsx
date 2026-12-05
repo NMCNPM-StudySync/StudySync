@@ -1,61 +1,33 @@
-import { useCallback, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button } from '../../components/ui';
 import type { NoticeTone } from '../../components/calendar/EventDetailModal';
-import { ApiError, calendarApi } from '../../services';
-import type { ApiErrorDetail, ApiWarning } from '../../types/api';
+import { Button } from '../../components/ui';
+import {
+  clearCalendarImportOutcome,
+  getCalendarImportSnapshot,
+  recordClientRejectedImport,
+  startCalendarImportUpload,
+  subscribeCalendarImportStore,
+} from '../../services/calendarImportState';
+import type { ApiWarning } from '../../types/api';
 import type { ImportCalendarResultDto } from '../../types/calendar';
 import {
+  type CalendarImportFileFormat,
   formatFileSizeVietnamese,
-  SAMPLE_ICS_CONTENT,
+  SAMPLE_CSV_DOWNLOAD_PATH,
+  SAMPLE_CSV_FILE_NAME,
+  SAMPLE_CSV_PREVIEW_TEXT,
+  SAMPLE_ICS_DOWNLOAD_PATH,
+  SAMPLE_ICS_FILE_NAME,
   SAMPLE_ICS_PREVIEW_TEXT,
   stripInternalRuleCodes,
-  validateIcsFileBeforeUpload,
+  validateCalendarFileBeforeUpload,
 } from '../../utils/calendar-import';
 
-interface RejectedImportItem {
-  id: string;
-  fileName: string;
-  metaText: string;
-  timeLabel: string;
-  reason: string;
-}
-
-interface ImportSuccessState {
-  result: ImportCalendarResultDto;
-  warnings: ApiWarning[];
-}
-
-interface ServerFileErrorsState {
-  totalErrors: number;
-  details: ApiErrorDetail[];
-}
-
-function formatCurrentVnClock(): string {
-  const parts = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
-  const rawHour = parts.find((p) => p.type === 'hour')?.value ?? '00';
-  const hour = rawHour === '24' ? '00' : rawHour;
-  const minute = parts.find((p) => p.type === 'minute')?.value ?? '00';
-  return `${hour}:${minute}`;
-}
-
-function triggerSampleIcsDownload(): void {
-  if (typeof URL.createObjectURL !== 'function') return;
-  const blob = new Blob([SAMPLE_ICS_CONTENT], { type: 'text/calendar;charset=utf-8' });
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = objectUrl;
-  anchor.download = 'thoikhoabieu-mau.ics';
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(objectUrl);
-}
+const SAMPLE_TABS: ReadonlyArray<{ format: CalendarImportFileFormat; label: string }> = [
+  { format: 'ics', label: '.ics' },
+  { format: 'csv', label: '.csv' },
+];
 
 function buildCalendarReturnNotice(
   result: ImportCalendarResultDto,
@@ -72,29 +44,35 @@ function buildCalendarReturnNotice(
   };
 }
 
+const SAMPLE_LINK_CLASS =
+  'inline-flex items-center justify-center rounded-lg border border-brand-borderDefault bg-brand-surfaceCard px-3 py-1.5 text-xs font-bold text-brand-navy shadow-sm hover:bg-brand-bg transition-colors whitespace-nowrap';
+
 export function ImportCalendarPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const rejectedSeqRef = useRef<number>(0);
+  const sampleTabRefs = useRef<Record<CalendarImportFileFormat, HTMLButtonElement | null>>({
+    ics: null,
+    csv: null,
+  });
+
+  const importStore = useSyncExternalStore(subscribeCalendarImportStore, getCalendarImportSnapshot);
+  const activeUpload = importStore.activeUpload;
+  const latestOutcome = importStore.latestOutcome;
+  const rejectedFiles = importStore.rejectedFiles;
+  const isUploading = activeUpload !== null;
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFormat, setSelectedFormat] = useState<CalendarImportFileFormat | null>(null);
+  const [samplePreviewFormat, setSamplePreviewFormat] = useState<CalendarImportFileFormat>('ics');
   const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [isUploading, setIsUploading] = useState<boolean>(false);
-  const [inlineError, setInlineError] = useState<string | null>(null);
-  const [importSuccess, setImportSuccess] = useState<ImportSuccessState | null>(null);
-  const [serverFileErrors, setServerFileErrors] = useState<ServerFileErrorsState | null>(null);
-  const [rejectedFiles, setRejectedFiles] = useState<RejectedImportItem[]>([]);
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  const appendRejectedFile = useCallback((fileName: string, metaText: string, reason: string) => {
-    rejectedSeqRef.current += 1;
-    const nextItem: RejectedImportItem = {
-      id: `rejected-${rejectedSeqRef.current}`,
-      fileName,
-      metaText,
-      timeLabel: formatCurrentVnClock(),
-      reason,
+  useEffect(() => {
+    return () => {
+      if (!getCalendarImportSnapshot().activeUpload) {
+        clearCalendarImportOutcome();
+      }
     };
-    setRejectedFiles((prev) => [nextItem, ...prev].slice(0, 5));
   }, []);
 
   const resetFileInputValue = () => {
@@ -103,124 +81,84 @@ export function ImportCalendarPage() {
     }
   };
 
+  const retryableFile =
+    latestOutcome?.kind === 'error' ? (latestOutcome.retryableFile ?? null) : null;
+  const retryableFormat =
+    latestOutcome?.kind === 'error' ? (latestOutcome.retryableFormat ?? null) : null;
+
+  const effectiveSelectedFile = selectedFile ?? retryableFile;
+  const effectiveSelectedFormat = selectedFile ? selectedFormat : retryableFormat;
+
+  const importSuccess = latestOutcome?.kind === 'success' ? latestOutcome : null;
+  const serverFileErrors =
+    latestOutcome?.kind === 'error' ? (latestOutcome.serverFileErrors ?? null) : null;
+  const inlineError =
+    localError ?? (latestOutcome?.kind === 'error' ? latestOutcome.inlineError : null);
+
   const handleIncomingFile = (file: File | null | undefined) => {
     resetFileInputValue();
     if (!file || isUploading) return;
 
-    setInlineError(null);
-    setImportSuccess(null);
-    setServerFileErrors(null);
+    setLocalError(null);
+    clearCalendarImportOutcome();
 
-    const validation = validateIcsFileBeforeUpload(file);
+    const validation = validateCalendarFileBeforeUpload(file);
     if (!validation.ok) {
       setSelectedFile(null);
-      setInlineError(validation.message);
-      appendRejectedFile(file.name, formatFileSizeVietnamese(file.size), validation.shortReason);
-      return;
-    }
-
-    setSelectedFile(file);
-  };
-
-  const handleClearSelectedFile = () => {
-    if (isUploading) return;
-    setSelectedFile(null);
-    setInlineError(null);
-    resetFileInputValue();
-  };
-
-  const handleUpload = async () => {
-    if (!selectedFile || isUploading) return;
-
-    const validation = validateIcsFileBeforeUpload(selectedFile);
-    if (!validation.ok) {
-      setSelectedFile(null);
-      resetFileInputValue();
-      setInlineError(validation.message);
-      appendRejectedFile(
-        selectedFile.name,
-        formatFileSizeVietnamese(selectedFile.size),
+      setSelectedFormat(null);
+      setLocalError(validation.message);
+      recordClientRejectedImport(
+        file.name,
+        formatFileSizeVietnamese(file.size),
         validation.shortReason,
       );
       return;
     }
 
-    setIsUploading(true);
-    setInlineError(null);
-    setImportSuccess(null);
-    setServerFileErrors(null);
+    setSelectedFile(file);
+    setSelectedFormat(validation.format);
+  };
 
-    try {
-      const response = await calendarApi.importIcs(selectedFile);
-      const warnings = response.warnings ?? [];
-      setImportSuccess({
-        result: response.data,
-        warnings,
-      });
-      setSelectedFile(null);
-      resetFileInputValue();
-    } catch (err: unknown) {
-      if (err instanceof ApiError) {
-        if (err.code === 'NETWORK_ERROR' || err.status === 0) {
-          setInlineError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.');
-          return;
-        }
-
-        const cleanMessage = stripInternalRuleCodes(
-          err.message || 'Không thể nạp tệp lịch. Vui lòng thử lại.',
-        );
-        setInlineError(cleanMessage);
-
-        if (err.isPayloadTooLarge) {
-          setSelectedFile(null);
-          resetFileInputValue();
-          appendRejectedFile(
-            selectedFile.name,
-            formatFileSizeVietnamese(selectedFile.size),
-            'Tệp vượt quá 5 MB',
-          );
-        } else if (err.isUnprocessableEntity) {
-          setSelectedFile(null);
-          resetFileInputValue();
-          const cleanDetails = (err.details ?? []).slice(0, 20).map((detail) => ({
-            ...detail,
-            issue: stripInternalRuleCodes(detail.issue),
-          }));
-          const totalErrors = err.totalErrors ?? cleanDetails.length;
-          const hasLineDetails = cleanDetails.length > 0;
-          if (hasLineDetails) {
-            setServerFileErrors({
-              totalErrors,
-              details: cleanDetails,
-            });
-          }
-          appendRejectedFile(
-            selectedFile.name,
-            hasLineDetails
-              ? `${totalErrors} dòng lỗi`
-              : formatFileSizeVietnamese(selectedFile.size),
-            hasLineDetails
-              ? 'Có dòng không hợp lệ, từ chối cả tệp'
-              : cleanMessage || 'Tệp không hợp lệ',
-          );
-        } else if (err.isValidationError) {
-          setSelectedFile(null);
-          resetFileInputValue();
-          appendRejectedFile(
-            selectedFile.name,
-            formatFileSizeVietnamese(selectedFile.size),
-            'Sai định dạng tệp',
-          );
-        }
-      } else {
-        setInlineError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.');
-      }
-    } finally {
-      setIsUploading(false);
+  const handleClearSelectedFile = () => {
+    if (isUploading) return;
+    setSelectedFile(null);
+    setSelectedFormat(null);
+    setLocalError(null);
+    if (retryableFile) {
+      clearCalendarImportOutcome();
     }
+    resetFileInputValue();
+  };
+
+  const handleUpload = () => {
+    if (!effectiveSelectedFile || isUploading) return;
+
+    const validation = validateCalendarFileBeforeUpload(effectiveSelectedFile);
+    if (!validation.ok) {
+      setSelectedFile(null);
+      setSelectedFormat(null);
+      resetFileInputValue();
+      setLocalError(validation.message);
+      recordClientRejectedImport(
+        effectiveSelectedFile.name,
+        formatFileSizeVietnamese(effectiveSelectedFile.size),
+        validation.shortReason,
+      );
+      return;
+    }
+
+    const fileToUpload = effectiveSelectedFile;
+    setLocalError(null);
+    setSelectedFile(null);
+    setSelectedFormat(null);
+    resetFileInputValue();
+    void startCalendarImportUpload(fileToUpload, validation.format);
   };
 
   const handleBackToCalendar = () => {
+    if (!isUploading) {
+      clearCalendarImportOutcome();
+    }
     if (importSuccess) {
       navigate('/calendar', {
         state: {
@@ -232,11 +170,54 @@ export function ImportCalendarPage() {
     navigate('/calendar');
   };
 
+  const handleSampleTabKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number,
+  ) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % SAMPLE_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + SAMPLE_TABS.length) % SAMPLE_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = SAMPLE_TABS.length - 1;
+    }
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetTab = SAMPLE_TABS[nextIndex];
+    if (!targetTab) return;
+    setSamplePreviewFormat(targetTab.format);
+    sampleTabRefs.current[targetTab.format]?.focus();
+  };
+
+  const displayedFileSummary = activeUpload
+    ? {
+        name: activeUpload.fileName,
+        size: activeUpload.fileSizeBytes,
+        format: activeUpload.format,
+      }
+    : effectiveSelectedFile
+      ? {
+          name: effectiveSelectedFile.name,
+          size: effectiveSelectedFile.size,
+          format: effectiveSelectedFormat ?? 'ics',
+        }
+      : null;
+
   const overlapWarnings =
     importSuccess?.warnings.filter((warning) => warning.code === 'FIXED_EVENT_OVERLAP') ?? [];
   const overlapDetails = overlapWarnings.flatMap((warning) => warning.details ?? []);
   const nonOverlapWarnings =
     importSuccess?.warnings.filter((warning) => warning.code !== 'FIXED_EVENT_OVERLAP') ?? [];
+  const hasAnyErrorContentColumn =
+    serverFileErrors?.details.some((detail) => Boolean(detail.lineContent || detail.field)) ??
+    false;
+
+  const activeSampleTabId = `sample-tab-${samplePreviewFormat}`;
+  const activeSamplePanelId = `sample-panel-${samplePreviewFormat}`;
 
   return (
     <div className="space-y-5 pb-8">
@@ -246,19 +227,25 @@ export function ImportCalendarPage() {
           NHẬP LỊCH
         </h1>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            className="!text-brand-navy font-bold shadow-sm"
-            onClick={triggerSampleIcsDownload}
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={SAMPLE_ICS_DOWNLOAD_PATH}
+            download={SAMPLE_ICS_FILE_NAME}
+            className={SAMPLE_LINK_CLASS}
           >
-            Tải tệp mẫu
-          </Button>
+            Tải mẫu .ics
+          </a>
+          <a
+            href={SAMPLE_CSV_DOWNLOAD_PATH}
+            download={SAMPLE_CSV_FILE_NAME}
+            className={SAMPLE_LINK_CLASS}
+          >
+            Tải mẫu .csv
+          </a>
           <button
             type="button"
             onClick={handleBackToCalendar}
-            className="px-2.5 py-1.5 text-sm font-semibold text-brand-slate hover:text-brand-navy transition-colors cursor-pointer"
+            className="px-2.5 py-1.5 text-sm font-semibold text-brand-slate hover:text-brand-navy transition-colors cursor-pointer whitespace-nowrap"
           >
             Về lịch
           </button>
@@ -280,9 +267,11 @@ export function ImportCalendarPage() {
               ĐỊNH DẠNG HỖ TRỢ
             </div>
             <div className="font-sans text-[17px] font-bold text-brand-primary">
-              iCalendar · .ics
+              iCalendar (.ics) · CSV (.csv)
             </div>
-            <div className="font-sans text-xs text-brand-muted">Thời khóa biểu từ thiết bị</div>
+            <div className="font-sans text-xs text-brand-muted">
+              Thời khóa biểu từ thiết bị hoặc bảng tính
+            </div>
           </div>
 
           <div className="space-y-0.5 md:pl-5">
@@ -308,16 +297,17 @@ export function ImportCalendarPage() {
         <div className="min-w-0 space-y-5 lg:col-span-7">
           {/* Card Chọn tệp */}
           <section className="rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard p-5 sm:p-6 shadow-prototype space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-heading text-[17px] font-bold text-brand-navy">Chọn tệp</h2>
-              <span className="font-sans text-xs text-brand-slate">.ics · iCalendar</span>
+              <span className="font-sans text-xs text-brand-slate">.ics · .csv</span>
             </div>
 
             <input
               ref={fileInputRef}
               type="file"
-              accept=".ics,text/calendar"
-              aria-label="Chọn tệp lịch .ics"
+              accept=".ics,.csv,text/calendar,text/csv"
+              aria-label="Chọn tệp lịch .ics hoặc .csv"
+              disabled={isUploading}
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -327,6 +317,7 @@ export function ImportCalendarPage() {
 
             <div
               data-testid="ics-dropzone"
+              aria-busy={isUploading}
               onDragEnter={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -348,11 +339,13 @@ export function ImportCalendarPage() {
                 e.preventDefault();
                 e.stopPropagation();
                 setIsDragging(false);
+                if (isUploading) return;
                 const file = e.dataTransfer?.files?.[0];
                 handleIncomingFile(file);
               }}
               className={[
                 'flex flex-col items-center justify-center rounded-xl border px-4 py-10 sm:py-12 text-center transition-colors',
+                isUploading ? 'opacity-65 cursor-not-allowed' : '',
                 isDragging
                   ? 'border-brand-primary bg-brand-surface/85'
                   : 'border-brand-borderDefault bg-brand-surface/55',
@@ -387,22 +380,25 @@ export function ImportCalendarPage() {
                 Chọn tệp
               </Button>
               <p className="mt-3.5 text-xs text-brand-muted">
-                iCalendar (.ics) · Tối đa 5 MB · Từ chối cả tệp nếu có lỗi
+                iCalendar (.ics) hoặc CSV (.csv) · Tối đa 5 MB · Từ chối cả tệp nếu có lỗi
               </p>
             </div>
 
-            {selectedFile && (
+            {displayedFileSummary && (
               <div className="flex items-center justify-between gap-3 border-t border-brand-borderDefault/60 pt-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-surface text-xs font-bold text-brand-slate">
-                    ICS
+                    {displayedFileSummary.format === 'csv' ? 'CSV' : 'ICS'}
                   </span>
                   <div className="min-w-0">
                     <div className="truncate text-sm font-bold text-brand-navy">
-                      {selectedFile.name}
+                      {displayedFileSummary.name}
                     </div>
                     <div className="text-xs text-brand-slate">
-                      {formatFileSizeVietnamese(selectedFile.size)} · iCalendar (.ics)
+                      {formatFileSizeVietnamese(displayedFileSummary.size)} ·{' '}
+                      {displayedFileSummary.format === 'csv'
+                        ? 'Bảng tính CSV (.csv)'
+                        : 'iCalendar (.ics)'}
                     </div>
                   </div>
                 </div>
@@ -410,10 +406,33 @@ export function ImportCalendarPage() {
                   type="button"
                   disabled={isUploading}
                   onClick={handleClearSelectedFile}
-                  className="shrink-0 text-xs font-semibold text-brand-hover hover:text-brand-alertText cursor-pointer disabled:opacity-50"
+                  className="shrink-0 text-xs font-semibold text-brand-hover hover:text-brand-alertText cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Bỏ
                 </button>
+              </div>
+            )}
+
+            {/* Thanh tiến trình nạp tệp không xác định chuẩn WAI-ARIA */}
+            {activeUpload && (
+              <div
+                className="space-y-1.5 rounded-xl border border-brand-borderDefault/75 bg-brand-bg/65 px-3.5 py-3"
+                aria-live="polite"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-brand-navy">{activeUpload.stageLabel}</span>
+                  <span className="font-semibold text-brand-primary whitespace-nowrap">
+                    Đang xử lý
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Tiến trình nạp tệp lịch"
+                  aria-valuetext={activeUpload.stageLabel}
+                  className="relative h-2 w-full overflow-hidden rounded-full bg-brand-surface"
+                >
+                  <div className="studysync-progress-indeterminate h-full w-2/5 rounded-full bg-brand-primary" />
+                </div>
               </div>
             )}
 
@@ -424,8 +443,8 @@ export function ImportCalendarPage() {
               fullWidth
               className="h-11 rounded-xl text-sm font-semibold"
               isLoading={isUploading}
-              disabled={!selectedFile || isUploading}
-              onClick={() => void handleUpload()}
+              disabled={!effectiveSelectedFile || isUploading}
+              onClick={handleUpload}
             >
               {isUploading ? 'Đang tải lên và nạp lịch...' : 'Tải lên và nạp thời khóa biểu'}
             </Button>
@@ -540,17 +559,17 @@ export function ImportCalendarPage() {
             </section>
           )}
 
-          {/* Chi tiết tối đa 20 dòng lỗi đầu tiên khi server trả 422 */}
+          {/* Chi tiết tối đa 20 lỗi đầu tiên khi server trả 422 */}
           {serverFileErrors && serverFileErrors.details.length > 0 && (
             <section className="rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard p-5 sm:p-6 shadow-prototype space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-heading text-[17px] font-bold text-brand-navy">
-                  {serverFileErrors.details.length} dòng lỗi đầu tiên
+                  {serverFileErrors.details.length} lỗi đầu tiên
                   {serverFileErrors.totalErrors > serverFileErrors.details.length
                     ? ` (tổng ${serverFileErrors.totalErrors} lỗi)`
                     : ''}
                 </h2>
-                <span className="text-xs text-brand-muted">Hiển thị tối đa 20 dòng</span>
+                <span className="text-xs text-brand-muted">Hiển thị tối đa 20 lỗi</span>
               </div>
 
               <div className="overflow-x-auto">
@@ -558,7 +577,10 @@ export function ImportCalendarPage() {
                   <thead>
                     <tr className="border-b border-brand-borderDefault/70 text-brand-muted">
                       <th className="py-2 pr-3 font-semibold whitespace-nowrap">Dòng</th>
-                      <th className="py-2 font-semibold">Lý do</th>
+                      {hasAnyErrorContentColumn && (
+                        <th className="py-2 pr-3 font-semibold">Nội dung</th>
+                      )}
+                      <th className="py-2 font-semibold sm:text-right">Lý do</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-brand-borderDefault/50">
@@ -567,7 +589,14 @@ export function ImportCalendarPage() {
                         <td className="py-2.5 pr-3 font-semibold text-brand-navy align-top whitespace-nowrap">
                           {detail.line !== undefined ? `Dòng ${detail.line}` : 'Tệp'}
                         </td>
-                        <td className="py-2.5 text-brand-slate break-words">{detail.issue}</td>
+                        {hasAnyErrorContentColumn && (
+                          <td className="py-2.5 pr-3 font-mono text-[11px] text-brand-navy/90 align-top break-all sm:break-words max-w-[240px]">
+                            {detail.lineContent ?? detail.field ?? '—'}
+                          </td>
+                        )}
+                        <td className="py-2.5 font-medium text-brand-slate sm:text-right align-top break-words">
+                          {detail.issue}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -596,8 +625,8 @@ export function ImportCalendarPage() {
                 Định dạng và dữ liệu
               </div>
               <p className="font-sans text-xs leading-relaxed text-brand-slate">
-                Nếu định dạng sai hoặc có dòng lỗi, hệ thống từ chối toàn bộ tệp và chỉ ra vị trí
-                cần sửa.
+                Hỗ trợ iCalendar (.ics) và bảng tính CSV (.csv). Nếu định dạng sai hoặc có dòng lỗi,
+                hệ thống từ chối toàn bộ tệp và chỉ ra vị trí cần sửa.
               </p>
             </div>
 
@@ -609,7 +638,7 @@ export function ImportCalendarPage() {
             </div>
 
             <div className="space-y-1">
-              <div className="font-sans text-sm font-bold text-brand-navy">Tên việc</div>
+              <div className="font-sans text-sm font-bold text-brand-navy">Tên sự kiện</div>
               <p className="font-sans text-xs leading-relaxed text-brand-slate">
                 Tối đa 200 ký tự.
               </p>
@@ -617,29 +646,77 @@ export function ImportCalendarPage() {
           </section>
 
           <section className="rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard p-5 sm:p-6 shadow-prototype space-y-4 text-xs">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-heading text-[17px] font-bold text-brand-navy">Định dạng mẫu</h2>
-              <span className="font-sans text-xs text-brand-slate">.ics</span>
+              <div
+                role="tablist"
+                aria-label="Chọn định dạng tệp mẫu xem trước"
+                className="inline-flex items-center rounded-lg border border-brand-borderDefault/80 bg-brand-surface p-0.5"
+              >
+                {SAMPLE_TABS.map((tab, index) => {
+                  const isSelected = samplePreviewFormat === tab.format;
+                  return (
+                    <button
+                      key={tab.format}
+                      ref={(el) => {
+                        sampleTabRefs.current[tab.format] = el;
+                      }}
+                      id={`sample-tab-${tab.format}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      aria-controls={`sample-panel-${tab.format}`}
+                      tabIndex={isSelected ? 0 : -1}
+                      onClick={() => setSamplePreviewFormat(tab.format)}
+                      onKeyDown={(e) => handleSampleTabKeyDown(e, index)}
+                      className={[
+                        'rounded-md px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer',
+                        isSelected
+                          ? 'bg-brand-primary text-brand-textInverse shadow-sm'
+                          : 'text-brand-navy hover:bg-brand-surfaceCard/60',
+                      ].join(' ')}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="rounded-xl border border-brand-borderDefault bg-brand-bg/75 px-4 py-4 pb-6 font-sans text-xs leading-6 text-brand-slate whitespace-pre-wrap break-all sm:break-words">
-              {SAMPLE_ICS_PREVIEW_TEXT}
-            </div>
-
-            <p className="font-sans text-xs text-brand-slate">
-              3 môn/sự kiện mẫu (23 buổi sau khi bung lịch lặp) · tên, giờ bắt đầu, giờ kết thúc,
-              phòng học.
-            </p>
-
-            <Button
-              variant="secondary"
-              size="md"
-              fullWidth
-              className="rounded-xl !text-brand-navy font-bold"
-              onClick={triggerSampleIcsDownload}
+            <div
+              role="tabpanel"
+              id={activeSamplePanelId}
+              aria-labelledby={activeSampleTabId}
+              tabIndex={0}
+              className="space-y-4 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
             >
-              Tải tệp mẫu
-            </Button>
+              <div className="overflow-x-auto rounded-xl border border-brand-borderDefault bg-brand-bg/75 px-4 py-4 font-mono text-[11px] leading-6 text-brand-slate whitespace-pre">
+                {samplePreviewFormat === 'csv' ? SAMPLE_CSV_PREVIEW_TEXT : SAMPLE_ICS_PREVIEW_TEXT}
+              </div>
+
+              <p className="font-sans text-xs text-brand-slate">
+                {samplePreviewFormat === 'csv'
+                  ? '4 môn/sự kiện mẫu (16 buổi theo thứ và khoảng ngày) · mã hóa UTF-8 có BOM, mở trực tiếp trên Excel.'
+                  : '3 môn/sự kiện mẫu (23 buổi sau khi bung lịch lặp) · tên, giờ bắt đầu, giờ kết thúc, phòng học.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 min-[375px]:grid-cols-2">
+              <a
+                href={SAMPLE_ICS_DOWNLOAD_PATH}
+                download={SAMPLE_ICS_FILE_NAME}
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3 text-xs font-bold text-brand-navy shadow-sm hover:bg-brand-bg transition-colors text-center"
+              >
+                Tải tệp mẫu .ics
+              </a>
+              <a
+                href={SAMPLE_CSV_DOWNLOAD_PATH}
+                download={SAMPLE_CSV_FILE_NAME}
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-3 text-xs font-bold text-brand-navy shadow-sm hover:bg-brand-bg transition-colors text-center"
+              >
+                Tải tệp mẫu .csv
+              </a>
+            </div>
           </section>
         </aside>
       </div>
