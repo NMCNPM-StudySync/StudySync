@@ -1841,7 +1841,27 @@
     }
 
 
-    .mode-label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font:500 13px/1.25 var(--font-display); color:var(--text-primary); white-space:nowrap; }
+    .mode-label {
+      display:grid;
+      grid-template-columns:16px auto;
+      align-content:center;
+      align-items:center;
+      gap:2px 6px;
+      min-height:44px;
+      cursor:pointer;
+      font:500 13px/1.25 var(--font-display);
+      color:var(--text-primary);
+    }
+    .mode-hint {
+      grid-column:1 / -1;
+      font:400 12px/1.25 var(--font-display);
+      color:var(--text-muted);
+    }
+    .mode-hint .hint-disable, #read-original:checked ~ .mode-hint .hint-enable { display:none; }
+    #read-original:checked ~ .mode-hint .hint-disable { display:inline; }
+    @media (max-width:520px) {
+      .mode-label { max-width:106px; }
+    }
     .mode-label input { width:16px; height:16px; margin:0; accent-color:var(--accent); }
     .original-wording { display:none; }
     body:has(#read-original:checked) .original-wording { display:contents; }
@@ -1962,7 +1982,12 @@
         <a href="#phụ-lục-kỹ-thuật">Phụ lục A–D</a>
       </nav>
       <div class="header-actions">
-        <label class="mode-label"><input type="checkbox" id="read-original" aria-controls="top">Nguyên văn</label>
+        <label class="mode-label">
+          <input type="checkbox" id="read-original" aria-controls="top" aria-labelledby="reading-mode-name" aria-describedby="reading-mode-help">
+          <span id="reading-mode-name">Nguyên văn</span>
+          <span class="mode-hint" aria-hidden="true"><span class="hint-enable">Bật để đọc bản gốc</span><span class="hint-disable">Tắt để xem bản trực quan</span></span>
+        </label>
+        <span id="reading-mode-help" class="text-equivalent">Bật để đọc đầy đủ các đoạn theo đúng câu chữ của báo cáo gốc. Tắt để trở về cách trình bày trực quan.</span>
         <button type="button" class="sq-btn sq-btn-sm" id="openTocBtn">Mục lục (22)</button>
         <button type="button" class="sq-btn sq-btn-sm sq-btn-accent desktop-only" id="headerPrintBtn">In / Xuất PDF</button>
       </div>
