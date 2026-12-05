@@ -7,7 +7,11 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SchedulerPage } from '../../src/pages/scheduler/SchedulerPage';
 import { ApiError } from '../../src/services/apiClient';
-import { schedulerApi } from '../../src/services/schedulerApi';
+import { createSchedulerApi, schedulerApi } from '../../src/services/schedulerApi';
+import {
+  createSchedulerMockHttpClient,
+  createSchedulerMockServer,
+} from '../../src/services/schedulerMock';
 import type { ApiResponse } from '../../src/types/api';
 import type {
   ConfirmResult,
@@ -33,6 +37,7 @@ const TASKS: SchedulerTask[] = [
 const WEEK: WeekScheduleResult = {
   weekStart: '2026-11-01T17:00:00.000Z',
   weekEnd: '2026-11-08T17:00:00.000Z',
+  fixedEvents: [],
   tasks: [
     {
       id: 'task-3',
@@ -104,6 +109,15 @@ function replanProposal(overrides: Partial<Proposal> = {}): Proposal {
       },
     ],
     taskResults: [],
+    removedSlots: [
+      {
+        id: 'week-slot-1',
+        taskId: 'task-3',
+        taskTitle: 'Ôn Giải tích',
+        startsAt: '2026-11-05T14:00:00.000Z',
+        endsAt: '2026-11-05T15:00:00.000Z',
+      },
+    ],
     missedSlotId: null,
     ...overrides,
   };
@@ -140,6 +154,7 @@ const MAKEUP_PROPOSAL: Proposal = {
     },
   ],
   taskResults: [],
+  removedSlots: [],
   missedSlotId: 'week-slot-3',
 };
 
@@ -208,6 +223,9 @@ function renderPage() {
   );
 }
 
+const BUSY_SUBMIT = 'Lưu khoảng bận và xem đề xuất';
+const MISSED_SUBMIT = 'Ghi nhận bỏ lỡ và xem khung bù';
+
 async function openReportModal() {
   await screen.findByRole('tab', { name: 'Đã xếp · 2' });
   const trigger = screen.getByRole('button', { name: 'Báo việc phát sinh' });
@@ -225,7 +243,7 @@ function fillBusyForm(dialog: HTMLElement, start = '20:00', end = '22:00') {
 async function submitBusyAndWaitForPreview() {
   const dialog = await openReportModal();
   fillBusyForm(dialog);
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lịch đề xuất' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: BUSY_SUBMIT }));
   return screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
 }
 
@@ -291,21 +309,26 @@ describe('Luồng tái xếp lịch đột xuất (TV3, Issue #200)', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm).toHaveBeenCalledWith('replan-1', 'accept', undefined);
     expect(screen.getByTestId('calendar-notice')).toHaveTextContent(
-      'Đã áp dụng lịch mới: lưu 2 khung giờ học vào lịch tuần.',
+      'Đã áp dụng lịch mới: lưu 2 khung giờ học vào lịch tuần, gỡ 1 khung cũ.',
     );
   });
 
-  it('Hủy bỏ: gọi confirm reject, đóng xem trước và giữ nguyên lịch', async () => {
+  it('Hủy bỏ: gọi confirm reject, đóng xem trước, nói rõ khoảng bận vẫn được lưu', async () => {
     confirm.mockResolvedValue(
       confirmResult({ status: 'rejected', savedSlots: [], removedSlotIds: [] }),
     );
     renderPage();
     const preview = await submitBusyAndWaitForPreview();
+    expect(within(preview).getByTestId('replan-saved-note')).toHaveTextContent(
+      'Khoảng bận đã được lưu vào lịch cố định. "Hủy bỏ" chỉ bỏ đề xuất dời khung giờ học, không xóa khoảng bận.',
+    );
 
     fireEvent.click(within(preview).getByRole('button', { name: 'Hủy bỏ' }));
 
     expect(
-      await screen.findByText('Đã hủy thay đổi. Lịch học của bạn được giữ nguyên.'),
+      await screen.findByText(
+        'Đã hủy đề xuất. Khung giờ học giữ nguyên. Khoảng bận vừa báo vẫn được lưu trong lịch cố định.',
+      ),
     ).toBeInTheDocument();
     expect(confirm).toHaveBeenCalledWith('replan-1', 'reject', undefined);
     expect(screen.queryByRole('dialog', { name: 'Xem trước thay đổi' })).not.toBeInTheDocument();
@@ -320,7 +343,9 @@ describe('Luồng tái xếp lịch đột xuất (TV3, Issue #200)', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Xem trước thay đổi' })).not.toBeInTheDocument();
     expect(
-      screen.getByText('Chưa áp dụng thay đổi nào. Lịch học của bạn được giữ nguyên.'),
+      screen.getByText(
+        'Chưa áp dụng đề xuất. Khung giờ học giữ nguyên. Khoảng bận vừa báo vẫn được lưu trong lịch cố định.',
+      ),
     ).toBeInTheDocument();
     expect(confirm).not.toHaveBeenCalled();
   });
@@ -346,7 +371,7 @@ describe('Luồng tái xếp lịch đột xuất (TV3, Issue #200)', () => {
     fireEvent.change(within(dialog).getByLabelText(/^Tên khoảng bận/), {
       target: { value: 'a'.repeat(201) },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lịch đề xuất' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: BUSY_SUBMIT }));
 
     expect(within(dialog).getByText('Giờ kết thúc phải sau giờ bắt đầu')).toBeInTheDocument();
     expect(within(dialog).getByText('Tên khoảng bận tối đa 200 ký tự')).toBeInTheDocument();
@@ -359,7 +384,7 @@ describe('Luồng tái xếp lịch đột xuất (TV3, Issue #200)', () => {
     renderPage();
     const dialog = await openReportModal();
     fillBusyForm(dialog);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lịch đề xuất' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: BUSY_SUBMIT }));
 
     expect(
       await screen.findByText(
@@ -410,7 +435,7 @@ describe('Luồng tái xếp lịch đột xuất (TV3, Issue #200)', () => {
     renderPage();
     const dialog = await openReportModal();
     fillBusyForm(dialog);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lịch đề xuất' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: BUSY_SUBMIT }));
 
     expect(
       await within(dialog).findByText(
@@ -473,12 +498,12 @@ describe('Luồng tái xếp lịch đột xuất (TV3, Issue #200)', () => {
     expect(options).toHaveLength(2);
     expect(within(dialog).queryByText(/Thứ Năm 21:00-22:00/)).not.toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lịch đề xuất' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: MISSED_SUBMIT }));
     expect(within(dialog).getByText('Vui lòng chọn buổi học bị lỡ')).toBeInTheDocument();
     expect(reportMissed).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole('radio', { name: /Thứ Tư 04\/11/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lịch đề xuất' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: MISSED_SUBMIT }));
 
     const preview = await screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
     expect(reportMissed).toHaveBeenCalledWith('week-slot-3');
@@ -505,12 +530,290 @@ describe('Luồng tái xếp lịch đột xuất (TV3, Issue #200)', () => {
     const dialog = await openReportModal();
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Bỏ lỡ buổi học' }));
     fireEvent.click(within(dialog).getByRole('radio', { name: /Thứ Tư 04\/11/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lịch đề xuất' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: MISSED_SUBMIT }));
 
     expect(
       await screen.findByText('Đã ghi nhận buổi học bị lỡ. Không còn khung giờ bù trước hạn chót.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Xem trước thay đổi' })).not.toBeInTheDocument();
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('liệt kê đủ khung bị gỡ: hai khung cũ, chỉ xếp lại được một (khớp removedSlotIds)', async () => {
+    const SECOND_OLD = {
+      id: 'week-slot-4',
+      taskId: 'task-3',
+      taskTitle: 'Ôn Giải tích',
+      // Thứ Sáu 06/11 08:00–09:00 giờ Việt Nam
+      startsAt: '2026-11-06T01:00:00.000Z',
+      endsAt: '2026-11-06T02:00:00.000Z',
+    };
+    const proposal = replanProposal({
+      slots: [replanProposal().slots[0]!],
+      removedSlots: [...replanProposal().removedSlots, SECOND_OLD],
+      taskResults: [
+        {
+          taskId: 'task-3',
+          taskTitle: 'Ôn Giải tích',
+          result: 'partial',
+          proposedMinutes: 60,
+          missingMinutes: 60,
+        },
+      ],
+    });
+    replan.mockResolvedValue(
+      replanResponse(proposal, [
+        { code: 'CANNOT_FIT_DEADLINE', message: 'Không đủ thời gian trống trước hạn chót' },
+      ]),
+    );
+    confirm.mockResolvedValue(
+      confirmResult({
+        savedSlots: [confirmResult().savedSlots[0]!],
+        removedSlotIds: ['week-slot-4', 'week-slot-1'],
+      }),
+    );
+    renderPage();
+    const preview = await submitBusyAndWaitForPreview();
+
+    expect(within(preview).getByText('Dời 1 khung, gỡ 1 khung')).toBeInTheDocument();
+    const removedBox = within(preview).getByLabelText('Gỡ khỏi lịch');
+    expect(removedBox).toHaveAttribute('data-variant', 'old');
+    expect(within(removedBox).getByText('Thứ Sáu 08:00-09:00 · 06/11')).toBeInTheDocument();
+    expect(within(preview).getByText('Không có khung thay thế')).toBeInTheDocument();
+
+    // Mọi khung cũ hiện trong xem trước đúng bằng các khung confirm gỡ
+    const shownOld = within(preview)
+      .getAllByText(/· \d{2}\/\d{2}$/)
+      .filter((node) => node.closest('[data-variant="old"]'))
+      .map((node) => node.textContent);
+    expect(shownOld.sort()).toEqual(['Thứ Năm 21:00-22:00 · 05/11', 'Thứ Sáu 08:00-09:00 · 06/11']);
+
+    fireEvent.click(within(preview).getByRole('button', { name: 'Chấp nhận thay đổi' }));
+    await screen.findByRole('heading', { name: 'Lịch tuần' });
+    expect(screen.getByTestId('calendar-notice')).toHaveTextContent(
+      'Đã áp dụng lịch mới: lưu 1 khung giờ học vào lịch tuần, gỡ 2 khung cũ.',
+    );
+    expect(screen.getByTestId('calendar-notice')).not.toHaveTextContent('có thêm');
+  });
+
+  it('beyond_range không có cảnh báo: hiện thông tin phần ngoài 7 ngày, không báo thiếu thời gian', async () => {
+    replan.mockResolvedValue(
+      replanResponse(
+        replanProposal({
+          taskResults: [
+            {
+              taskId: 'task-1',
+              taskTitle: 'Nộp báo cáo yêu cầu',
+              result: 'beyond_range',
+              proposedMinutes: 60,
+              missingMinutes: 60,
+            },
+          ],
+        }),
+      ),
+    );
+    renderPage();
+    const preview = await submitBusyAndWaitForPreview();
+
+    expect(
+      within(preview).queryByText('Một số việc chưa xếp đủ thời lượng trước hạn chót'),
+    ).not.toBeInTheDocument();
+    expect(
+      within(preview).getByText(
+        'Phần thời lượng còn lại nằm ngoài 7 ngày tới, sẽ được xếp ở lần sau',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(preview).getByText('Nộp báo cáo yêu cầu: Còn 1 giờ chưa xếp'),
+    ).toBeInTheDocument();
+  });
+
+  it('buổi vừa bắt đầu sau khi mở trang vẫn hiện khi mở hộp thoại (đọc giờ lúc mở)', async () => {
+    // Mở trang lúc 08:55 giờ Việt Nam, buổi bắt đầu 09:00
+    vi.setSystemTime(new Date('2026-11-05T01:55:00.000Z'));
+    vi.mocked(schedulerApi.getWeekSchedule).mockResolvedValue({
+      ...WEEK,
+      studySlots: [
+        ...WEEK.studySlots,
+        {
+          id: 'week-slot-9',
+          taskId: 'task-3',
+          taskTitle: 'Ôn Giải tích sáng',
+          startsAt: '2026-11-05T02:00:00.000Z',
+          endsAt: '2026-11-05T03:00:00.000Z',
+          status: 'scheduled',
+        },
+      ],
+    });
+    renderPage();
+    await screen.findByRole('tab', { name: 'Đã xếp · 3' });
+
+    // 09:05 mới bấm "Bỏ lỡ buổi học"
+    vi.setSystemTime(new Date('2026-11-05T02:05:00.000Z'));
+    const trigger = screen.getByRole('button', { name: 'Báo việc phát sinh' });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'Báo việc phát sinh' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Bỏ lỡ buổi học' }));
+
+    expect(within(dialog).getByRole('radio', { name: /Ôn Giải tích sáng/ })).toBeInTheDocument();
+  });
+
+  it('khung trùng sự kiện cố định ("Cần xếp lại") không có trong danh sách báo lỡ', async () => {
+    vi.mocked(schedulerApi.getWeekSchedule).mockResolvedValue({
+      ...WEEK,
+      // GET /api/schedule/week không trả needsReschedule; sự kiện này giao khung Thứ Tư 20:00
+      fixedEvents: [
+        { id: 'f-1', startsAt: '2026-11-04T13:30:00.000Z', endsAt: '2026-11-04T15:00:00.000Z' },
+      ],
+    });
+    renderPage();
+    const dialog = await openReportModal();
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Bỏ lỡ buổi học' }));
+
+    expect(within(dialog).queryByRole('radio', { name: /Thứ Tư 04\/11/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: /Thứ Ba 03\/11/ })).toBeInTheDocument();
+  });
+
+  it('409 rồi tính lại lỗi mạng: giữ nút "Tính lại", khóa Chấp nhận, thử lại không tạo thêm sự kiện', async () => {
+    confirm.mockRejectedValueOnce(
+      new ApiError('Lịch đã thay đổi, đề xuất đã được cập nhật', 409, 'CONFLICT', [
+        { field: 'proposalId', issue: 'schedule_changed' },
+      ]),
+    );
+    renderPage();
+    const preview = await submitBusyAndWaitForPreview();
+    replan.mockRejectedValueOnce(new ApiError('Failed to fetch', 0, 'NETWORK_ERROR'));
+
+    fireEvent.click(within(preview).getByRole('button', { name: 'Chấp nhận thay đổi' }));
+
+    expect(
+      await within(preview).findByText(
+        /Lượt đề xuất cũ đã đóng và chưa tính lại được đề xuất mới\. Không kết nối được máy chủ/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(preview).getByRole('button', { name: 'Chấp nhận thay đổi' })).toBeDisabled();
+
+    replan.mockResolvedValue(replanResponse(replanProposal({ id: 'replan-3' })));
+    fireEvent.click(within(preview).getByRole('button', { name: 'Tính lại' }));
+
+    await waitFor(() =>
+      expect(within(preview).getByRole('button', { name: 'Chấp nhận thay đổi' })).toBeEnabled(),
+    );
+    expect(within(preview).queryByRole('button', { name: 'Tính lại' })).not.toBeInTheDocument();
+    expect(reportBusy).toHaveBeenCalledTimes(1);
+    expect(replan).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(within(preview).getByRole('button', { name: 'Chấp nhận thay đổi' }));
+    await screen.findByRole('heading', { name: 'Lịch tuần' });
+    expect(confirm).toHaveBeenLastCalledWith('replan-3', 'accept', undefined);
+  });
+
+  it('CTA "Chọn giờ bù" ở thẻ Buổi đã lỡ mở luồng báo lỡ, chọn sẵn buổi đã lỡ', async () => {
+    renderPage();
+    await screen.findByRole('tab', { name: 'Đã xếp · 2' });
+    const missedCard = screen.getByRole('region', { name: 'Buổi đã lỡ' });
+    const cta = within(missedCard).getByRole('button', { name: /Chọn giờ bù/ });
+    await waitFor(() => expect(cta).toBeEnabled());
+
+    fireEvent.click(cta);
+
+    const dialog = screen.getByRole('dialog', { name: 'Báo việc phát sinh' });
+    expect(within(dialog).getByRole('radio', { name: 'Bỏ lỡ buổi học' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(dialog).getByRole('radio', { name: /Thứ Ba 03\/11/ })).toBeChecked();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: MISSED_SUBMIT }));
+    await screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
+    expect(reportMissed).toHaveBeenCalledWith('week-slot-2');
+  });
+});
+
+/**
+ * Dùng máy chủ giả (schedulerMock) thay cho spy từng lệnh, để đọc lại lịch tuần thật sau khi Hủy
+ * hoặc đóng xem trước: báo bận và báo lỡ là thao tác ghi có hiệu lực ngay (docs/api.md), chỉ khung
+ * giờ học mới chờ xác nhận (BR-03).
+ */
+describe('Luồng tái xếp đọc lại dữ liệu sau khi Hủy hoặc đóng (máy chủ giả)', () => {
+  let api: ReturnType<typeof createSchedulerApi>;
+  const MOCK_WEEK_START = '2026-11-22T17:00:00.000Z';
+  const MOCK_SLOT = 'b2b2b2b2-0000-4000-8000-000000000001'; // Ôn chương 2 Xác suất, 25/11 20:00–21:30
+
+  beforeEach(() => {
+    api = createSchedulerApi(
+      createSchedulerMockHttpClient(
+        createSchedulerMockServer(() => 'default'),
+        0,
+      ),
+    );
+    for (const name of Object.keys(api) as Array<keyof typeof api>) {
+      vi.spyOn(schedulerApi, name).mockImplementation(api[name] as never);
+    }
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function openFromPage() {
+    const trigger = await screen.findByRole('button', { name: 'Báo việc phát sinh' });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+    return screen.getByRole('dialog', { name: 'Báo việc phát sinh' });
+  }
+
+  it('báo bận rồi Hủy bỏ: sự kiện cố định vẫn còn, khung giờ học giữ nguyên', async () => {
+    // Thứ Tư 25/11/2026 10:00 giờ Việt Nam
+    vi.setSystemTime(new Date('2026-11-25T03:00:00.000Z'));
+    const before = await api.getWeekSchedule(MOCK_WEEK_START);
+    renderPage();
+    const dialog = await openFromPage();
+    fireEvent.change(within(dialog).getByLabelText(/^Ngày/), { target: { value: '2026-11-25' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Từ/), { target: { value: '20:00' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Đến/), { target: { value: '21:00' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: BUSY_SUBMIT }));
+    const preview = await screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
+
+    fireEvent.click(within(preview).getByRole('button', { name: 'Hủy bỏ' }));
+    expect(await screen.findByText(/Khoảng bận vừa báo vẫn được lưu/)).toBeInTheDocument();
+
+    const after = await api.getWeekSchedule(MOCK_WEEK_START);
+    expect(after.fixedEvents).toHaveLength(before.fixedEvents.length + 1);
+    expect(after.fixedEvents).toContainEqual(
+      expect.objectContaining({
+        startsAt: '2026-11-25T13:00:00.000Z',
+        endsAt: '2026-11-25T14:00:00.000Z',
+      }),
+    );
+    expect(after.studySlots).toEqual(before.studySlots);
+  });
+
+  it('báo lỡ rồi đóng xem trước: buổi đã thành "Bỏ lỡ", chưa có khung giờ bù', async () => {
+    // Thứ Tư 25/11/2026 21:00 giờ Việt Nam, buổi 20:00 đã bắt đầu
+    vi.setSystemTime(new Date('2026-11-25T14:00:00.000Z'));
+    renderPage();
+    const dialog = await openFromPage();
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Bỏ lỡ buổi học' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Xác suất/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: MISSED_SUBMIT }));
+    const preview = await screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
+    expect(within(preview).getByTestId('replan-saved-note')).toHaveTextContent(
+      'Buổi học đã được ghi nhận "Bỏ lỡ".',
+    );
+
+    fireEvent.click(within(preview).getByRole('button', { name: 'Đóng hộp thoại' }));
+    expect(
+      screen.getByText(
+        'Chưa áp dụng đề xuất. Buổi học vẫn ở trạng thái "Bỏ lỡ", chưa thêm khung giờ bù.',
+      ),
+    ).toBeInTheDocument();
+
+    const after = await api.getWeekSchedule(MOCK_WEEK_START);
+    expect(after.studySlots.find((slot) => slot.id === MOCK_SLOT)?.status).toBe('missed');
+    expect(after.studySlots.filter((slot) => slot.status === 'scheduled')).toEqual([]);
   });
 });

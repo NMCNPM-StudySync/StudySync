@@ -68,6 +68,11 @@ export function createSchedulerApi(http: SchedulerHttpClient) {
       return {
         weekStart: data?.weekStart ?? weekStart,
         weekEnd: data?.weekEnd ?? weekStart,
+        fixedEvents: (data?.fixedEvents ?? []).map(({ id, startsAt, endsAt }) => ({
+          id,
+          startsAt,
+          endsAt,
+        })),
         tasks: data?.tasks ?? [],
         studySlots: data?.studySlots ?? [],
       };

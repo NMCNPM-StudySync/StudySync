@@ -2,19 +2,22 @@
  * Luồng tái xếp lịch học đột xuất (US-19, US-20, US-21) trên trang Xếp lịch tự động.
  *
  * 1. Nút "Báo việc phát sinh" mở modal với hai lựa chọn:
- *    - "Báo bận đột xuất": chọn khoảng thời gian bận → lưu thành sự kiện cố định (POST /api/events)
- *      → POST /api/scheduler/replan.
- *    - "Bỏ lỡ buổi học": chọn khung đã lỡ → POST /api/scheduler/missed-session.
- * 2. Modal "Xem trước thay đổi": lịch cũ màu xám gạch ngang, lịch mới màu xanh nổi bật.
+ *    - "Báo bận đột xuất": chọn khoảng thời gian bận → lưu ngay thành sự kiện cố định
+ *      (POST /api/events) → POST /api/scheduler/replan.
+ *    - "Bỏ lỡ buổi học": chọn khung đã lỡ → POST /api/scheduler/missed-session (ghi nhận "Bỏ lỡ" ngay).
+ *    Theo docs/api.md, báo bận và báo lỡ là thao tác ghi độc lập, có hiệu lực ngay khi gửi; nút gửi,
+ *    hộp thoại xem trước và thông báo sau khi Hủy đều nói rõ phần nào đã được lưu.
+ * 2. Modal "Xem trước thay đổi": lịch cũ màu xám gạch ngang, lịch mới màu xanh nổi bật; liệt kê đủ
+ *    các khung sẽ bị gỡ (proposal.removedSlots, cùng quy tắc với removedSlotIds của confirm).
  *    - "Chấp nhận thay đổi": POST /api/scheduler/confirm (accept) → về trang Lịch tuần kèm thông báo.
- *    - "Hủy bỏ": POST /api/scheduler/confirm (reject), lịch giữ nguyên.
- *    - Đóng modal (X, Esc) hoặc rời trang: không gọi API, lượt vẫn chờ, lịch không đổi.
- *    Lịch tuần chỉ đổi khi chấp nhận (BR-03); khung mới không đè lịch cố định (BR-01).
+ *    - "Hủy bỏ": POST /api/scheduler/confirm (reject), khung giờ học giữ nguyên.
+ *    - Đóng modal (X, Esc) hoặc rời trang: không gọi API, lượt vẫn chờ, khung giờ học không đổi.
+ *    Khung giờ học chỉ đổi khi chấp nhận (BR-03); khung mới không đè lịch cố định (BR-01).
  *
  * Issue #200 — Module TV3
  */
-import { useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import { useImperativeHandle, useState } from 'react';
+import type { FormEvent, ReactNode, Ref } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, InputField, Modal } from '../../../components/ui';
 import { ApiError } from '../../../services/apiClient';
@@ -31,16 +34,19 @@ import {
   BUSY_TITLE_MAX_LENGTH,
   DEFAULT_BUSY_TITLE,
   buildChangeRows,
-  describeTaskResult,
+  describeAcceptResult,
   displayTaskTitle,
   formatShortDate,
   formatSlotRange,
+  formatTimeRange,
   formatWeekdayShortDate,
   missableSlots,
   slotMinutes,
+  splitTaskResults,
   summarizeChanges,
   validateBusyForm,
 } from '../scheduler-view-model';
+import type { ChangeRow } from '../scheduler-view-model';
 import { toVietnamDateString } from '../../../utils/vietnam-time';
 import { InfoIcon, SlotTag } from './ProposalPreview';
 
@@ -74,16 +80,28 @@ interface PreviewState {
   missedSlot: StudySlot | null;
   /** Cảnh báo kèm lượt đề xuất, ví dụ CANNOT_FIT_DEADLINE. */
   warning: string | null;
+  /**
+   * Lượt đã bị backend đóng (409) nhưng tính lại chưa thành công: không cho chấp nhận,
+   * chỉ cho "Tính lại" (gọi lại đúng endpoint tạo lượt, không lưu lại khoảng bận).
+   */
+  stale: boolean;
 }
 
 type Outcome = { kind: 'preview'; preview: PreviewState } | { kind: 'done'; notice: ReplanNotice };
 
-const NO_CHANGE_NOTICE: ReplanNotice = {
-  tone: 'info',
-  text: 'Chưa áp dụng thay đổi nào. Lịch học của bạn được giữ nguyên.',
+/** Phần đã được lưu ngay khi báo, không bị "Hủy bỏ" hoàn tác. */
+const SAVED_PART: Record<Source['kind'], string> = {
+  replan: 'Khoảng bận vừa báo vẫn được lưu trong lịch cố định.',
+  missed: 'Buổi học vẫn ở trạng thái "Bỏ lỡ", chưa thêm khung giờ bù.',
 };
 
-/** Gọi lại endpoint tạo lượt và quy về: có lượt cần xem trước, hoặc kết thúc kèm thông báo. */
+/** Thông báo khi đóng hoặc hủy xem trước: nói rõ phần giữ nguyên và phần đã lưu. */
+function keptNotice(source: Source, lead: string): ReplanNotice {
+  const kept = source.kind === 'replan' ? ' Khung giờ học giữ nguyên.' : '';
+  return { tone: 'info', text: `${lead}${kept} ${SAVED_PART[source.kind]}` };
+}
+
+/** Gọi endpoint tạo lượt và quy về: có lượt cần xem trước, hoặc kết thúc kèm thông báo. */
 async function requestProposal(source: Source): Promise<Outcome> {
   if (source.kind === 'replan') {
     const response = await schedulerApi.replan();
@@ -99,21 +117,24 @@ async function requestProposal(source: Source): Promise<Outcome> {
       };
     }
     if (proposal.slots.length === 0) {
-      const reasons = proposal.taskResults
-        .map(describeTaskResult)
-        .filter((text): text is string => text !== null);
+      const notes = splitTaskResults(proposal.taskResults);
+      const cannotFit = warning !== null || notes.deadline.length > 0;
       return {
         kind: 'done',
         notice: {
-          tone: 'warning',
+          tone: cannotFit ? 'warning' : 'info',
           text: [
             warning ?? 'Đã lưu khoảng bận nhưng không tìm được khung giờ học mới.',
-            ...reasons,
+            ...notes.deadline,
+            ...notes.beyondRange,
           ].join(' '),
         },
       };
     }
-    return { kind: 'preview', preview: { source, proposal, missedSlot: null, warning } };
+    return {
+      kind: 'preview',
+      preview: { source, proposal, missedSlot: null, warning, stale: false },
+    };
   }
 
   const response = await schedulerApi.reportMissed(source.slotId);
@@ -131,7 +152,13 @@ async function requestProposal(source: Source): Promise<Outcome> {
   }
   return {
     kind: 'preview',
-    preview: { source, proposal, missedSlot: response.data.missedSlot, warning: null },
+    preview: {
+      source,
+      proposal,
+      missedSlot: response.data.missedSlot,
+      warning: null,
+      stale: false,
+    },
   };
 }
 
@@ -196,24 +223,41 @@ function Arrow() {
   );
 }
 
+/** Mở luồng từ chỗ khác trên trang, ví dụ CTA "Chọn giờ bù" ở thẻ "Buổi đã lỡ". */
+export interface ReplanFlowHandle {
+  /** Mở modal ở chế độ "Bỏ lỡ buổi học"; chọn sẵn khung nếu truyền slotId. */
+  openMissed: (slotId?: string) => void;
+}
+
 export interface ReplanFlowProps {
-  /** Khung của tuần hiện tại (GET /api/schedule/week). */
+  ref?: Ref<ReplanFlowHandle>;
+  /** Khung của tuần hiện tại (GET /api/schedule/week), đã gắn needsReschedule. */
   weekSlots: readonly StudySlot[];
-  /** Giờ hiện tại dạng ISO UTC. */
-  nowIso: string;
+  /** Lịch tuần đang tải lại (ví dụ vừa sang tuần mới). */
+  weekLoading?: boolean;
+  /**
+   * Đọc giờ hiện tại mỗi lần mở luồng (ISO UTC). Trang dùng lời gọi này để tải lại lịch tuần
+   * nếu đã sang tuần mới.
+   */
+  refreshNow: () => string;
   taskById: ReadonlyMap<string, SchedulerTask>;
+  /** Việc chưa hoàn thành; null khi chưa tải được danh sách việc. */
+  openTaskIds: ReadonlySet<string> | null;
   /** Có thao tác khác đang chạy trên trang thì khóa nút mở luồng. */
   disabled?: boolean;
   /** Hiện thông báo trên trang khi luồng kết thúc mà không chuyển trang. */
   onNotice: (notice: ReplanNotice) => void;
-  /** Dữ liệu tuần có thể đã đổi (khung vừa thành "Bỏ lỡ"), trang cần tải lại. */
+  /** Dữ liệu tuần đã đổi (sự kiện cố định mới, khung vừa thành "Bỏ lỡ"), trang cần tải lại. */
   onWeekChanged: () => void;
 }
 
 export function ReplanFlow({
+  ref,
   weekSlots,
-  nowIso,
+  weekLoading = false,
+  refreshNow,
   taskById,
+  openTaskIds,
   disabled = false,
   onNotice,
   onWeekChanged,
@@ -222,6 +266,8 @@ export function ReplanFlow({
 
   // Modal báo việc phát sinh
   const [reportOpen, setReportOpen] = useState(false);
+  /** Giờ lúc mở modal, dùng để lọc khung đã đến giờ (không dùng giờ lúc trang mount). */
+  const [openedAtIso, setOpenedAtIso] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('busy');
   const [busyTitle, setBusyTitle] = useState(DEFAULT_BUSY_TITLE);
   const [busyDate, setBusyDate] = useState('');
@@ -231,7 +277,10 @@ export function ReplanFlow({
     Partial<Record<'title' | 'date' | 'startTime' | 'endTime' | 'slot', string>>
   >({});
   const [missedSlotId, setMissedSlotId] = useState<string | null>(null);
-  /** Khoảng bận đã lưu nhưng replan lỗi: bấm lại chỉ gọi replan, không tạo trùng sự kiện. */
+  /**
+   * Khoảng bận đã lưu nhưng replan lỗi: bấm lại chỉ gọi replan, không tạo trùng sự kiện.
+   * Giữ cả khi đóng rồi mở lại modal, đến khi replan thành công.
+   */
   const [busySaved, setBusySaved] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
@@ -239,27 +288,45 @@ export function ReplanFlow({
   // Modal xem trước
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [makeupChoice, setMakeupChoice] = useState<string | null>(null);
-  const [pendingAction, setPendingAction] = useState<ConfirmAction | null>(null);
+  const [pendingAction, setPendingAction] = useState<ConfirmAction | 'recompute' | null>(null);
   const [previewNotice, setPreviewNotice] = useState<ReplanNotice | null>(null);
 
-  const candidates = missableSlots(weekSlots, nowIso);
+  const candidates = openedAtIso ? missableSlots(weekSlots, openedAtIso, openTaskIds) : [];
 
-  const openReport = () => {
-    setMode('busy');
-    setBusyTitle(DEFAULT_BUSY_TITLE);
-    setBusyDate(toInputDate(nowIso));
-    setBusyStart('');
-    setBusyEnd('');
+  const openReport = (nextMode: Mode = 'busy', slotId: string | null = null) => {
+    const now = refreshNow();
+    setOpenedAtIso(now);
     setFieldErrors({});
-    setMissedSlotId(null);
-    setBusySaved(false);
     setReportError(null);
+    if (busySaved) {
+      // Khoảng bận đã lưu: mở lại đúng biểu mẫu cũ để chỉ tính lại lịch
+      setMode('busy');
+    } else {
+      setMode(nextMode);
+      setBusyTitle(DEFAULT_BUSY_TITLE);
+      setBusyDate(toInputDate(now));
+      setBusyStart('');
+      setBusyEnd('');
+      // Chỉ chọn sẵn khung còn báo lỡ được ở thời điểm mở
+      const selectable = missableSlots(weekSlots, now, openTaskIds).some((s) => s.id === slotId);
+      setMissedSlotId(selectable ? slotId : null);
+    }
     setReportOpen(true);
   };
+
+  useImperativeHandle(ref, () => ({
+    openMissed: (slotId?: string) => openReport('missed', slotId ?? null),
+  }));
 
   const closeReport = () => {
     if (submitting) return;
     setReportOpen(false);
+    if (busySaved) {
+      onNotice({
+        tone: 'info',
+        text: 'Khoảng bận đã được lưu vào lịch cố định nhưng chưa tính lại lịch học. Mở lại "Báo việc phát sinh" để tính lại.',
+      });
+    }
   };
 
   const showPreview = (next: PreviewState, notice: ReplanNotice | null = null) => {
@@ -298,6 +365,8 @@ export function ReplanFlow({
             endsAt: checked.endsAt,
           });
           setBusySaved(true);
+          // Sự kiện cố định mới có thể làm khung thành "Cần xếp lại"
+          onWeekChanged();
         } catch (error: unknown) {
           setReportError(toErrorMessage(error, 'Không thể lưu khoảng bận. Vui lòng thử lại.'));
           setSubmitting(false);
@@ -317,6 +386,7 @@ export function ReplanFlow({
     setSubmitting(true);
     try {
       const outcome = await requestProposal(source);
+      setBusySaved(false);
       setReportOpen(false);
       if (source.kind === 'missed') onWeekChanged();
       finish(outcome);
@@ -331,16 +401,57 @@ export function ReplanFlow({
     }
   };
 
-  /** Đóng xem trước mà không gọi API: lượt vẫn chờ, lịch không đổi (BR-03). */
+  /** Đóng xem trước mà không gọi API: lượt vẫn chờ, khung giờ học không đổi (BR-03). */
   const closePreview = () => {
-    if (pendingAction) return;
+    if (!preview || pendingAction) return;
     setPreview(null);
-    onNotice(NO_CHANGE_NOTICE);
+    onNotice(keptNotice(preview.source, 'Chưa áp dụng đề xuất.'));
+  };
+
+  /** Gọi lại endpoint tạo lượt sau khi lượt cũ bị đóng (409). Không lưu lại khoảng bận. */
+  const recompute = async (source: Source, carried: ReplanNotice | null) => {
+    try {
+      const outcome = await requestProposal(source);
+      if (outcome.kind === 'preview') {
+        showPreview(outcome.preview, carried);
+      } else {
+        setPreview(null);
+        onNotice(outcome.notice);
+      }
+    } catch (retryError: unknown) {
+      setPreview((current) => (current ? { ...current, stale: true } : current));
+      setPreviewNotice({
+        tone: 'error',
+        text: `Lượt đề xuất cũ đã đóng và chưa tính lại được đề xuất mới. ${toErrorMessage(
+          retryError,
+          'Vui lòng thử lại.',
+        )}`,
+      });
+    }
+  };
+
+  const handleRecompute = async () => {
+    if (!preview || pendingAction) return;
+    setPendingAction('recompute');
+    setPreviewNotice(null);
+    try {
+      await recompute(preview.source, null);
+    } finally {
+      setPendingAction(null);
+    }
   };
 
   const handleConfirm = async (action: ConfirmAction) => {
     if (!preview || pendingAction) return;
     const { proposal, source } = preview;
+    if (preview.stale) {
+      // Lượt đã bị backend đóng: không còn gì để chấp nhận hay hủy
+      if (action === 'reject') {
+        setPreview(null);
+        onNotice(keptNotice(source, 'Đã hủy đề xuất.'));
+      }
+      return;
+    }
     const slotId = action === 'accept' && proposal.kind === 'makeup' ? makeupChoice : null;
     if (action === 'accept' && proposal.kind === 'makeup' && !slotId) {
       setPreviewNotice({ tone: 'error', text: 'Vui lòng chọn một khung giờ bù.' });
@@ -352,16 +463,18 @@ export function ReplanFlow({
       const result = await schedulerApi.confirmProposal(proposal.id, action, slotId ?? undefined);
       setPreview(null);
       if (action === 'accept') {
+        const previewed = new Set(proposal.removedSlots.map((slot) => slot.id));
+        const unexpected = result.removedSlotIds.some((id) => !previewed.has(id));
         navigate('/calendar', {
           state: {
             importNotice: {
-              tone: 'success',
-              message: `Đã áp dụng lịch mới: lưu ${result.savedSlots.length} khung giờ học vào lịch tuần.`,
+              tone: unexpected ? 'warning' : 'success',
+              message: describeAcceptResult(proposal, result),
             },
           },
         });
       } else {
-        onNotice({ tone: 'info', text: 'Đã hủy thay đổi. Lịch học của bạn được giữ nguyên.' });
+        onNotice(keptNotice(source, 'Đã hủy đề xuất.'));
       }
     } catch (error: unknown) {
       const issue = getProposalConflictIssue(error);
@@ -369,29 +482,15 @@ export function ReplanFlow({
         issue !== undefined || (error instanceof ApiError && error.isNotFound === true);
       if (action === 'accept' && (issue === 'schedule_changed' || issue === 'proposal_expired')) {
         // Lượt đã cũ, server không lưu gì: tự tính lại và hiện đề xuất mới trên cùng màn hình
-        const carried: ReplanNotice = {
+        await recompute(source, {
           tone: 'info',
           text: toErrorMessage(error, 'Lịch đã thay đổi, đề xuất đã được cập nhật'),
-        };
-        try {
-          const outcome = await requestProposal(source);
-          if (outcome.kind === 'preview') {
-            showPreview(outcome.preview, carried);
-          } else {
-            setPreview(null);
-            onNotice(outcome.notice);
-          }
-        } catch (retryError: unknown) {
-          setPreviewNotice({
-            tone: 'error',
-            text: toErrorMessage(retryError, 'Không thể cập nhật đề xuất. Vui lòng thử lại.'),
-          });
-        }
+        });
       } else if (isClosed) {
         setPreview(null);
         onNotice(
           action === 'reject'
-            ? { tone: 'info', text: 'Đề xuất đã đóng. Lịch học của bạn được giữ nguyên.' }
+            ? keptNotice(source, 'Đề xuất đã đóng.')
             : { tone: 'error', text: 'Lượt đề xuất này đã đóng. Vui lòng báo lại việc phát sinh.' },
         );
       } else {
@@ -413,12 +512,19 @@ export function ReplanFlow({
         : 'text-brand-slate hover:text-brand-navy',
     ].join(' ');
 
+  const submitLabel =
+    mode === 'missed'
+      ? 'Ghi nhận bỏ lỡ và xem khung bù'
+      : busySaved
+        ? 'Tính lại lịch'
+        : 'Lưu khoảng bận và xem đề xuất';
+
   return (
     <>
       <Button
         variant="secondary"
         className="h-11"
-        onClick={openReport}
+        onClick={() => openReport()}
         disabled={disabled || reportOpen || preview !== null}
       >
         Báo việc phát sinh
@@ -437,7 +543,7 @@ export function ReplanFlow({
               Đóng
             </Button>
             <Button type="submit" form="replan-report-form" isLoading={submitting}>
-              {mode === 'busy' && busySaved ? 'Tính lại lịch' : 'Xem lịch đề xuất'}
+              {submitLabel}
             </Button>
           </>
         }
@@ -478,8 +584,9 @@ export function ReplanFlow({
           {mode === 'busy' ? (
             <div className="flex flex-col gap-3">
               <p className="text-brand-slate">
-                Khoảng bận được lưu như một sự kiện cố định. Các khung giờ học bị trùng sẽ được đề
-                xuất dời sang giờ khác.
+                {busySaved
+                  ? 'Khoảng bận này đã được lưu vào lịch cố định. Bấm "Tính lại lịch" để xem đề xuất dời các khung giờ học bị trùng.'
+                  : 'Khoảng bận được lưu ngay vào lịch cố định khi bạn gửi. Sau đó hệ thống đề xuất dời các khung giờ học bị trùng; khung giờ học chỉ đổi khi bạn chấp nhận.'}
               </p>
               <InputField
                 id="busy-title"
@@ -528,10 +635,15 @@ export function ReplanFlow({
           ) : (
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 text-brand-slate">
-                Chọn buổi học bạn đã lỡ. Hệ thống sẽ đề xuất tối đa 2 khung giờ bù không đè lịch cố
-                định.
+                Chọn buổi học bạn đã lỡ. Buổi được ghi nhận "Bỏ lỡ" ngay khi bạn gửi; hệ thống đề
+                xuất tối đa 2 khung giờ bù không đè lịch cố định và chỉ thêm vào lịch khi bạn chấp
+                nhận.
               </legend>
-              {candidates.length === 0 ? (
+              {weekLoading ? (
+                <p className="rounded-lg border border-brand-borderDefault bg-brand-bg px-4 py-3 text-brand-muted">
+                  Đang tải lịch tuần...
+                </p>
+              ) : candidates.length === 0 ? (
                 <p className="rounded-lg border border-brand-borderDefault bg-brand-bg px-4 py-3 text-brand-muted">
                   Tuần này chưa có buổi học nào đã đến giờ để báo lỡ.
                 </p>
@@ -560,7 +672,7 @@ export function ReplanFlow({
                       </span>
                       <span className="text-brand-slate">
                         {formatWeekdayShortDate(slot.startsAt)} ·{' '}
-                        {formatSlotRange(slot.startsAt, slot.endsAt)}
+                        {formatTimeRange(slot.startsAt, slot.endsAt)}
                         {slot.status === 'missed' ? ' · Đã báo lỡ, tìm lại khung bù' : ''}
                       </span>
                     </span>
@@ -596,6 +708,7 @@ export function ReplanFlow({
           notice={previewNotice}
           onAccept={() => void handleConfirm('accept')}
           onReject={() => void handleConfirm('reject')}
+          onRecompute={() => void handleRecompute()}
           onClose={closePreview}
         />
       )}
@@ -614,10 +727,11 @@ interface ReplanPreviewModalProps {
   taskById: ReadonlyMap<string, SchedulerTask>;
   makeupChoice: string | null;
   onChooseMakeup: (slotId: string) => void;
-  pendingAction: ConfirmAction | null;
+  pendingAction: ConfirmAction | 'recompute' | null;
   notice: ReplanNotice | null;
   onAccept: () => void;
   onReject: () => void;
+  onRecompute: () => void;
   onClose: () => void;
 }
 
@@ -627,6 +741,31 @@ const previewNoticeClasses: Record<ReplanNoticeTone, string> = {
   error: 'border-brand-alertText/20 bg-brand-alert text-brand-alertText',
   warning: 'border-brand-warningText/20 bg-brand-warning text-brand-warningText',
 };
+
+/** Phần đã lưu ngay khi báo, nhắc trong hộp thoại xem trước. */
+const SAVED_NOTE: Record<Source['kind'], string> = {
+  replan:
+    'Khoảng bận đã được lưu vào lịch cố định. "Hủy bỏ" chỉ bỏ đề xuất dời khung giờ học, không xóa khoảng bận.',
+  missed:
+    'Buổi học đã được ghi nhận "Bỏ lỡ". "Hủy bỏ" chỉ bỏ các khung giờ bù đề xuất, buổi vẫn ở trạng thái "Bỏ lỡ".',
+};
+
+/** Dòng khung cũ bị gỡ mà không có khung thay thế. */
+function RemovedRow({ row }: { row: Extract<ChangeRow, { kind: 'remove' }> }) {
+  return (
+    <li className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <SlotBox
+        variant="old"
+        label="Gỡ khỏi lịch"
+        title={displayTaskTitle(row.replaced.taskTitle)}
+        startsAt={row.replaced.startsAt}
+        endsAt={row.replaced.endsAt}
+      />
+      <Arrow />
+      <SlotBox variant="empty" label="Không có khung thay thế" />
+    </li>
+  );
+}
 
 /** Modal "Xem trước thay đổi": so sánh lịch cũ (xám, gạch ngang) và lịch mới (xanh). */
 function ReplanPreviewModal({
@@ -638,15 +777,18 @@ function ReplanPreviewModal({
   notice,
   onAccept,
   onReject,
+  onRecompute,
   onClose,
 }: ReplanPreviewModalProps) {
-  const { proposal, missedSlot, warning } = preview;
+  const { proposal, missedSlot, warning, source, stale } = preview;
   const isMakeup = proposal.kind === 'makeup';
   const isBusy = pendingAction !== null;
   const rows = buildChangeRows(proposal);
-  const reasons = proposal.taskResults
-    .map(describeTaskResult)
-    .filter((text): text is string => text !== null);
+  const removedRows = rows.filter(
+    (row): row is Extract<ChangeRow, { kind: 'remove' }> => row.kind === 'remove',
+  );
+  const makeupRows = rows.filter((row) => row.slot !== null);
+  const notes = splitTaskResults(proposal.taskResults);
 
   const dueTag = (slot: ProposalSlot) => {
     const task = slot.taskId ? taskById.get(slot.taskId) : undefined;
@@ -674,7 +816,7 @@ function ReplanPreviewModal({
           <Button
             onClick={onAccept}
             isLoading={pendingAction === 'accept'}
-            disabled={isBusy || (isMakeup && !makeupChoice)}
+            disabled={isBusy || stale || (isMakeup && !makeupChoice)}
           >
             Chấp nhận thay đổi
           </Button>
@@ -697,13 +839,30 @@ function ReplanPreviewModal({
           </span>
         </div>
 
+        <p
+          data-testid="replan-saved-note"
+          className="rounded-lg border border-brand-borderDefault bg-brand-bg px-4 py-3 text-brand-slate"
+        >
+          {SAVED_NOTE[source.kind]}
+        </p>
+
         {notice && (
-          <p
+          <div
             role={notice.tone === 'error' ? 'alert' : 'status'}
-            className={`rounded-lg border px-4 py-3 ${previewNoticeClasses[notice.tone]}`}
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 ${previewNoticeClasses[notice.tone]}`}
           >
-            {notice.text}
-          </p>
+            <span>{notice.text}</span>
+            {stale && (
+              <Button
+                variant="secondary"
+                onClick={onRecompute}
+                isLoading={pendingAction === 'recompute'}
+                disabled={isBusy}
+              >
+                Tính lại
+              </Button>
+            )}
+          </div>
         )}
 
         {isMakeup ? (
@@ -721,7 +880,8 @@ function ReplanPreviewModal({
             )}
             <Arrow />
             <div role="radiogroup" aria-label="Chọn khung giờ bù" className="flex flex-col gap-2">
-              {rows.map(({ slot }, index) => {
+              {makeupRows.map(({ slot }, index) => {
+                if (!slot) return null;
                 const checked = makeupChoice === slot.id;
                 return (
                   <button
@@ -730,7 +890,7 @@ function ReplanPreviewModal({
                     role="radio"
                     aria-checked={checked}
                     onClick={() => onChooseMakeup(slot.id)}
-                    disabled={isBusy}
+                    disabled={isBusy || stale}
                     className={[
                       'rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary',
                       checked ? 'ring-2 ring-brand-mintText' : 'opacity-80 hover:opacity-100',
@@ -755,41 +915,58 @@ function ReplanPreviewModal({
           </div>
         ) : (
           <ul className="flex flex-col gap-3">
-            {rows.map(({ slot, replaced }) => (
-              <li
-                key={slot.id}
-                className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
-              >
-                {replaced ? (
+            {rows.map((row) =>
+              row.kind === 'remove' ? (
+                <RemovedRow key={`remove-${row.replaced.id}`} row={row} />
+              ) : (
+                <li
+                  key={row.slot.id}
+                  className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+                >
+                  {row.kind === 'move' ? (
+                    <SlotBox
+                      variant="old"
+                      label="Lịch cũ"
+                      title={displayTaskTitle(row.replaced.taskTitle)}
+                      startsAt={row.replaced.startsAt}
+                      endsAt={row.replaced.endsAt}
+                    />
+                  ) : (
+                    <SlotBox variant="empty" label="Chưa có khung giờ" />
+                  )}
+                  <Arrow />
                   <SlotBox
-                    variant="old"
-                    label="Lịch cũ"
-                    title={displayTaskTitle(slot.taskTitle)}
-                    startsAt={replaced.startsAt}
-                    endsAt={replaced.endsAt}
+                    variant="new"
+                    label={row.kind === 'move' ? 'Lịch mới' : 'Thêm mới'}
+                    title={displayTaskTitle(row.slot.taskTitle)}
+                    startsAt={row.slot.startsAt}
+                    endsAt={row.slot.endsAt}
+                    extra={
+                      <p className="mt-0.5 text-xs">
+                        {slotMinutes(row.slot.startsAt, row.slot.endsAt)} phút{dueTag(row.slot)}
+                      </p>
+                    }
                   />
-                ) : (
-                  <SlotBox variant="empty" label="Chưa có khung giờ" />
-                )}
-                <Arrow />
-                <SlotBox
-                  variant="new"
-                  label={replaced ? 'Lịch mới' : 'Thêm mới'}
-                  title={displayTaskTitle(slot.taskTitle)}
-                  startsAt={slot.startsAt}
-                  endsAt={slot.endsAt}
-                  extra={
-                    <p className="mt-0.5 text-xs">
-                      {slotMinutes(slot.startsAt, slot.endsAt)} phút{dueTag(slot)}
-                    </p>
-                  }
-                />
-              </li>
-            ))}
+                </li>
+              ),
+            )}
           </ul>
         )}
 
-        {(warning || reasons.length > 0) && (
+        {isMakeup && removedRows.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="font-semibold text-brand-navy">
+              Khung "Cần xếp lại" của việc này sẽ bị gỡ khi chấp nhận
+            </p>
+            <ul className="flex flex-col gap-3">
+              {removedRows.map((row) => (
+                <RemovedRow key={`remove-${row.replaced.id}`} row={row} />
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {(warning || notes.deadline.length > 0) && (
           <div
             role="status"
             className="rounded-lg border border-brand-warningText/20 bg-brand-warning px-4 py-3 text-brand-warningText"
@@ -797,9 +974,9 @@ function ReplanPreviewModal({
             <p className="font-semibold">
               {warning ?? 'Một số việc chưa xếp đủ thời lượng trước hạn chót'}
             </p>
-            {reasons.length > 0 && (
+            {notes.deadline.length > 0 && (
               <ul className="mt-1 list-disc pl-5">
-                {reasons.map((text) => (
+                {notes.deadline.map((text) => (
                   <li key={text}>{text}</li>
                 ))}
               </ul>
@@ -807,10 +984,26 @@ function ReplanPreviewModal({
           </div>
         )}
 
+        {notes.beyondRange.length > 0 && (
+          <div
+            role="status"
+            className="rounded-lg border border-brand-borderDefault bg-brand-surface px-4 py-3 text-brand-navy"
+          >
+            <p className="font-semibold">
+              Phần thời lượng còn lại nằm ngoài 7 ngày tới, sẽ được xếp ở lần sau
+            </p>
+            <ul className="mt-1 list-disc pl-5">
+              {notes.beyondRange.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <p className="flex items-center gap-2 text-brand-muted">
           <InfoIcon />
-          Lịch học chỉ thay đổi khi bạn bấm "Chấp nhận thay đổi". Đóng hộp thoại hoặc bấm "Hủy bỏ"
-          thì lịch giữ nguyên.
+          Khung giờ học chỉ thay đổi khi bạn bấm "Chấp nhận thay đổi". Đóng hộp thoại hoặc bấm "Hủy
+          bỏ" thì khung giờ học giữ nguyên.
         </p>
       </section>
     </Modal>

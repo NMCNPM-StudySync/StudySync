@@ -10,6 +10,8 @@
  *
  * Luồng tái xếp (Issue #200): POST /events lưu khoảng bận, /scheduler/replan dời khung "Đã xếp" bị
  * giao sang sau khoảng bận, /scheduler/missed-session đề xuất 2 khung giờ bù 19:00 hai ngày kế tiếp.
+ * Khung bị gỡ khi chấp nhận (removedSlots, removedSlotIds) tính cùng quy tắc với backend: khung cũ ở
+ * replacesSlot và khung "Cần xếp lại" của việc có khung mới.
  *
  * Issue #146, #200 — Module TV3
  */
@@ -21,6 +23,7 @@ import type {
   MissedSessionResult,
   Proposal,
   ProposalSlot,
+  RemovedSlot,
   SchedulerTask,
   StudySlot,
   TaskListResult,
@@ -268,6 +271,33 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
 
   const openTasks = () => state.tasks.filter((t) => !t.isDone);
 
+  /** "Cần xếp lại": khung "Đã xếp" giao sự kiện cố định hoặc kết thúc sau hạn chót của việc. */
+  const needsReschedule = (slot: StudySlot) => {
+    if (slot.status !== 'scheduled') return false;
+    const owner = state.tasks.find((t) => t.id === slot.taskId);
+    if (owner && Date.parse(slot.endsAt) > Date.parse(owner.dueAt)) return true;
+    return state.fixedEvents.some(
+      (e) =>
+        Date.parse(e.startsAt) < Date.parse(slot.endsAt) &&
+        Date.parse(slot.startsAt) < Date.parse(e.endsAt),
+    );
+  };
+
+  /** Khung bị gỡ khi chấp nhận các khung đã chọn (giống slotIdsToRemove ở backend). */
+  const slotsToRemove = (chosen: readonly ProposalSlot[]): RemovedSlot[] => {
+    const replaced = new Set(chosen.map((s) => s.replacesSlot?.id));
+    const tasksWithNewSlots = new Set(chosen.map((s) => s.taskId));
+    return state.slots
+      .filter((s) => replaced.has(s.id) || (needsReschedule(s) && tasksWithNewSlots.has(s.taskId)))
+      .map(({ id, taskId, taskTitle, startsAt, endsAt }) => ({
+        id,
+        taskId,
+        taskTitle,
+        startsAt,
+        endsAt,
+      }));
+  };
+
   /** Việc chưa hoàn thành và chưa có khung "Đã xếp"/"Đã học". */
   const tasksNeedingSlots = () => {
     const covered = new Set(
@@ -395,6 +425,7 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
       createdAt: new Date().toISOString(),
       slots,
       taskResults,
+      removedSlots: slotsToRemove(slots),
       missedSlotId: null,
     };
     const data: AutoPlanResult = { proposal: state.pending, freeMinutes: freeMinutes() };
@@ -452,10 +483,8 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
 
     const chosen =
       proposal.kind === 'makeup' ? proposal.slots.filter((s) => s.id === slotId) : proposal.slots;
-    // Lượt replan: khung cũ bị dời được gỡ khỏi lịch tuần
-    const removedSlotIds = chosen
-      .map((s) => s.replacesSlot?.id)
-      .filter((id): id is string => typeof id === 'string');
+    // Khung cũ bị dời và khung "Cần xếp lại" của việc vừa có khung mới được gỡ khỏi lịch tuần
+    const removedSlotIds = slotsToRemove(chosen).map((s) => s.id);
     state.slots = state.slots.filter((s) => !removedSlotIds.includes(s.id));
     const savedSlots: StudySlot[] = chosen.map((s) => ({
       id: s.id,
@@ -493,6 +522,7 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
       createdAt: new Date().toISOString(),
       slots,
       taskResults,
+      removedSlots: slotsToRemove(slots),
       missedSlotId,
     };
     return state.pending;

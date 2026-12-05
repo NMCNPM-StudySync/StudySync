@@ -9,7 +9,7 @@
  * Tham chiếu thiết kế: Figma Node 12:2 và 98:1286, Mục 6 M3, docs/api.md (TV3).
  * Issue #146, #200 — Module TV3
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui';
 import { ApiError } from '../../services/apiClient';
@@ -18,11 +18,17 @@ import {
   isSchedulerMockMode,
   schedulerApi,
 } from '../../services/schedulerApi';
-import type { ConfirmAction, Proposal, SchedulerTask, StudySlot } from '../../types/scheduler';
+import type {
+  ConfirmAction,
+  Proposal,
+  SchedulerTask,
+  StudySlot,
+  WeekFixedEvent,
+} from '../../types/scheduler';
 import { NoSlotState } from './components/NoSlotState';
 import { ProposalDetailPanel } from './components/ProposalDetailPanel';
 import { ProposalPreview, SlotTag, TaskSlotCard } from './components/ProposalPreview';
-import { ReplanFlow } from './components/ReplanFlow';
+import { ReplanFlow, type ReplanFlowHandle } from './components/ReplanFlow';
 import { SchedulerSidebar } from './components/SchedulerSidebar';
 import { UnscheduledTaskList } from './components/UnscheduledTaskList';
 import {
@@ -32,6 +38,7 @@ import {
   formatFreeTime,
   formatShortDate,
   formatSlotRange,
+  markNeedsReschedule,
   slotMinutes,
   tasksWithoutSlot,
   vietnamIsoWeek,
@@ -104,7 +111,8 @@ function SummaryCell({
 }
 
 export function SchedulerPage() {
-  const nowIso = useMemo(() => new Date().toISOString(), []);
+  // Giờ hiện tại đọc lúc mount và đọc lại mỗi lần mở luồng báo việc phát sinh (refreshNow)
+  const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const weekNumber = useMemo(() => vietnamIsoWeek(nowIso), [nowIso]);
   const weekStart = useMemo(() => vietnamWeekStartIso(nowIso), [nowIso]);
 
@@ -113,7 +121,8 @@ export function SchedulerPage() {
   const [tasksError, setTasksError] = useState<string | null>(null);
   const [tasksReloadKey, setTasksReloadKey] = useState(0);
 
-  const [weekSlots, setWeekSlots] = useState<StudySlot[]>([]);
+  const [rawWeekSlots, setRawWeekSlots] = useState<StudySlot[]>([]);
+  const [weekFixedEvents, setWeekFixedEvents] = useState<WeekFixedEvent[]>([]);
   const [weekTasks, setWeekTasks] = useState<SchedulerTask[]>([]);
   const [weekLoading, setWeekLoading] = useState(true);
   const [weekError, setWeekError] = useState<string | null>(null);
@@ -158,7 +167,8 @@ export function SchedulerPage() {
       .getWeekSchedule(weekStart)
       .then((week) => {
         if (!cancelled) {
-          setWeekSlots(week.studySlots);
+          setRawWeekSlots(week.studySlots);
+          setWeekFixedEvents(week.fixedEvents);
           setWeekTasks(week.tasks);
           setWeekError(null);
         }
@@ -180,6 +190,26 @@ export function SchedulerPage() {
     return map;
   }, [tasks, weekTasks]);
 
+  // GET /api/schedule/week không trả needsReschedule: tự tính theo cùng quy tắc với backend
+  const weekSlots = useMemo(() => {
+    const dueAtByTaskId = new Map([...taskById].map(([id, task]) => [id, task.dueAt]));
+    return markNeedsReschedule(rawWeekSlots, weekFixedEvents, dueAtByTaskId);
+  }, [rawWeekSlots, weekFixedEvents, taskById]);
+
+  /**
+   * Việc chưa hoàn thành (GET /api/tasks và việc có hạn trong tuần); null khi danh sách việc chưa
+   * tải được thì không lọc theo việc.
+   */
+  const openTaskIds = useMemo(
+    () =>
+      tasksLoading || tasksError
+        ? null
+        : new Set([...taskById.values()].filter((task) => !task.isDone).map((task) => task.id)),
+    [taskById, tasksLoading, tasksError],
+  );
+
+  const replanRef = useRef<ReplanFlowHandle>(null);
+
   const waitingTasks = useMemo(() => tasksWithoutSlot(tasks, weekSlots), [tasks, weekSlots]);
   const scheduledSlots = useMemo(
     () => weekSlots.filter((slot) => slot.status === 'scheduled'),
@@ -188,6 +218,7 @@ export function SchedulerPage() {
   const proposal = phase.kind === 'preview' ? phase.proposal : null;
   const selectedSlot = proposal?.slots.find((slot) => slot.id === selectedSlotId) ?? null;
   const isBusy = proposing || pendingAction !== null;
+  const replanDisabled = isBusy || weekLoading || tasksLoading || phase.kind === 'preview';
 
   const reloadTasks = () => {
     setTasksLoading(true);
@@ -199,6 +230,17 @@ export function SchedulerPage() {
     setWeekLoading(true);
     setWeekError(null);
     setWeekReloadKey((key) => key + 1);
+  };
+
+  /** Đọc lại giờ hiện tại; đã sang tuần mới thì weekStart đổi và lịch tuần được tải lại. */
+  const refreshNow = () => {
+    const next = new Date().toISOString();
+    setNowIso(next);
+    if (vietnamWeekStartIso(next) !== weekStart) {
+      setWeekLoading(true);
+      setWeekError(null);
+    }
+    return next;
   };
 
   /** Lỗi tải dữ liệu ban đầu: gom lại hiện một lần ở đầu trang thay vì lặp ở từng khối. */
@@ -323,11 +365,14 @@ export function SchedulerPage() {
             </span>
           )}
           <ReplanFlow
+            ref={replanRef}
             weekSlots={weekSlots}
-            nowIso={nowIso}
+            weekLoading={weekLoading}
+            refreshNow={refreshNow}
             taskById={taskById}
+            openTaskIds={openTaskIds}
             // Đang xem lượt auto-plan thì khóa: lượt replan mới sẽ làm lượt đó thành outdated
-            disabled={isBusy || weekLoading || phase.kind === 'preview'}
+            disabled={replanDisabled}
             onNotice={setNotice}
             onWeekChanged={reloadWeek}
           />
@@ -466,7 +511,11 @@ export function SchedulerPage() {
                           </>
                         }
                         title={displayTaskTitle(slot.taskTitle)}
-                        line={`Đã xếp ${formatSlotRange(slot.startsAt, slot.endsAt)} · không đè lịch cố định`}
+                        line={`Đã xếp ${formatSlotRange(slot.startsAt, slot.endsAt)} · ${
+                          slot.needsReschedule
+                            ? 'trùng lịch cố định hoặc kết thúc sau hạn chót'
+                            : 'không đè lịch cố định'
+                        }`}
                       />
                     </li>
                   );
@@ -551,6 +600,8 @@ export function SchedulerPage() {
           weekError={weekError}
           pendingSlots={proposal?.slots ?? []}
           freeMinutes={freeMinutes}
+          onPickMakeup={(slotId) => replanRef.current?.openMissed(slotId)}
+          pickMakeupDisabled={replanDisabled}
         />
       </div>
 

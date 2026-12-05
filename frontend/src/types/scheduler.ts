@@ -4,7 +4,7 @@
  *
  * Mọi mốc thời gian là chuỗi ISO 8601 UTC có hậu tố Z; chỉ đổi sang giờ Việt Nam khi hiển thị (BR-07).
  *
- * Issue #146 — Module TV3
+ * Issue #146, #200 — Module TV3
  */
 
 /** Độ ưu tiên của việc cần làm (TV2). */
@@ -63,6 +63,18 @@ export type ProposalKind = 'auto_plan' | 'makeup' | 'replan';
 
 export type ProposalStatus = 'pending' | 'accepted' | 'rejected' | 'outdated';
 
+/**
+ * Khung đang trên lịch tuần sẽ bị gỡ nếu chấp nhận lượt (khung cũ bị dời, khung "Cần xếp lại"
+ * của việc có khung mới). Cùng quy tắc với removedSlotIds của POST /api/scheduler/confirm.
+ */
+export interface RemovedSlot {
+  id: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  startsAt: string;
+  endsAt: string;
+}
+
 /** Một lượt đề xuất (schedule proposal). */
 export interface Proposal {
   id: string;
@@ -71,6 +83,7 @@ export interface Proposal {
   createdAt: string;
   slots: ProposalSlot[];
   taskResults: TaskResult[];
+  removedSlots: RemovedSlot[];
   missedSlotId: string | null;
 }
 
@@ -96,14 +109,25 @@ export interface StudySlot {
   startsAt: string;
   endsAt: string;
   status: StudySlotStatus;
-  /** Có ở confirm; GET /api/schedule/week có thể không trả. */
+  /**
+   * Có ở confirm và missed-session. GET /api/schedule/week không trả, nên trang tự tính bằng
+   * markNeedsReschedule (scheduler-view-model.ts) theo cùng quy tắc với backend.
+   */
   needsReschedule?: boolean;
+}
+
+/** Phần sự kiện cố định trang xếp lịch cần để tính "Cần xếp lại". */
+export interface WeekFixedEvent {
+  id: string;
+  startsAt: string;
+  endsAt: string;
 }
 
 /** Phần dữ liệu trang xếp lịch dùng từ GET /api/schedule/week (TV2, chỉ đọc). */
 export interface WeekScheduleResult {
   weekStart: string;
   weekEnd: string;
+  fixedEvents: WeekFixedEvent[];
   tasks: SchedulerTask[];
   studySlots: StudySlot[];
 }

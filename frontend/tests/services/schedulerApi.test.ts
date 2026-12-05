@@ -52,7 +52,15 @@ describe('schedulerApi', () => {
         data: {
           weekStart: '2026-11-01T17:00:00.000Z',
           weekEnd: '2026-11-08T17:00:00.000Z',
-          fixedEvents: [],
+          fixedEvents: [
+            {
+              id: 'f-1',
+              title: 'Lớp Giải tích',
+              kind: 'class',
+              startsAt: '2026-11-02T01:00:00.000Z',
+              endsAt: '2026-11-02T03:00:00.000Z',
+            },
+          ],
           tasks: [],
           studySlots: [{ id: 's-1', status: 'scheduled' }],
         },
@@ -68,6 +76,10 @@ describe('schedulerApi', () => {
     expect(parsed.searchParams.get('weekStart')).toBe('2026-11-01T17:00:00.000Z');
     expect(week.studySlots).toHaveLength(1);
     expect(week.tasks).toEqual([]);
+    // Chỉ giữ giờ của sự kiện cố định, đủ để tính "Cần xếp lại"
+    expect(week.fixedEvents).toEqual([
+      { id: 'f-1', startsAt: '2026-11-02T01:00:00.000Z', endsAt: '2026-11-02T03:00:00.000Z' },
+    ]);
   });
 
   it('getWeekSchedule điền mảng rỗng khi thiếu dữ liệu', async () => {
@@ -78,6 +90,7 @@ describe('schedulerApi', () => {
     expect(week).toEqual({
       weekStart: '2026-11-01T17:00:00.000Z',
       weekEnd: '2026-11-01T17:00:00.000Z',
+      fixedEvents: [],
       tasks: [],
       studySlots: [],
     });

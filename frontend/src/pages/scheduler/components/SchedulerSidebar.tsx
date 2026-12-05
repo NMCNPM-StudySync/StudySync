@@ -4,9 +4,8 @@
  *
  * Dữ liệu tuần lấy từ GET /api/schedule/week (TV2, chỉ đọc); khung chờ xác nhận lấy từ lượt đề xuất.
  *
- * Issue #146 — Module TV3
+ * Issue #146, #200 — Module TV3
  */
-import { Link } from 'react-router-dom';
 import type { ProposalSlot, StudySlot } from '../../../types/scheduler';
 import {
   STUDY_WINDOW_LABEL,
@@ -49,6 +48,12 @@ export interface SchedulerSidebarProps {
   pendingSlots: ProposalSlot[];
   /** Số phút trống còn lại; null/undefined khi API chưa trả. */
   freeMinutes: number | null | undefined;
+  /**
+   * CTA "Chọn giờ bù": mở luồng báo việc phát sinh ở chế độ "Bỏ lỡ buổi học" (US-20),
+   * chọn sẵn buổi khi tuần chỉ có một buổi đã lỡ.
+   */
+  onPickMakeup: (slotId?: string) => void;
+  pickMakeupDisabled?: boolean;
 }
 
 export function SchedulerSidebar({
@@ -58,6 +63,8 @@ export function SchedulerSidebar({
   weekError,
   pendingSlots,
   freeMinutes,
+  onPickMakeup,
+  pickMakeupDisabled = false,
 }: SchedulerSidebarProps) {
   const scheduledMinutes = totalSlotMinutes(
     weekSlots.filter((slot) => slot.status === 'scheduled' || slot.status === 'studied'),
@@ -164,14 +171,15 @@ export function SchedulerSidebar({
               </li>
             ))}
           </ul>
-          {/* Trang chọn giờ bù (U022) chưa có; tạm dẫn sang lịch tuần */}
-          <Link
-            to="/calendar"
-            className="mt-3 inline-flex items-center gap-1 text-sm text-brand-primary hover:underline"
+          <button
+            type="button"
+            onClick={() => onPickMakeup(missedSlots.length === 1 ? missedSlots[0]?.id : undefined)}
+            disabled={pickMakeupDisabled}
+            className="mt-3 inline-flex items-center gap-1 text-sm text-brand-primary hover:underline disabled:cursor-not-allowed disabled:opacity-60"
           >
             Chọn giờ bù
             <span aria-hidden="true">›</span>
-          </Link>
+          </button>
         </section>
       )}
     </aside>
