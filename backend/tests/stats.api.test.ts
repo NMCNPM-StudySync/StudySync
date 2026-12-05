@@ -25,6 +25,7 @@ const testAuthenticate: RequestHandler = (req, _res, next) => {
 describe('Stats API (/api/statistics/weekly) - TV5', () => {
   const userId = '0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10';
   const authHeader = `Bearer ${userId}`;
+  const groupId = '7b9f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10';
 
   const mockRepo = new StatsRepository();
   const mockDb: Queryable = { query: vi.fn() };
@@ -32,7 +33,7 @@ describe('Stats API (/api/statistics/weekly) - TV5', () => {
   const app = createApp({ statsService, authenticate: testAuthenticate });
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('trả về 401 UNAUTHORIZED khi thiếu token', async () => {
@@ -44,9 +45,10 @@ describe('Stats API (/api/statistics/weekly) - TV5', () => {
   it('trả về 200 OK với dữ liệu tuần hiện tại khi không truyền from/to', async () => {
     vi.spyOn(mockRepo, 'getWeeklyStats').mockResolvedValue({
       totalMinutes: 150,
+      topics: [],
       days: [
-        { date: '2026-11-09', dayOfWeek: 1, minutes: 60 },
-        { date: '2026-11-10', dayOfWeek: 2, minutes: 90 },
+        { date: '2026-11-09', dayOfWeek: 1, minutes: 60, plannedMinutes: 60 },
+        { date: '2026-11-10', dayOfWeek: 2, minutes: 90, plannedMinutes: 90 },
       ],
     });
 
@@ -61,6 +63,7 @@ describe('Stats API (/api/statistics/weekly) - TV5', () => {
   it('trả về 200 OK khi truyền mốc from và to tuần quá khứ hợp lệ', async () => {
     vi.spyOn(mockRepo, 'getWeeklyStats').mockResolvedValue({
       totalMinutes: 300,
+      topics: [],
       days: [],
     });
 
@@ -109,4 +112,50 @@ describe('Stats API (/api/statistics/weekly) - TV5', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
     expect(res.body.error.message).toContain('tương lai');
   });
+
+  it('chỉ trả thống kê nhóm cho thành viên hiện tại', async () => {
+    const study = vi.spyOn(mockRepo, 'getWeeklyStats');
+    const kanban = vi.spyOn(mockRepo, 'getWeeklyKanbanStats').mockResolvedValue(null);
+
+    const res = await request(app)
+      .get('/api/statistics/weekly')
+      .query({ groupId })
+      .set('Authorization', authHeader);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+    expect(kanban).toHaveBeenCalledWith(userId, groupId, expect.any(Date), expect.any(Date), mockDb);
+    expect(study).not.toHaveBeenCalled();
+  });
+
+  it('trả dữ liệu cá nhân và nhóm cho thành viên, kể cả tuần không có thẻ', async () => {
+    vi.spyOn(mockRepo, 'getWeeklyStats').mockResolvedValue({
+      days: [],
+      totalMinutes: 0,
+      topics: [],
+    });
+    const kanban = { groupId, personal: { done: 0, total: 0 }, group: { done: 0, total: 0 } };
+    vi.spyOn(mockRepo, 'getWeeklyKanbanStats').mockResolvedValue(kanban);
+
+    const res = await request(app)
+      .get('/api/statistics/weekly')
+      .query({ groupId })
+      .set('Authorization', authHeader);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.kanban).toEqual(kanban);
+    expect(res.body.data.days).toHaveLength(7);
+    expect(res.body.data.days[0]).toMatchObject({ minutes: 0, plannedMinutes: 0 });
+  });
+
+  it.each(['?groupId=khong-hop-le', '?groupId=a&groupId=b'])(
+    'trả lỗi xác thực khi groupId không hợp lệ (%s)',
+    async (query) => {
+      const res = await request(app)
+        .get(`/api/statistics/weekly${query}`)
+        .set('Authorization', authHeader);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    },
+  );
 });

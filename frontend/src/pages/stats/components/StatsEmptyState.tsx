@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-export function StatsEmptyState() {
+export function StatsEmptyState({ hasPlan }: { hasPlan: boolean }) {
   return (
     <div
       role="status"
@@ -26,10 +26,14 @@ export function StatsEmptyState() {
         </div>
         <div>
           <p className="text-sm font-semibold text-brand-navy">
-            Chưa có dữ liệu học tập cho tuần này
+            {hasPlan
+              ? 'Đã có lịch dự kiến, chưa ghi nhận buổi đã học'
+              : 'Chưa có dữ liệu học tập cho tuần này'}
           </p>
           <p className="text-xs text-brand-muted mt-0.5">
-            Hãy đánh dấu hoàn thành các buổi học trên Lịch để ghi nhận thống kê.
+            {hasPlan
+              ? 'Đánh dấu các buổi đã học trên Lịch tuần để cập nhật giờ thực tế.'
+              : 'Hãy đánh dấu hoàn thành các buổi học trên Lịch để ghi nhận thống kê.'}
           </p>
         </div>
       </div>
