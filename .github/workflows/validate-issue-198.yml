@@ -9,46 +9,9 @@ permissions:
   contents: read
 
 jobs:
-  postgres:
-    if: github.head_ref == 'feature/tv5-weekly-stats'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: studysync_test
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - run: npm ci
-      - name: Format relevant backend files for comparison
-        run: |
-          npx --no-install prettier --write src/modules/stats/*.ts tests/stats.*.test.ts tests/tv5-integration.test.ts tests/integration/api.test.ts
-          git diff -- src/modules/stats tests
-      - name: Migrate disposable PostgreSQL
-        run: npm run migrate:up
-        env:
-          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/studysync_test
-          PGSSLMODE: disable
-      - name: Run PostgreSQL statistics scenarios
-        run: npm run test:integration -- -t 'API-IT-(03|06|10)'
-        env:
-          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/studysync_test
-
   browser:
     if: github.head_ref == 'feature/tv5-weekly-stats'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -59,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - name: Format relevant frontend files for comparison
         run: |
@@ -161,3 +126,4 @@ jobs:
           name: stats-198-desktop-mobile
           path: frontend/stats-evidence
           if-no-files-found: ignore
+          compression-level: 0

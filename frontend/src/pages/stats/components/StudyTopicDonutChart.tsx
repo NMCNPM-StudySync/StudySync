@@ -18,7 +18,10 @@ export function StudyTopicDonutChart({ topics }: { topics?: StudyTopicStat[] }) 
       aria-labelledby="study-topics-heading"
       className="min-w-0 rounded-xl border border-brand-borderDefault bg-white p-4 shadow-sm sm:p-5"
     >
-      <figcaption id="study-topics-heading" className="font-heading text-lg font-bold text-brand-navy">
+      <figcaption
+        id="study-topics-heading"
+        className="font-heading text-lg font-bold text-brand-navy"
+      >
         Theo đề tài học
       </figcaption>
       {total > 0 && segments ? (

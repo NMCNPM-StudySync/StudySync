@@ -323,10 +323,12 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     const statsBefore = await as(u).get(withQuery('/api/statistics/weekly', range));
     expectStatus(statsBefore, 200);
     expect(statsBefore.body.data.totalMinutes).toBe(0);
-    expect(statsBefore.body.data.days.reduce(
-      (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
-      0,
-    )).toBe(plannedMinutes);
+    expect(
+      statsBefore.body.data.days.reduce(
+        (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
+        0,
+      ),
+    ).toBe(plannedMinutes);
 
     const chosen = proposal.slots[0];
     const confirm = await as(u).post('/api/scheduler/confirm', {
@@ -370,10 +372,12 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     expectStatus(statsAfter, 200);
     const makeupMinutes = minutesBetween(chosen.startsAt, chosen.endsAt);
     expect(statsAfter.body.data.totalMinutes).toBe(makeupMinutes);
-    expect(statsAfter.body.data.days.reduce(
-      (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
-      0,
-    )).toBe(plannedMinutes + makeupMinutes);
+    expect(
+      statsAfter.body.data.days.reduce(
+        (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
+        0,
+      ),
+    ).toBe(plannedMinutes + makeupMinutes);
     expectError(
       await as(u).post('/api/scheduler/missed-session', { slotId: chosen.id }),
       400,
@@ -900,8 +904,9 @@ describe('API-IT-06: Kanban, phân quyền thẻ và thống kê tuần (TV1 + T
     expect(statsB.body.data.topics).toEqual([
       expect.objectContaining({ title: 'Ôn tập cá nhân của B', minutes }),
     ]);
-    expect(statsB.body.data.days.find((day: { plannedMinutes: number }) => day.plannedMinutes > 0))
-      .toMatchObject({ plannedMinutes: minutes, minutes });
+    expect(
+      statsB.body.data.days.find((day: { plannedMinutes: number }) => day.plannedMinutes > 0),
+    ).toMatchObject({ plannedMinutes: minutes, minutes });
     expect(statsB.body.data.kanban).toEqual({
       groupId: group.id,
       personal: { done: 0, total: 0 },

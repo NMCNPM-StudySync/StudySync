@@ -78,12 +78,9 @@ describe('StatsService', () => {
 
     it('TC-137: từ chối chuỗi thời gian có offset +07:00 hoặc thiếu Z với mã 400 VALIDATION_ERROR', async () => {
       await expect(
-        service.getWeeklyStats(
-          userId,
-          '2026-11-09T00:00:00+07:00',
-          '2026-11-16T00:00:00+07:00',
-          { now: fixedNow },
-        ),
+        service.getWeeklyStats(userId, '2026-11-09T00:00:00+07:00', '2026-11-16T00:00:00+07:00', {
+          now: fixedNow,
+        }),
       ).rejects.toThrow(ValidationError);
 
       await expect(
@@ -96,22 +93,16 @@ describe('StatsService', () => {
     it('TC-137: từ chối khoảng thời gian không đúng 7 ngày hoặc không bắt đầu vào 00:00:00 Thứ Hai giờ VN', async () => {
       // 5 ngày thay vì 7 ngày
       await expect(
-        service.getWeeklyStats(
-          userId,
-          '2026-11-08T17:00:00.000Z',
-          '2026-11-13T17:00:00.000Z',
-          { now: fixedNow },
-        ),
+        service.getWeeklyStats(userId, '2026-11-08T17:00:00.000Z', '2026-11-13T17:00:00.000Z', {
+          now: fixedNow,
+        }),
       ).rejects.toThrow(ValidationError);
 
       // Bắt đầu vào Thứ Ba thay vì Thứ Hai
       await expect(
-        service.getWeeklyStats(
-          userId,
-          '2026-11-09T17:00:00.000Z',
-          '2026-11-16T17:00:00.000Z',
-          { now: fixedNow },
-        ),
+        service.getWeeklyStats(userId, '2026-11-09T17:00:00.000Z', '2026-11-16T17:00:00.000Z', {
+          now: fixedNow,
+        }),
       ).rejects.toThrow(ValidationError);
     });
 

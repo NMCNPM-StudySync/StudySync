@@ -124,7 +124,13 @@ describe('Stats API (/api/statistics/weekly) - TV5', () => {
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
-    expect(kanban).toHaveBeenCalledWith(userId, groupId, expect.any(Date), expect.any(Date), mockDb);
+    expect(kanban).toHaveBeenCalledWith(
+      userId,
+      groupId,
+      expect.any(Date),
+      expect.any(Date),
+      mockDb,
+    );
     expect(study).not.toHaveBeenCalled();
   });
 

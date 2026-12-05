@@ -57,7 +57,9 @@ export function KanbanProgressPanel({
           <h2 id="stats-kanban-heading" className="font-heading text-lg font-bold text-brand-navy">
             Tiến độ Kanban
           </h2>
-          <p className="mt-1 text-sm text-brand-muted">Trạng thái hiện tại của thẻ đến hạn trong tuần.</p>
+          <p className="mt-1 text-sm text-brand-muted">
+            Trạng thái hiện tại của thẻ đến hạn trong tuần.
+          </p>
         </div>
         {groupId && groups && (
           <label className="flex w-full min-w-0 flex-col gap-1 text-sm font-semibold text-brand-slate sm:w-60">
