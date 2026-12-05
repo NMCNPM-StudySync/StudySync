@@ -22,6 +22,7 @@ export function getApp(): ReturnType<typeof createApp> {
       auth,
       groups,
       meetings: meetings.services,
+      notifications: meetings.notifications,
       authenticate: createAuthMiddleware(auth.verifyToken.bind(auth)),
     });
   }
