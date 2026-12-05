@@ -71,7 +71,7 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     });
 
     // 3 thẻ KPI
-    expect(screen.getByText('12 giờ 30 phút')).toBeInTheDocument();
+    expect(await screen.findByText('12 giờ 30 phút')).toBeInTheDocument();
     expect(screen.getByText('Tổng thời lượng: 750 phút')).toBeInTheDocument();
     expect(screen.getByText('1g 47')).toBeInTheDocument();
     expect(screen.getByText('750 phút / 7 ngày trong tuần')).toBeInTheDocument();
