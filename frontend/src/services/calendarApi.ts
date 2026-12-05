@@ -108,4 +108,13 @@ export const calendarApi = {
     formData.append('file', file, file.name);
     return apiClient.post<ImportCalendarResultDto>('/events/import/ics', formData);
   },
+
+  /**
+   * Nạp trực tiếp tệp thời khóa biểu bảng tính (.csv) qua multipart/form-data.
+   */
+  importCsv(file: File): Promise<ApiResponse<ImportCalendarResultDto>> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return apiClient.post<ImportCalendarResultDto>('/events/import/csv', formData);
+  },
 };

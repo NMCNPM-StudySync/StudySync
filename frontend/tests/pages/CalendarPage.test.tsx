@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarPage } from '../../src/pages/calendar/CalendarPage';
 import { ImportCalendarPage } from '../../src/pages/calendar/ImportCalendarPage';
 import { SessionGridView } from '../../src/components/calendar/SessionGridView';
 import { WeekGridView } from '../../src/components/calendar/WeekGridView';
+import { resetCalendarImportStoreForTesting } from '../../src/services/calendarImportState';
 import { tokenStorage } from '../../src/services/tokenStorage';
 import type { WeekScheduleData } from '../../src/types/calendar';
 import {
@@ -91,6 +92,7 @@ describe('CalendarPage', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    resetCalendarImportStoreForTesting();
     const futureExpiry = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
     tokenStorage.setAuth(
       'mock-jwt-token',
@@ -100,7 +102,9 @@ describe('CalendarPage', () => {
   });
 
   afterEach(() => {
+    cleanup();
     localStorage.clear();
+    resetCalendarImportStoreForTesting();
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
@@ -440,13 +444,13 @@ describe('CalendarPage', () => {
       }),
     );
 
-    // 3. Xóa sự kiện lặp cho chọn Chỉ buổi này / Cả chuỗi (12 buổi) -> scope=all
+    // 3. Xóa sự kiện lặp cho chọn Chỉ xóa buổi này / Xóa toàn bộ chuỗi lặp (12 buổi) -> scope=all
     fireEvent.click(screen.getAllByRole('button', { name: /Nhập môn Công nghệ phần mềm/i })[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'Xóa sự kiện' }));
     const deleteSeriesDialog = screen.getByRole('alertdialog', { name: 'Xác nhận xóa sự kiện' });
     expect(deleteSeriesDialog).toHaveTextContent('12 buổi');
-    expect(screen.getByRole('button', { name: 'Chỉ buổi này' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cả chuỗi (12 buổi)' }));
+    expect(screen.getByRole('button', { name: 'Chỉ xóa buổi này' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa toàn bộ chuỗi lặp (12 buổi)' }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -801,7 +805,7 @@ describe('CalendarPage', () => {
     // Chuyển sang /calendar/import từ nút "Nhập lịch" đầu trang, nạp .ics rồi bấm Xem trên lịch tuần
     fireEvent.click(screen.getByRole('button', { name: 'Nhập lịch' }));
     expect(screen.getByRole('heading', { level: 1, name: 'NHẬP LỊCH' })).toBeInTheDocument();
-    const fileInput = screen.getByLabelText('Chọn tệp lịch .ics');
+    const fileInput = screen.getByLabelText('Chọn tệp lịch .ics hoặc .csv');
     fireEvent.change(fileInput, {
       target: {
         files: [new File(['BEGIN:VCALENDAR\r\nEND:VCALENDAR'], 'tkb-hk1.ics')],
@@ -1122,5 +1126,97 @@ describe('CalendarPage', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trong Họp nhóm' }));
     expect(screen.getByText('Trang Họp Nhóm')).toBeInTheDocument();
+  });
+
+  it('cho phép chọn "Chỉ xóa buổi này" (scope=single), cập nhật lưới ngay sau xóa và hiển thị lỗi nếu API xóa thất bại', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const sampleData = createSampleSchedule(currentWeekStart);
+    let remainingFixedEvents = [...sampleData.fixedEvents];
+
+    let deleteCallCount = 0;
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (method === 'DELETE' && url.includes('/events/ev-1')) {
+        deleteCallCount += 1;
+        if (deleteCallCount === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                error: {
+                  code: 'INTERNAL_ERROR',
+                  message: 'Máy chủ tạm thời không thể xóa sự kiện này.',
+                },
+              }),
+              { status: 500, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+        remainingFixedEvents = remainingFixedEvents.filter((event) => event.id !== 'ev-1');
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            data: {
+              ...sampleData,
+              fixedEvents: remainingFixedEvents,
+            },
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+    });
+    globalThis.fetch = fetchMock;
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Nhập môn Công nghệ phần mềm').length).toBeGreaterThanOrEqual(1);
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Nhập môn Công nghệ phần mềm/i })[0]!);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa sự kiện' }));
+
+    const confirmOverlay = screen.getByRole('alertdialog', { name: 'Xác nhận xóa sự kiện' });
+    fireEvent.click(within(confirmOverlay).getByRole('button', { name: 'Chỉ xóa buổi này' }));
+
+    // Lần đầu thất bại: đóng lớp phủ xác nhận và hiển thị lỗi rõ ràng trong modal
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Máy chủ tạm thời không thể xóa sự kiện này.',
+    );
+
+    // Thử lại lần 2 thành công với scope=single -> buổi đã xóa biến mất khỏi lưới, các buổi khác vẫn còn
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa sự kiện' }));
+    const retryOverlay = screen.getByRole('alertdialog', { name: 'Xác nhận xóa sự kiện' });
+    fireEvent.click(within(retryOverlay).getByRole('button', { name: 'Chỉ xóa buổi này' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('scope=single'),
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: /Nhập môn Công nghệ phần mềm/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Đã xóa sự kiện "Nhập môn Công nghệ phần mềm".')).toBeInTheDocument();
+    expect(screen.getByText('2 sự kiện')).toBeInTheDocument();
+    expect(screen.getAllByText('Thi giữa kỳ Giải tích').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Hẹn bác sĩ định kỳ').length).toBeGreaterThanOrEqual(1);
   });
 });
