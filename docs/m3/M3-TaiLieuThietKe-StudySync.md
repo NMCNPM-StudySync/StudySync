@@ -37,17 +37,13 @@
   - [Phụ lục C. Ma trận truy vết yêu cầu](#phụ-lục-c-ma-trận-truy-vết-yêu-cầu)
   - [Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống](#phụ-lục-d-tóm-tắt-chiến-lược-kiểm-thử-hệ-thống)
 
----
-
 ## Giới thiệu tài liệu thiết kế
 
 Tài liệu thiết kế trình bày phương án kiến trúc, dữ liệu và giao diện của hệ thống StudySync cho giai đoạn lập trình và kiểm thử, gồm năm phần chính (đánh giá thành viên, mô hình quan niệm, kiến trúc, dữ liệu, giao diện) cùng phụ lục kỹ thuật về giao diện lập trình ứng dụng (Application Programming Interface, API), sơ đồ lớp và tuần tự, ma trận truy vết và kế hoạch kiểm thử. Các ký hiệu quy ước dùng trong tài liệu gồm: `US-xx` là User Story (câu chuyện người dùng), `BR-xx` là Quy định nghiệp vụ (Business Rule), `U001` đến `U046` là mã Use Case kế thừa từ Báo cáo Phân tích yêu cầu, và `TV1` đến `TV5` là ký hiệu năm phân hệ chức năng chính của StudySync.
 
----
-
 ## 1. Bảng đánh giá thành viên
 
-Mức độ đóng góp của các thành viên Nhóm 04 trong giai đoạn thiết kế được tổng hợp tại Bảng 1.1.
+Bảng 1.1 tổng hợp mức độ đóng góp của các thành viên Nhóm 04 trong giai đoạn thiết kế.
 
 **Bảng 1.1: Đánh giá mức độ đóng góp của các thành viên Nhóm 04**
 
@@ -58,8 +54,6 @@ Mức độ đóng góp của các thành viên Nhóm 04 trong giai đoạn thi�
 | 24120226 | Lê Huỳnh Anh Thư | 100% | <img src="./images/signatures/thu.jpg" alt="Chữ ký Lê Huỳnh Anh Thư" width="130"> |
 | 24120143 | Đỗ Quỳnh Anh Thư | 100% | <img src="./images/signatures/thu.png" alt="Chữ ký Đỗ Quỳnh Anh Thư" width="130"> |
 | 24120319 | Đào Ngọc Hưng | 100% | <img src="./images/signatures/hung.PNG" alt="Chữ ký Đào Ngọc Hưng" width="130"> |
-
----
 
 ## 2. Mô hình quan niệm
 
@@ -76,7 +70,7 @@ Hình 2.1 thể hiện sơ đồ EER gồm 14 thực thể của hệ thống St
 
 ### 2.2 Diễn giải 14 thực thể ngữ nghĩa và thuộc tính cốt lõi
 
-Danh sách 14 thực thể và ngữ nghĩa nghiệp vụ của từng thực thể được tổng hợp theo 5 phân hệ tại Bảng 2.1. Mọi mốc thời gian trong mô hình được người dùng nhập và xem theo giờ Việt Nam (UTC+7), còn hệ thống chuẩn hóa theo giờ phối hợp quốc tế (UTC) để bảo đảm phép tính khoảng thời gian luôn thống nhất (BR-07). Mọi tên gọi của người dùng, nhóm, sự kiện, việc cần làm, buổi họp và thẻ Kanban đều được chuẩn hóa Unicode và cắt khoảng trắng hai đầu trước khi kiểm tra độ dài (BR-08).
+Bảng 2.1 tổng hợp 14 thực thể và ngữ nghĩa nghiệp vụ theo 5 phân hệ. Người dùng nhập và xem các mốc thời gian theo giờ Việt Nam (UTC+7), còn hệ thống chuẩn hóa về giờ phối hợp quốc tế (UTC) để phép tính khoảng thời gian luôn thống nhất (BR-07). Tên người dùng, nhóm, sự kiện, việc cần làm, buổi họp và thẻ Kanban đều được chuẩn hóa Unicode và cắt khoảng trắng hai đầu trước khi kiểm tra độ dài (BR-08).
 
 **Bảng 2.1: Danh mục 14 thực thể ngữ nghĩa và thuộc tính cốt lõi của StudySync**
 
@@ -89,7 +83,7 @@ Danh sách 14 thực thể và ngữ nghĩa nghiệp vụ của từng thực th
 | 5 | TV2 | **Sự kiện cố định** (`FixedEvent`) | **Mã sự kiện cố định** (định danh); Tiêu đề (1 đến 200 ký tự); Loại sự kiện (Buổi học, Lịch thi, Ca làm thêm, Khác); Thời điểm bắt đầu; Thời điểm kết thúc (sau bắt đầu); Địa điểm (tùy chọn); Ghi chú (tùy chọn); Nguồn nhập (Thủ công, .ics, .csv). | Khoảng thời gian bận không dời được của Sinh viên, hiểu theo khoảng nửa mở từ bắt đầu đến trước kết thúc nên hai khoảng nối tiếp không tính là trùng (BR-01, U011). Sinh viên tự nhập hai sự kiện chồng nhau vẫn được lưu kèm cảnh báo. Khi tìm giờ họp nhóm, chỉ khoảng thời gian bắt đầu và kết thúc được dùng để xác định trạng thái bận hoặc rảnh; tiêu đề, loại, địa điểm và ghi chú giữ riêng tư (BR-02). |
 | 6 | TV2 | **Việc cần làm** (`Task`) | **Mã việc cần làm** (định danh); Tên việc (1 đến 200 ký tự); Hạn chót (ngày và giờ); Độ ưu tiên (Thấp, Trung bình, Cao); Độ khó (Dễ, Trung bình, Khó); Thời lượng ước tính (phút, mặc định 60 phút); Trạng thái hoàn thành. | Công việc học tập cá nhân cần hoàn thành trước hạn chót, làm đầu vào cho phân hệ xếp lịch tự động (TV3) và nhắc việc (TV4) theo U012. So với Báo cáo Phân tích yêu cầu (nhập thời lượng theo giờ với bước nhảy 0,5 giờ), sang bước thiết kế chi tiết hệ thống chuẩn hóa đơn vị sang phút (`duration_minutes > 0`, mặc định 60 phút, lưới xếp lịch 15 phút) để chia khung giờ học sát với thời lượng thực tế hơn. Hạn chót đã qua vẫn được lưu kèm cảnh báo nhưng không đưa vào xếp lịch (BR-04). Việc cần làm là dữ liệu cá nhân, không chia sẻ cho nhóm và không tính là bận khi tìm giờ họp (BR-02). |
 | 7 | TV2 | **Quy tắc lặp sự kiện** (`RecurringRule`) | **Mã quy tắc lặp** (định danh); Chu kỳ lặp (Hàng ngày, Hàng tuần, Hàng tháng); Bước lặp (tối thiểu 1); Danh sách thứ trong tuần (tùy chọn); Thời điểm kết thúc lặp (tùy chọn); Số lần lặp tối đa (tùy chọn). | Mô tả quy luật lặp định kỳ để sinh chuỗi sự kiện cố định theo lịch học. Trong luồng nạp tệp `.ics`, quy tắc lặp được bung phẳng trực tiếp thành từng Sự kiện cố định độc lập với giới hạn tối đa 150 buổi trong 24 tuần; thực thể Quy tắc lặp phục vụ quản lý sự kiện lặp tạo thủ công hoặc mở rộng thao tác sửa, xóa theo chuỗi. |
-| 8 | TV2 | **Lịch sử tệp nạp** (`ImportedFile`) | **Mã tệp nạp** (định danh); Tên tệp gốc; Định dạng tệp (.ics, .csv); Dung lượng tệp (tối đa 5 MB); Tổng số sự kiện đã nạp; Trạng thái xử lý (Thành công, Thất bại); Thời điểm nạp. | Ghi nhận nhật ký và siêu dữ liệu các lượt nạp thời khóa biểu từ tệp (U014, U015). Tệp vượt 5 MB bị từ chối (BR-05); tệp sai định dạng hoặc có dòng lỗi bị từ chối toàn bộ, không lưu dữ liệu rác (BR-06). Với cơ chế nạp đồng bộ một bước, chỉ các lượt nạp hợp lệ hoàn toàn mới được ghi nhận với trạng thái Thành công; giá trị Thất bại dự phòng cho cơ chế xử lý nền. |
+| 8 | TV2 | **Lịch sử tệp nạp** (`ImportedFile`) | **Mã tệp nạp** (định danh); Tên tệp gốc; Định dạng tệp (.ics, .csv); Dung lượng tệp (tối đa 5 MB); Tổng số sự kiện đã nạp; Trạng thái xử lý (Thành công, Thất bại); Thời điểm nạp. | Ghi nhận nhật ký và siêu dữ liệu các lượt nạp thời khóa biểu từ tệp (U014, U015). Tệp vượt 5 MB bị từ chối (BR-05); tệp sai định dạng hoặc có dòng lỗi bị từ chối toàn bộ, không lưu dữ liệu lỗi (BR-06). Với cơ chế nạp đồng bộ một bước, chỉ các lượt nạp hợp lệ hoàn toàn mới được ghi nhận với trạng thái Thành công; giá trị Thất bại dự phòng cho cơ chế xử lý nền. |
 | 9 | TV3 | **Lượt đề xuất xếp lịch** (`ScheduleProposal`) | **Mã lượt đề xuất** (định danh); Loại đề xuất (Xếp lịch tự động, Khung giờ bù, Tái xếp lịch); Trạng thái duyệt (Đang chờ, Đã chấp nhận, Đã từ chối, Lỗi thời); Thời điểm tạo lượt đề xuất. | Ghi nhận một lần hệ thống tính và gửi phương án xếp lịch chờ Sinh viên duyệt (U021, U022, U023), tuân theo quy định BR-03 rằng lịch tuần giữ nguyên cho tới khi Sinh viên xác nhận. Trạng thái Lỗi thời phát sinh khi lịch đã đổi, có khung đã qua giờ bắt đầu hoặc lượt chờ hiện tại bị một lượt đề xuất mới thay thế. Mỗi Sinh viên chỉ có tối đa một lượt ở trạng thái Đang chờ tại cùng thời điểm; riêng loại Khung giờ bù luôn gắn với đúng một Khung giờ học bị bỏ lỡ. |
 | 10 | TV3 | **Khung giờ học đề xuất** (`StudySlot`) | **Mã khung giờ học** (định danh); Thời điểm bắt đầu; Thời điểm kết thúc (sau bắt đầu, tối đa 2 giờ); Trạng thái khung (Đề xuất đang chờ, Đã xếp, Đã học, Bỏ lỡ); Trạng thái dẫn xuất Cần xếp lại (tính khi đọc). | Khoảng thời gian tự học phân bổ cho một Việc cần làm trong khung 07:00 đến 22:00, không đè lên sự kiện cố định (BR-01, U021 đến U024). Nhãn Cần xếp lại không lưu cố định mà tính động khi khung Đã xếp giao sự kiện cố định hoặc kết thúc sau hạn chót. Khung Đã học và Bỏ lỡ vẫn được giữ lại khi Việc cần làm gốc bị xóa để giữ nguyên số liệu thống kê giờ học tuần (US-33). |
 | 11 | TV4 | **Đề xuất buổi họp** (`MeetingProposal`) | **Mã đề xuất buổi họp** (định danh); Tên buổi họp (1 đến 200 ký tự); Thời điểm bắt đầu; Thời điểm kết thúc (sau bắt đầu); Trạng thái buổi họp (Đang mở, Đã xác nhận, Đã hủy); Địa điểm (tùy chọn); Ghi chú (tùy chọn). | Phương án khung giờ họp do Người tổ chức họp chọn và gửi cho cả nhóm sau khi tìm giờ rảnh chung (U031, U032). Chỉ lưu thông tin chung của buổi họp, không chứa tên hay nội dung sự kiện cá nhân của thành viên (BR-02). Khi hủy, bản ghi chuyển trạng thái Đã hủy thay vì xóa để giữ lịch sử. |
@@ -99,7 +93,7 @@ Danh sách 14 thực thể và ngữ nghĩa nghiệp vụ của từng thực th
 
 ### 2.3 Diễn giải các mối quan hệ và đặc trưng ngữ nghĩa EER
 
-Toàn bộ 24 mối quan hệ trong Hình 2.1 được liệt kê chi tiết tại Bảng 2.2 cùng loại quan hệ, bản số ở hai đầu và ý nghĩa nghiệp vụ tương ứng.
+Bảng 2.2 liệt kê 24 mối quan hệ trong Hình 2.1 cùng loại quan hệ, bản số ở hai đầu và ý nghĩa nghiệp vụ.
 
 **Bảng 2.2: Danh mục 24 mối quan hệ trong mô hình quan niệm StudySync**
 
@@ -133,11 +127,9 @@ Toàn bộ 24 mối quan hệ trong Hình 2.1 được liệt kê chi tiết t�
 Khi đối chiếu mô hình EER của StudySync với Báo cáo Phân tích yêu cầu và thiết kế dữ liệu tại mục 4, có bốn điểm cần lưu ý về cách tổ chức thực thể và quan hệ:
 
 1. Ở Báo cáo Phân tích yêu cầu, vai trò Sinh viên, Thành viên nhóm và Trưởng nhóm được mô tả theo quan hệ bao hàm. Sang mô hình dữ liệu quan niệm, nhóm không tách Người dùng thành các lớp con tĩnh vì vai trò thay đổi theo từng Nhóm (một Sinh viên có thể là Trưởng nhóm ở nhóm A nhưng là Thành viên nhóm ở nhóm B). Thay vào đó, quan hệ N-N giữa Người dùng và Nhóm được tách thành thực thể kết hợp Thành viên nhóm, mang thuộc tính Vai trò trong nhóm và Quyền tổ chức họp (U036). Tương tự, quan hệ N-N giữa Đề xuất buổi họp và Người dùng đi qua thực thể kết hợp Lời mời để lưu trạng thái và thời điểm phản hồi của từng người.
-2. Giữa Lượt đề xuất xếp lịch và Khung giờ học đề xuất (TV3) tồn tại hai quan hệ ngược chiều theo hai ngữ cảnh khác nhau: một lượt đề xuất sinh ra các khung chờ duyệt (quan hệ 13), còn một khung ở trạng thái Bỏ lỡ lại là đầu vào để tạo các lượt đề xuất khung giờ bù (quan hệ 14). Bên cạnh đó, Khung giờ học đề xuất có quan hệ đệ quy tự tham chiếu (quan hệ 15) nhằm ghi nhận khung mới sẽ thay thế cho khung Đã xếp nào khi Sinh viên xác nhận tái xếp lịch (U023).
+2. Giữa Lượt đề xuất xếp lịch và Khung giờ học đề xuất (TV3) tồn tại hai quan hệ ngược chiều theo hai ngữ cảnh khác nhau: một lượt đề xuất sinh ra các khung chờ duyệt (quan hệ 13), còn một khung ở trạng thái Bỏ lỡ lại là đầu vào để tạo các lượt đề xuất khung giờ bù (quan hệ 14). Khung giờ học đề xuất còn có quan hệ đệ quy tự tham chiếu (quan hệ 15) để ghi nhận khung mới sẽ thay thế cho khung Đã xếp nào khi Sinh viên xác nhận tái xếp lịch (U023).
 3. Cùng một cặp thực thể có thể nối nhau qua hai quan hệ mang vai trò riêng biệt. Giữa Người dùng và Thẻ Kanban có quan hệ bắt buộc "tạo thẻ" (1 : 0..N) dùng kiểm tra quyền sửa, xóa (U046) và quan hệ tùy chọn "được giao phụ trách" (0..1 : 0..N) dùng phân công việc (U043). Tương tự, ở luồng họp nhóm (TV4), Người dùng tham gia với hai vai trò tách riêng là người chủ trì Đề xuất buổi họp (quan hệ 17) và thành viên nhận Lời mời họp (quan hệ 19).
-4. Dữ liệu nhóm và dữ liệu cá nhân có vòng đời tách biệt. Các thực thể thuộc phạm vi nhóm (Thành viên nhóm, Liên kết mời, Đề xuất buổi họp, Lời mời, Thẻ Kanban) gắn với vòng đời của Nhóm và bị xóa theo khi thành viên cuối cùng rời nhóm. Ngược lại, các thực thể cá nhân (Sự kiện cố định, Việc cần làm, Quy tắc lặp sự kiện, Lịch sử tệp nạp, Lượt đề xuất xếp lịch, Khung giờ học đề xuất, Nhắc việc, cùng bảng mở rộng `notifications` ở tầng CSDL) không gắn khóa tới Nhóm nên vẫn giữ nguyên khi nhóm giải tán và được bảo vệ riêng tư theo BR-02. Các ràng buộc toàn vẹn và cơ chế thực thi tương ứng ở tầng CSDL nằm tại mục 4.1 và mục 4.2.
-
----
+4. Dữ liệu nhóm và dữ liệu cá nhân có vòng đời tách biệt. Các thực thể thuộc phạm vi nhóm (Thành viên nhóm, Liên kết mời, Đề xuất buổi họp, Lời mời, Thẻ Kanban) gắn với vòng đời của Nhóm và bị xóa theo khi thành viên cuối cùng rời nhóm. Còn các thực thể cá nhân (Sự kiện cố định, Việc cần làm, Quy tắc lặp sự kiện, Lịch sử tệp nạp, Lượt đề xuất xếp lịch, Khung giờ học đề xuất, Nhắc việc, cùng bảng mở rộng `notifications` ở tầng CSDL) không gắn khóa tới Nhóm nên vẫn giữ nguyên khi nhóm giải tán và được bảo vệ riêng tư theo BR-02. Các ràng buộc toàn vẹn và cơ chế thực thi tương ứng ở tầng CSDL nằm tại mục 4.1 và mục 4.2.
 
 ## 3. Thiết kế kiến trúc
 
@@ -166,7 +158,7 @@ Ranh giới giữa các khối được giữ như sau:
 
 #### 3.2.1 Kiến trúc Client-Server ba tầng
 
-Hệ thống theo mô hình Client-Server, chia thành ba tầng như Hình 3.2. Tầng trình bày là SPA trên trình duyệt của Sinh viên. Tầng ứng dụng là máy chủ Express, nơi duy nhất kiểm tra quyền, áp dụng các quy định nghiệp vụ BR-01 đến BR-08 và tính lịch. Tầng dữ liệu là PostgreSQL, lo lưu trữ bền vững và toàn vẹn dữ liệu.
+Hệ thống theo mô hình Client-Server, chia thành ba tầng như Hình 3.2. Tầng trình bày là SPA trên trình duyệt của Sinh viên. Tầng ứng dụng là máy chủ Express, nơi duy nhất kiểm tra quyền, áp dụng các quy định nghiệp vụ BR-01 đến BR-08 và tính lịch. Tầng dữ liệu là PostgreSQL, lo lưu trữ và giữ toàn vẹn dữ liệu.
 
 <p align="center"><img src="./images/hinh-3.2.png" alt="Kiến trúc Client-Server ba tầng của StudySync" width="820"></p>
 
@@ -205,7 +197,7 @@ Bảng 3.2 liệt kê các mẫu thiết kế (Design Pattern) nhóm dùng, kèm
 
 | **Mẫu thiết kế** | **Áp dụng ở đâu** | **Tác dụng** |
 | --- | --- | --- |
-| Repository | Phần lớn thao tác truy xuất dữ liệu theo bảng được gom vào lớp `...Repository` kế thừa `BaseRepository` (ví dụ `GroupRepository`, `StudySlotRepository`, `ReminderRepository`), nhận đối tượng kết nối `db: Queryable` ở các phương thức dùng chung transaction | Tầng Service điều phối quy tắc nghiệp vụ và mở transaction dùng chung (chỉ thực thi truy vấn nguyên tử trực tiếp trong transaction khi cần đồng bộ dữ liệu nhiều bảng); nhiều Repository của nhiều module ghi chung một transaction khi Service truyền cùng một client |
+| Repository | Phần lớn thao tác truy xuất dữ liệu theo bảng được gom vào lớp `...Repository` kế thừa `BaseRepository` (ví dụ `GroupRepository`, `StudySlotRepository`, `ReminderRepository`), nhận đối tượng kết nối `db: Queryable` ở các phương thức dùng chung transaction | Tầng Service điều phối quy tắc nghiệp vụ và mở transaction dùng chung (chỉ thực thi truy vấn trực tiếp trong cùng transaction khi cần đồng bộ dữ liệu nhiều bảng); nhiều Repository của nhiều module ghi chung một transaction khi Service truyền cùng một client |
 | Đảo ngược phụ thuộc (Dependency Inversion) và tiêm phụ thuộc (Dependency Injection) | Module TV4 khai báo cổng `MembershipPort`, `GroupGateway`, `BusyIntervalGateway` trong `meetings/ports.ts`. `meetings.module.ts` lắp lớp thật của TV1 (`MembershipService`, `GroupRepository`) vào các cổng này. `SchedulerService` nhận Repository và Engine qua hàm khởi tạo | TV4 chỉ phụ thuộc giao diện, không phụ thuộc cách TV1, TV2 cài đặt. Khi test, các phụ thuộc được thay bằng đối tượng giả |
 | Adapter | `PgBusyIntervalGateway` (`meetings/adapters.ts`) hiện thực `BusyIntervalGateway` bằng truy vấn chỉ chọn `user_id`, `starts_at`, `ends_at` | Đổi nguồn khoảng bận mà không sửa `MeetingSlotService` |
 | Bộ đọc tệp tách riêng (theo hướng Strategy) | Hai lớp đọc tệp `IcsParser` và `CsvParser` trong `events/parsers/` đảm nhận việc phân tích từng định dạng nguồn và trả về cùng cấu trúc kết quả `ParseResult`. Endpoint `/import/ics` hay `/import/csv` quyết định dùng bộ nào, phần còn lại của `CalendarImportService` (kiểm tra 5 MB theo BR-05, dừng cả tệp khi có lỗi theo BR-06, kiểm tra trùng theo BR-01) dùng chung | Phần đọc định dạng tệp tách khỏi phần ghi CSDL. Thêm định dạng mới chỉ cần thêm một bộ đọc trả `ParseResult`. Ở mức thiết kế hướng đối tượng, hai lớp này tuân theo cùng cấu trúc đầu ra `ParseResult` |
@@ -220,7 +212,7 @@ TV3 (xếp lịch) và TV4 (tìm giờ chung) cùng cần gộp lịch bận, l�
 
 Hai thuật toán lõi dựng trên thư viện này đều là hàm thuần, Service nạp dữ liệu và truyền giờ hiện tại vào:
 
-- Xếp lịch học (TV3). `SchedulerEngine` xếp các việc theo độ ưu tiên giảm dần, rồi hạn chót, độ khó. Trước khi giao một vị trí cho việc đang xét, Engine dùng điều kiện của giải thuật hạn chót gần nhất trước (Earliest Deadline First, EDF) làm phép kiểm tra: với mỗi hạn chót T, số phút còn xếp được trước T phải không nhỏ hơn tổng thời lượng còn thiếu của các việc có hạn đến T. Nhờ vậy việc ưu tiên cao được chọn chỗ trước nhưng không lấy mất chỗ của việc có hạn gấp hơn. Mỗi ngày xếp tối đa 4 giờ, trong khung 07:00 đến 22:00 giờ Việt Nam. Không đủ chỗ thì xếp phần có thể và báo lý do. Đề xuất chỉ thành khung giờ học sau khi Sinh viên xác nhận (BR-03).
+- Xếp lịch học (TV3). `SchedulerEngine` xếp các việc theo độ ưu tiên giảm dần, rồi hạn chót, độ khó. Trước khi giao một vị trí cho việc đang xét, Engine dùng điều kiện của giải thuật hạn chót gần nhất trước (Earliest Deadline First, EDF) làm phép kiểm tra: với mỗi hạn chót T, số phút còn xếp được trước T phải không nhỏ hơn tổng thời lượng còn thiếu của các việc có hạn đến T. Cách kiểm tra này giúp việc ưu tiên cao được chọn chỗ trước nhưng không lấy mất chỗ của việc có hạn gấp hơn. Mỗi ngày xếp tối đa 4 giờ, trong khung 07:00 đến 22:00 giờ Việt Nam. Không đủ chỗ thì xếp phần có thể và báo lý do. Đề xuất chỉ thành khung giờ học sau khi Sinh viên xác nhận (BR-03).
 - Tìm giờ họp chung (TV4). Với từng thành viên, bộ tìm giờ gộp khoảng bận (`mergeIntervals`), lấy phần bù trong khung 07:00 đến 22:00 (`subtractIntervals`), rồi giao giờ rảnh của cả nhóm (`intersectIntervalLists`). Các khung ứng viên bắt đầu trên lưới 30 phút, được chấm điểm theo giờ hành chính (trọng số 0,6) và khoảng đệm với buổi bận liền kề (trọng số 0,4). API ưu tiên trả danh sách khung cả nhóm cùng rảnh (`allFreeSlots`); chỉ khi không có khung nào cả nhóm cùng rảnh mới trả tối đa 10 khung có nhiều người rảnh nhất (`partialSlots`). Danh sách kết quả mặc định sắp theo thời điểm bắt đầu tăng dần, còn trường `rank` biểu thị thứ hạng theo điểm chấm.
 
 Chi tiết hai thuật toán, mã giả và trường hợp biên nằm ở hai tài liệu đặc tả giải thuật xếp lịch và tìm giờ họp chung trong kho mã nguồn.
@@ -241,7 +233,7 @@ Quy định BR-02 (thành viên nhóm, kể cả Trưởng nhóm, chỉ thấy t
 | --- | --- |
 | Truy vấn | Khi tìm giờ họp chung, Repository chỉ chọn `user_id`, `starts_at`, `ends_at` của `fixed_events`. Không đọc tên, loại, địa điểm, ghi chú. Bảng `tasks`, `study_slots`, `reminders`, `notifications` của người khác không được trả cho nhóm |
 | Thuật toán | Thư viện khoảng thời gian chỉ nhận cặp thời điểm, không có kiểu nào chứa nội dung sự kiện |
-| Phản hồi | Khung giờ trả về chỉ gồm thời điểm, số người rảnh và tên hiển thị của người bận, không kèm lý do bận. `email` và `password_hash` không bao giờ trả cho người khác |
+| Phản hồi | Khung giờ trả về chỉ gồm thời điểm, số người rảnh và tên hiển thị của người bận, không kèm lý do bận. `email` và `password_hash` không trả cho người khác |
 | Quyền | API dữ liệu cá nhân lọc theo `userId` lấy từ JWT, không nhận `userId` từ yêu cầu. Tìm giờ họp chỉ cho Trưởng nhóm hoặc người được ủy quyền tổ chức họp trong nhóm của họ, ngoài ra trả `403 FORBIDDEN` |
 
 Về xác thực, mật khẩu được băm bằng bcrypt với cost 10, giới hạn 72 byte UTF-8. Đăng nhập luôn chạy phép so khớp bcrypt kể cả khi email không tồn tại và trả cùng một thông báo 401, để không lộ email nào đã đăng ký. Token là JWT ký HS256 bằng khóa trong biến môi trường `JWT_SECRET`, hiệu lực mặc định 7 ngày (cấu hình qua biến môi trường); hệ thống không sử dụng refresh token và chưa hỗ trợ đặt lại mật khẩu qua email ở phiên bản hiện tại do không dùng hạ tầng gửi email. Middleware chỉ chấp nhận thuật toán HS256, mọi trường hợp token thiếu, sai hoặc hết hạn đều trả `401 UNAUTHORIZED`. Vai trò lưu theo từng nhóm nên không đưa vào JWT, Service tra CSDL ở mỗi yêu cầu theo thứ tự 401, 404, 403. Liên kết mời dùng token ngẫu nhiên 32 byte, hiệu lực 7 ngày, tạo lại thì liên kết cũ vô hiệu ngay. Khi chạy ở chế độ production, Backend từ chối khởi động nếu `JWT_SECRET` ngắn hơn 32 ký tự hoặc `CORS_ORIGIN` để trống hay đặt là `*`.
@@ -254,9 +246,7 @@ Hình 3.4 trình bày phương án triển khai theo thiết kế, dùng các g�
 
 <p align="center"><em>Hình 3.4: Kiến trúc triển khai và phương án dự phòng</em></p>
 
-Mỗi thành phần có một nơi dự phòng, chỉ bật khi dịch vụ chính gặp sự cố để không tốn hạn mức miễn phí: Frontend chuyển sang Cloudflare Pages (tệp `frontend/public/_redirects` đã có sẵn), Backend chuyển sang Railway, CSDL khôi phục sang Neon PostgreSQL từ bản `pg_dump` gần nhất. Trước mỗi buổi nghiệm thu, nhóm sao lưu CSDL bằng `pg_dump`. Khi demo tại lớp, máy thuyết trình chạy sẵn Frontend và Backend ở `localhost`, mất mạng thì chuyển sang PostgreSQL cục bộ đã nạp dữ liệu mẫu. Tác vụ định kỳ (workflow keepalive) trên GitHub Actions được cấu hình để chạy theo lịch và gửi một truy vấn nhẹ nhằm hỗ trợ duy trì kết nối CSDL, hạn chế việc Supabase tự tạm dừng khi không có lưu lượng. Danh sách biến môi trường mẫu được quản lý tại hai tệp `backend/.env.example` và `frontend/.env.example` trong kho mã nguồn.
-
----
+Mỗi thành phần có một nơi dự phòng, chỉ bật khi dịch vụ chính gặp sự cố để không tốn hạn mức miễn phí: Frontend chuyển sang Cloudflare Pages (tệp `frontend/public/_redirects` đã có sẵn), Backend chuyển sang Railway, CSDL khôi phục sang Neon PostgreSQL từ bản `pg_dump` gần nhất. Trước mỗi buổi nghiệm thu, nhóm sao lưu CSDL bằng `pg_dump`. Khi demo tại lớp, máy thuyết trình chạy sẵn Frontend và Backend ở `localhost`, mất mạng thì chuyển sang PostgreSQL cục bộ đã nạp dữ liệu mẫu. Tác vụ định kỳ (workflow keepalive) trên GitHub Actions được cấu hình để chạy theo lịch và gửi một truy vấn nhẹ để duy trì kết nối CSDL và tránh việc Supabase tự tạm dừng khi không có lưu lượng. Danh sách biến môi trường mẫu được quản lý tại hai tệp `backend/.env.example` và `frontend/.env.example` trong kho mã nguồn.
 
 ## 4. Thiết kế dữ liệu
 
@@ -501,7 +491,7 @@ Bảng 4.1 liệt kê đầy đủ 25 khóa ngoại, đối chiếu trực tiế
 
 Ba nhóm hành vi xóa được chọn theo vòng đời dữ liệu:
 
-- `ON DELETE CASCADE` (7 khóa ngoại): dữ liệu con phụ thuộc trọn vào vòng đời dữ liệu cha. Khi nhóm bị xóa, các dòng `group_members`, `invitation_links`, `meeting_proposals`, `kanban_cards` của nhóm bị xóa theo; xóa `meeting_proposals` kéo theo `meeting_invitations`; xóa `tasks` kéo theo `reminders`; xóa khung bị lỡ kéo theo lượt đề xuất bù (`schedule_proposals.missed_slot_id`).
+- `ON DELETE CASCADE` (7 khóa ngoại): dữ liệu con gắn liền với dữ liệu cha. Khi nhóm bị xóa, các dòng `group_members`, `invitation_links`, `meeting_proposals`, `kanban_cards` của nhóm bị xóa theo; xóa `meeting_proposals` kéo theo `meeting_invitations`; xóa `tasks` kéo theo `reminders`; xóa khung bị lỡ kéo theo lượt đề xuất bù (`schedule_proposals.missed_slot_id`).
 - `ON DELETE SET NULL` (5 khóa ngoại): dữ liệu con vẫn cần giữ lại. Ví dụ `study_slots.task_id` được đặt về NULL khi xóa việc gốc để các khung `studied` và `missed` vẫn dùng được cho thống kê giờ học tuần; `fixed_events.recurring_rule_id` và `fixed_events.imported_file_id` đặt về NULL khi quy tắc lặp hoặc nhật ký tệp nạp bị xóa; `study_slots.proposal_id` và `study_slots.replaces_slot_id` đặt về NULL khi lượt đề xuất hoặc khung cũ bị xóa.
 - `ON DELETE RESTRICT` (13 khóa ngoại): toàn bộ khóa ngoại trỏ về `users.id` (kể cả `organizer_user_id`, `created_by_user_id`, `assigned_to_user_id` và `notifications.user_id`) dùng RESTRICT vì phạm vi hiện tại không có chức năng xóa tài khoản.
 
@@ -509,7 +499,7 @@ Ràng buộc liên module:
 
 - Quan hệ giữa các module: `study_slots` (TV3) tham chiếu `tasks` (TV2); `reminders` (TV4) tham chiếu `tasks` (TV2); `meeting_proposals` (TV4) và `kanban_cards` (TV5) tham chiếu `groups` (TV1); các bảng dữ liệu cá nhân và tài nguyên gắn với thành viên của các phân hệ tham chiếu `users` (TV1), trừ `groups` và `invitation_links` gắn trực tiếp với thực thể nhóm.
 - Khóa ngoại vòng của TV3: `schedule_proposals.missed_slot_id` trỏ tới `study_slots.id`, trong khi `study_slots.proposal_id` trỏ ngược về `schedule_proposals.id`. Cặp khóa ngoại vòng này được xử lý bằng cách tạo `schedule_proposals` chưa có cột `missed_slot_id`, tạo `study_slots` (kèm `fk_study_slots_proposal_id`), rồi dùng `ALTER TABLE` thêm cột `missed_slot_id` cùng `fk_schedule_proposals_missed_slot_id` và ràng buộc `ck_schedule_proposals_missed_slot`. Khi hoàn tác (`down`), khóa ngoại này phải được gỡ trước khi xóa hai bảng. Ngoài ra `study_slots.replaces_slot_id` là khóa ngoại tự tham chiếu (khung mới thay thế khung cũ).
-- Quyền riêng tư (BR-02): dữ liệu lịch cá nhân chuyển sang chức năng tìm giờ họp nhóm của TV4 chỉ đọc ba cột `user_id`, `starts_at` và `ends_at` của `fixed_events` để xác định người bận và khoảng bận (không đọc tiêu đề, loại, địa điểm hay ghi chú); các cột còn lại của `fixed_events` cùng toàn bộ bảng `tasks`, `study_slots`, `reminders`, `notifications` không bao giờ được trả cho nhóm.
+- Quyền riêng tư (BR-02): dữ liệu lịch cá nhân chuyển sang chức năng tìm giờ họp nhóm của TV4 chỉ đọc ba cột `user_id`, `starts_at` và `ends_at` của `fixed_events` để xác định người bận và khoảng bận (không đọc tiêu đề, loại, địa điểm hay ghi chú); các cột còn lại của `fixed_events` cùng toàn bộ bảng `tasks`, `study_slots`, `reminders`, `notifications` không trả cho nhóm.
 - Giao dịch xuyên module: khi thành viên rời nhóm, dòng `group_members` bị xóa và `kanban_cards.assigned_to_user_id` của các thẻ đang giao cho người đó được đặt về NULL trong cùng một transaction; khi đánh dấu hoàn thành hoặc xóa việc cần làm, tầng Service xóa các khung `study_slots` ở trạng thái `proposed` và các khung `scheduled` chưa tới giờ bắt đầu (`starts_at > now()`), đồng thời giữ nguyên khung `studied`, `missed` (cùng các khung `scheduled` đã qua giờ bắt đầu nếu chưa đánh dấu), trong đó thao tác hoàn thành giữ lại bản ghi việc gốc còn thao tác xóa việc đưa `study_slots.task_id` về `NULL` theo quy tắc `ON DELETE SET NULL`.
 
 ### 4.2 Đặc tả dữ liệu
@@ -526,7 +516,7 @@ Thiết kế chi tiết CSDL gồm quy ước đặt tên, cơ chế quản lý 
 | Khóa chính | Cột id kiểu uuid, mặc định gen_random_uuid() |
 | Khóa ngoại | Tên cột: `<tên_bảng_số_ít>_id` hoặc `<vai_trò>_user_id`; Tên ràng buộc dùng tiền tố `fk_<bảng>_<cột>` |
 | Kiểu liệt kê (loại, trạng thái) | varchar(30) kèm CHECK liệt kê giá trị hợp lệ (không dùng enum type) |
-| Cắt khoảng trắng (phòng thủ CSDL) | CHECK cột = btrim(cột) áp dụng tường minh cho 7 cột tên và tiêu đề theo BR-08 (`users.display_name`, `groups.name`, `fixed_events.title`, `tasks.title`, `meeting_proposals.title`, `kanban_cards.title`, `notifications.title`), kết hợp `email = lower(btrim(email))` ở `users.email` và `char_length(btrim(message)) >= 1` ở `notifications.message`, nhằm bắt trường hợp ứng dụng quên cắt khoảng trắng |
+| Cắt khoảng trắng ở tầng CSDL | CHECK cột = btrim(cột) áp dụng cho 7 cột tên và tiêu đề theo BR-08 (`users.display_name`, `groups.name`, `fixed_events.title`, `tasks.title`, `meeting_proposals.title`, `kanban_cards.title`, `notifications.title`), kết hợp `email = lower(btrim(email))` ở `users.email` và `char_length(btrim(message)) >= 1` ở `notifications.message`, để bắt trường hợp ứng dụng quên cắt khoảng trắng |
 | Cơ chế xóa | Xóa thật (hard delete, không dùng deleted_at hay is_deleted); mọi khóa ngoại xác định rõ ON DELETE (CASCADE, SET NULL, RESTRICT) |
 | Thời gian | timestamptz, lưu UTC, hiển thị giờ Việt Nam (BR-07) |
 | Cột chung | created_at, updated_at trên mọi bảng |
@@ -547,7 +537,7 @@ Mỗi bảng gồm bảng thuộc tính, các ràng buộc/chỉ mục theo migr
 
 **Bảng 4.3: Đặc tả dữ liệu bảng `users`**
 
-Mỗi dòng là một tài khoản StudySync của sinh viên (thực thể: Người dùng).
+Bảng `users` lưu tài khoản StudySync của sinh viên (thực thể: Người dùng).
 
 *Module: TV1 · Migration tạo bảng: `1794574466995_init-tv1-tables.ts`*
 
@@ -555,12 +545,12 @@ Mỗi dòng là một tài khoản StudySync của sinh viên (thực thể: Ng�
 |---------------|--------------|-------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------|---------------------------------------------------------------------------------------------|
 | id            | uuid         | Không             | Khóa chính (`pk_users`)                                                                                                                                       | gen_random_uuid() | Mã tài khoản (UUID v4)                                                                      |
 | email         | varchar(254) | Không             | Duy nhất (`uq_users_email`); CHECK `ck_users_email_normalized`: `email = lower(btrim(email))`                                                             |                   | Địa chỉ email dùng để đăng nhập; chuẩn hóa chữ thường và cắt khoảng trắng hai đầu           |
-| password_hash | text         | Không             |                                                                                                                                                                 |                   | Bản băm mật khẩu bảo mật bằng bcrypt (bcryptjs, cost 10); không bao giờ lưu mật khẩu thô    |
+| password_hash | text         | Không             |                                                                                                                                                                 |                   | Bản băm mật khẩu bảo mật bằng bcrypt (bcryptjs, cost 10); không lưu mật khẩu thô    |
 | display_name  | varchar(100) | Không             | CHECK `ck_users_display_name_not_empty`: `char_length(display_name) >= 1`; CHECK `ck_users_display_name_trimmed`: `display_name = btrim(display_name)` |                   | Tên hiển thị của sinh viên; lưu chuỗi NFC đã cắt khoảng trắng, dài 1-100 code point (BR-08) |
 | created_at    | timestamptz  | Không             |                                                                                                                                                                 | now()             | Thời điểm tạo tài khoản (UTC, BR-07)                                                        |
 | updated_at    | timestamptz  | Không             | Trigger `trg_users_set_updated_at`                                                                                                                            | now()             | Thời điểm sửa đổi hồ sơ gần nhất (UTC, BR-07)                                               |
 
-Quyền riêng tư: `email` và `password_hash` là dữ liệu riêng tư, không được trả về cho các thành viên khác trong nhóm (BR-02). `password_hash` không bao giờ được trả qua API trong bất kỳ trường hợp nào.
+Quyền riêng tư: `email` và `password_hash` là dữ liệu riêng tư, không trả về cho các thành viên khác trong nhóm (BR-02). `password_hash` cũng không trả qua API trong bất kỳ trường hợp nào.
 
 Ràng buộc và chỉ mục theo migration:
 
@@ -569,7 +559,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.4: Đặc tả dữ liệu bảng `groups`**
 
-Mỗi dòng là một nhóm đồ án hoặc nhóm học tập của sinh viên (thực thể: Nhóm); Trưởng nhóm được biểu diễn qua vai trò `leader` trong bảng `group_members`.
+Lưu thông tin các nhóm đồ án hoặc nhóm học tập của sinh viên (thực thể: Nhóm); Trưởng nhóm được xác định qua vai trò `leader` trong bảng `group_members`.
 
 *Module: TV1 · Migration tạo bảng: `1794574466995_init-tv1-tables.ts`*
 
@@ -588,7 +578,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.5: Đặc tả dữ liệu bảng `group_members`**
 
-Mỗi dòng ghi nhận tư cách thành viên, vai trò và quyền hạn của một người dùng trong một nhóm cụ thể (thực thể: Thành viên nhóm; bảng nối giữa `users` và `groups`).
+Bảng nối giữa `users` và `groups`, ghi nhận tư cách thành viên, vai trò và quyền hạn của từng người dùng trong một nhóm (thực thể: Thành viên nhóm).
 
 *Module: TV1 · Migration tạo bảng: `1794574466995_init-tv1-tables.ts`*
 
@@ -615,7 +605,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.6: Đặc tả dữ liệu bảng `invitation_links`**
 
-Mỗi dòng lưu thông tin liên kết mời hiện hành của một nhóm đồ án (thực thể: Liên kết mời); mỗi nhóm duy trì tối đa một liên kết mời còn hiệu lực.
+Lưu liên kết mời hiện hành của từng nhóm đồ án (thực thể: Liên kết mời); mỗi nhóm duy trì tối đa một liên kết mời còn hiệu lực.
 
 *Module: TV1 · Migration tạo bảng: `1794574466995_init-tv1-tables.ts`*
 
@@ -639,7 +629,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.7: Đặc tả dữ liệu bảng `fixed_events`**
 
-Mỗi dòng là một sự kiện cố định không dời được của sinh viên (buổi học trên lớp, lịch thi, ca làm thêm hoặc việc cá nhân có giờ cố định theo U011; thực thể: Sự kiện cố định).
+Lưu các sự kiện cố định không dời được của sinh viên như buổi học trên lớp, lịch thi, ca làm thêm hoặc việc cá nhân có giờ cố định (U011; thực thể: Sự kiện cố định).
 
 *Module: TV2 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -659,7 +649,7 @@ Mỗi dòng là một sự kiện cố định không dời được của sinh 
 | created_at        | timestamptz  | Không             |                                                                                                                                            | now()             | Thời điểm tạo bản ghi (UTC, BR-07)                                                                                                |
 | updated_at        | timestamptz  | Không             | Trigger `trg_fixed_events_set_updated_at`                                                                                                | now()             | Thời điểm sửa bản ghi gần nhất (UTC, BR-07)                                                                                       |
 
-Quyền riêng tư: API nhóm (tìm giờ họp chung TV4) chỉ được truy vấn ba cột `user_id`, `starts_at` và `ends_at` của `fixed_events` nhằm xác định người bận và khoảng bận; mọi cột nội dung còn lại (`title`, `kind`, `location`, `notes`, `source`, `recurring_rule_id`, `imported_file_id`) không đọc cho luồng tìm giờ họp và không trả cho thành viên khác trong nhóm (BR-02).
+Quyền riêng tư: API nhóm (tìm giờ họp chung TV4) chỉ được truy vấn ba cột `user_id`, `starts_at` và `ends_at` của `fixed_events` để xác định người bận và khoảng bận; mọi cột nội dung còn lại (`title`, `kind`, `location`, `notes`, `source`, `recurring_rule_id`, `imported_file_id`) không đọc cho luồng tìm giờ họp và không trả cho thành viên khác trong nhóm (BR-02).
 
 Ràng buộc và chỉ mục theo migration:
 
@@ -671,7 +661,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.8: Đặc tả dữ liệu bảng `tasks`**
 
-Mỗi dòng là một việc cần làm cá nhân có hạn chót do sinh viên tạo (thực thể: Việc cần làm; U012, US-09, US-12, US-13, US-14; dùng chung với TV3 cho thuật toán xếp lịch).
+Lưu danh sách việc cần làm cá nhân có hạn chót do sinh viên tạo (thực thể: Việc cần làm; U012, US-09, US-12, US-13, US-14), đồng thời làm đầu vào cho thuật toán xếp lịch của TV3.
 
 *Module: TV2 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -688,7 +678,7 @@ Mỗi dòng là một việc cần làm cá nhân có hạn chót do sinh viên 
 | created_at       | timestamptz  | Không             |                                                                                                                              | now()             | Thời điểm tạo việc (UTC, BR-07)                                                                                                                                     |
 | updated_at       | timestamptz  | Không             | Trigger `trg_tasks_set_updated_at`                                                                                         | now()             | Thời điểm sửa việc gần nhất (UTC, BR-07)                                                                                                                            |
 
-Quyền riêng tư: Việc cần làm là dữ liệu cá nhân riêng tư, không bao giờ được chia sẻ cho người khác trong nhóm hoặc tính vào trạng thái bận khi tìm giờ họp (BR-02).
+Quyền riêng tư: Việc cần làm là dữ liệu cá nhân riêng tư, không chia sẻ cho người khác trong nhóm hoặc tính vào trạng thái bận khi tìm giờ họp (BR-02).
 
 Ràng buộc và chỉ mục theo migration:
 
@@ -699,7 +689,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.9: Đặc tả dữ liệu bảng `recurring_rules`**
 
-Mỗi dòng lưu quy tắc lặp định kỳ cho các sự kiện lặp (lịch học hàng tuần, lặp theo thứ, hoặc từ thuộc tính `RRULE` chuẩn RFC 5545; thực thể: Quy tắc lặp sự kiện).
+Lưu quy tắc lặp định kỳ cho các sự kiện lặp như lịch học hàng tuần, lặp theo thứ hoặc thuộc tính `RRULE` chuẩn RFC 5545 (thực thể: Quy tắc lặp sự kiện).
 
 *Module: TV2 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -725,7 +715,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.10: Đặc tả dữ liệu bảng `imported_files`**
 
-Mỗi dòng lưu nhật ký và siêu dữ liệu của một tệp lịch (`.ics` hoặc `.csv`) do sinh viên nạp vào hệ thống (thực thể: Nhật ký tệp nạp; US-11, US-15, U014, U015).
+Ghi nhận nhật ký và siêu dữ liệu của từng tệp lịch (`.ics` hoặc `.csv`) do sinh viên nạp lên hệ thống (thực thể: Nhật ký tệp nạp; US-11, US-15, U014, U015).
 
 *Module: TV2 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -751,7 +741,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.11: Đặc tả dữ liệu bảng `schedule_proposals`**
 
-Mỗi dòng là một lượt đề xuất của hệ thống: đề xuất xếp lịch (US-17), khung giờ bù (US-20) hoặc tái xếp lịch (US-21). Các khung trong lượt đề xuất là các dòng `study_slots` có `status = 'proposed'` trỏ về lượt này (thực thể: Lượt đề xuất xếp lịch).
+Lưu các lượt đề xuất do hệ thống tính ra: đề xuất xếp lịch (US-17), khung giờ bù (US-20) hoặc tái xếp lịch (US-21). Các khung thuộc lượt đề xuất là những bản ghi `study_slots` có `status = 'proposed'` trỏ về bảng này (thực thể: Lượt đề xuất xếp lịch).
 
 *Module: TV3 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -778,7 +768,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.12: Đặc tả dữ liệu bảng `study_slots`**
 
-Mỗi dòng là một khung giờ học của một sinh viên cho một việc cần làm: khung đề xuất đang chờ, khung "Đã xếp", "Đã học" hoặc "Bỏ lỡ" (thực thể: Khung giờ học đề xuất).
+Lưu từng khung giờ học của sinh viên cho một việc cần làm ở các trạng thái đề xuất đang chờ, "Đã xếp", "Đã học" hoặc "Bỏ lỡ" (thực thể: Khung giờ học đề xuất).
 
 *Module: TV3 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -809,7 +799,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.13: Đặc tả dữ liệu bảng `meeting_proposals`**
 
-Mỗi dòng là một đề xuất buổi họp nhóm do Người tổ chức họp tạo ra sau khi tìm giờ rảnh chung, ghi lại khung giờ được chọn để gửi lời mời đến các thành viên (US-23, U031, U032).
+Lưu đề xuất buổi họp nhóm do Người tổ chức họp tạo sau khi tìm giờ rảnh chung, ghi nhận khung giờ đã chọn để gửi lời mời đến các thành viên (US-23, U031, U032).
 
 *Module: TV4 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -838,7 +828,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.14: Đặc tả dữ liệu bảng `meeting_invitations`**
 
-Mỗi dòng là một lời mời gửi đến một thành viên nhóm cho một đề xuất buổi họp cụ thể, lưu trạng thái phản hồi của thành viên đó (U032, U033, U034, U036).
+Bảng nối giữa `meeting_proposals` và `users`, lưu lời mời gửi tới từng thành viên nhóm cho một đề xuất buổi họp cùng trạng thái phản hồi (U032, U033, U034, U036).
 
 *Module: TV4 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -864,7 +854,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.15: Đặc tả dữ liệu bảng `reminders`**
 
-Mỗi dòng là một lịch nhắc việc của người dùng gắn với một việc cần làm sắp đến hạn, lưu thời điểm sẽ gửi thông báo nhắc (U035).
+Lưu lịch nhắc việc cá nhân gắn với một việc cần làm sắp đến hạn cùng thời điểm dự kiến gửi nhắc (U035).
 
 *Module: TV4 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -878,7 +868,7 @@ Mỗi dòng là một lịch nhắc việc của người dùng gắn với mộ
 | created_at  | timestamptz | Không             |                                                                             | now()             | Thời điểm tạo nhắc việc (UTC)                                                                                                    |
 | updated_at  | timestamptz | Không             | Trigger `trg_reminders_set_updated_at`                                    | now()             | Thời điểm sửa gần nhất (UTC)                                                                                                     |
 
-Quyền riêng tư: `remind_at` và trạng thái nhắc việc là dữ liệu cá nhân, chỉ trả cho chủ sở hữu (`user_id`), không trả cho thành viên khác trong nhóm (BR-02). Tên việc lấy từ `tasks.title`, không lưu lại ở bảng này; trường hợp việc bị xóa thì nhắc việc cũng bị xóa theo CASCADE nên không có tình huống nhắc việc mồ côi.
+Quyền riêng tư: `remind_at` và trạng thái nhắc việc là dữ liệu cá nhân, chỉ trả cho chủ sở hữu (`user_id`), không trả cho thành viên khác trong nhóm (BR-02). Tên việc lấy từ `tasks.title`, không lưu lại ở bảng này; trường hợp việc bị xóa thì nhắc việc cũng bị xóa theo CASCADE nên không để lại bản ghi nhắc việc thừa.
 
 Ràng buộc và chỉ mục theo migration:
 
@@ -889,7 +879,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.16: Đặc tả dữ liệu bảng `kanban_cards`**
 
-Mỗi dòng là một thẻ công việc trên bảng Kanban 3 cột cố định (`Cần làm`, `Đang làm`, `Đã xong`) của một nhóm đồ án (thực thể: Thẻ Kanban; `U041`-`U044`, `U046`). Thẻ Kanban lưu tên thẻ, hạn chót gồm ngày và giờ, người tạo và tối đa một người được giao; không có thời lượng ước tính (`BR-04`), không có mô tả riêng và không lưu thứ tự kéo thả thủ công (`position`).
+Lưu các thẻ công việc trên bảng Kanban 3 cột cố định (`Cần làm`, `Đang làm`, `Đã xong`) của một nhóm đồ án (thực thể: Thẻ Kanban; `U041`-`U044`, `U046`). Thẻ Kanban lưu tên thẻ, hạn chót gồm ngày và giờ, người tạo và tối đa một người được giao; không có thời lượng ước tính (`BR-04`), không có mô tả riêng và không lưu thứ tự kéo thả thủ công (`position`).
 
 *Module: TV5 · Migration tạo bảng: `1795016290231_create-remaining-tables.ts`*
 
@@ -905,7 +895,7 @@ Mỗi dòng là một thẻ công việc trên bảng Kanban 3 cột cố địn
 | created_at          | timestamptz  | Không             |                                                                                                                                            | now()             | Thời điểm tạo thẻ (UTC, `BR-07`); làm tiêu chí sắp xếp phụ khi hai thẻ trùng `due_at` (thẻ tạo trước nằm trên theo `U041`, `U042`)                                                                               |
 | updated_at          | timestamptz  | Không             | Trigger `trg_kanban_cards_set_updated_at`                                                                                                | now()             | Thời điểm sửa thẻ gần nhất (UTC, `BR-07`); cập nhật tự động qua trigger dùng chung `set_updated_at()`                                                                                                                |
 
-Quyền riêng tư: Thẻ Kanban là dữ liệu dùng chung trong phạm vi nhóm (`group_id`); chỉ các thành viên hiện tại của nhóm đó mới được xem và thao tác (`403 FORBIDDEN` ở tầng API với người ngoài nhóm, `U041`-`U044`, `U046`). API trả hai trường `createdByDisplayName` và `assignedToDisplayName` (lấy từ `users.display_name`), không bao giờ trả `email`, `password_hash`, hay lịch và việc cá nhân (`fixed_events`, `tasks`, `study_slots`) của bất kỳ thành viên nào (`BR-02`). Quyền giao/bỏ giao thẻ (`U043`) và sửa/xóa thẻ của người khác (`U046`) kiểm tra theo `role = 'leader'` trong `group_members` tại API, không chỉ ẩn nút ở giao diện. Chức năng thống kê giờ học tuần (`US-33`, `U045`) đọc `study_slots` của riêng người dùng đang đăng nhập, không chia sẻ sang thành viên khác (`BR-02`).
+Quyền riêng tư: Thẻ Kanban là dữ liệu dùng chung trong phạm vi nhóm (`group_id`); chỉ các thành viên hiện tại của nhóm đó mới được xem và thao tác (`403 FORBIDDEN` ở tầng API với người ngoài nhóm, `U041`-`U044`, `U046`). API trả hai trường `createdByDisplayName` và `assignedToDisplayName` (lấy từ `users.display_name`), không trả `email`, `password_hash`, hay lịch và việc cá nhân (`fixed_events`, `tasks`, `study_slots`) của bất kỳ thành viên nào (`BR-02`). Quyền giao/bỏ giao thẻ (`U043`) và sửa/xóa thẻ của người khác (`U046`) kiểm tra theo `role = 'leader'` trong `group_members` tại API, không chỉ ẩn nút ở giao diện. Chức năng thống kê giờ học tuần (`US-33`, `U045`) đọc `study_slots` của riêng người dùng đang đăng nhập, không chia sẻ sang thành viên khác (`BR-02`).
 
 Ràng buộc và chỉ mục theo migration:
 
@@ -917,7 +907,7 @@ Ràng buộc và chỉ mục theo migration:
 
 **Bảng 4.17: Đặc tả dữ liệu bảng `notifications`**
 
-Mỗi dòng là một thông báo trong ứng dụng hiển thị trên chuông thông báo cho một người dùng, phát sinh từ ba nguồn: việc cần làm sắp đến hạn (`task_due`), sự kiện cố định sắp diễn ra (`event_upcoming`) hoặc buổi họp nhóm sắp diễn ra (`meeting_upcoming`) tại hai mốc 24 giờ và 1 giờ trước hạn (`US-28`, `U035`).
+Lưu thông báo hiển thị trên chuông thông báo trong ứng dụng cho từng người dùng, phát sinh từ ba nguồn: việc cần làm sắp đến hạn (`task_due`), sự kiện cố định sắp diễn ra (`event_upcoming`) hoặc buổi họp nhóm sắp diễn ra (`meeting_upcoming`) tại hai mốc 24 giờ và 1 giờ trước hạn (`US-28`, `U035`).
 
 *Module: TV4 · Migration tạo bảng: `1796486731791_create-notifications-table.ts`*
 
@@ -961,8 +951,6 @@ Mọi cột khóa ngoại đều được lập chỉ mục hoặc đứng đầ
 | TV5 | 3 | 0 | **Chỉ mục:** `idx_kanban_cards_group_id_due_at_created_at`, `idx_kanban_cards_created_by_user_id`, `idx_kanban_cards_assigned_to_user_id`. |
 | **Tổng** | **28** | **5** | Tổng cộng 33 chỉ mục và ràng buộc duy nhất trên toàn CSDL. |
 
----
-
 ## 5. Thiết kế giao diện người dùng
 
 Giao diện StudySync phục vụ sinh viên đại học, ưu tiên thao tác nhanh và đọc lịch rõ ràng. Mọi màn hình dùng chung một hệ thống thiết kế (Design System) lấy từ nguyên mẫu Figma của nhóm và cài đặt trong cấu hình Tailwind CSS ở frontend.
@@ -990,7 +978,7 @@ Hệ thống màu được định nghĩa thành các biến ngữ nghĩa (Desig
 | `brand.alert` / `brand.alertText` | `#FBE0E7` / `#7A1538` | Quá hạn, lỗi |
 | `brand.warning` / `brand.warningText` | `#FDEBD0` / `#6B3200` | Cảnh báo trùng lịch sự kiện cố định (BR-01) |
 
-Kiểu chữ, hình khối và bố cục được quy định tại Bảng 5.2.
+Bảng 5.2 quy định kiểu chữ, hình khối và bố cục.
 
 **Bảng 5.2: Quy chuẩn kiểu chữ, hình khối và bố cục**
 
@@ -1036,7 +1024,7 @@ Màn hình Lịch tuần (Hình 5.1) hiển thị lưới 7 ngày từ Thứ Hai
 Luồng tương tác chính:
 
 1. Khi sinh viên mở tab Lịch, giao diện gọi `GET /api/schedule/week?weekStart=...` để lấy sự kiện cố định, việc cần làm trong tuần, khung giờ học đã xếp và các buổi họp nhóm mà sinh viên chủ trì hoặc đã xác nhận tham dự.
-2. Để nạp thời khóa biểu, sinh viên bấm Nhập lịch để chuyển sang trang `/calendar/import` (Hình 5.2), chọn định dạng hoặc kéo thả tệp `.ics` hoặc `.csv`. Giao diện kiểm tra sơ bộ phần mở rộng (`.ics` hoặc `.csv`) và dung lượng tối đa 5 MB ngay trên trình duyệt để chặn sớm tệp không hợp lệ trước khi gửi (BR-05). Khi tệp đạt kiểm tra sơ bộ, sinh viên bấm "Tải lên và nạp thời khóa biểu" để gửi một yêu cầu tới `POST /api/events/import/ics` hoặc `POST /api/events/import/csv`; backend tách tệp, kiểm tra dung lượng phần tệp, phân tích nội dung, kiểm tra trùng lịch rồi ghi toàn bộ sự kiện vào CSDL trong cùng một giao dịch. So với đặc tả ban đầu ở Báo cáo Phân tích yêu cầu (cho xem trước trước khi xác nhận), quy trình gộp bước kiểm tra và nạp thành một thao tác nguyên tử để giảm số bước bấm; nếu có bất kỳ dòng lỗi nào, hệ thống từ chối toàn bộ tệp (`BR-06`).
+2. Để nạp thời khóa biểu, sinh viên bấm Nhập lịch để chuyển sang trang `/calendar/import` (Hình 5.2), chọn định dạng hoặc kéo thả tệp `.ics` hoặc `.csv`. Giao diện kiểm tra sơ bộ phần mở rộng (`.ics` hoặc `.csv`) và dung lượng tối đa 5 MB ngay trên trình duyệt để chặn sớm tệp không hợp lệ trước khi gửi (BR-05). Khi tệp đạt kiểm tra sơ bộ, sinh viên bấm "Tải lên và nạp thời khóa biểu" để gửi một yêu cầu tới `POST /api/events/import/ics` hoặc `POST /api/events/import/csv`; backend tách tệp, kiểm tra dung lượng phần tệp, phân tích nội dung, kiểm tra trùng lịch rồi ghi toàn bộ sự kiện vào CSDL trong cùng một giao dịch. So với đặc tả ban đầu ở Báo cáo Phân tích yêu cầu (cho xem trước trước khi xác nhận), quy trình gộp bước kiểm tra và nạp thành một giao dịch duy nhất để giảm số bước bấm; nếu có bất kỳ dòng lỗi nào, hệ thống từ chối toàn bộ tệp (`BR-06`).
 3. Khi nạp thành công (`200 OK`), kết quả (tổng số sự kiện đã nạp) và cảnh báo trùng lịch (nếu có) hiển thị ngay tại trang Nhập lịch, sau đó sinh viên bấm "Xem trên lịch tuần" để quay về `/calendar`. Cảnh báo trùng lịch (`FIXED_EVENT_OVERLAP`, BR-01) bao gồm cả sự kiện trùng với sự kiện cố định sẵn có trên lịch cá nhân lẫn các sự kiện trùng thời gian với nhau trong cùng tệp vừa nạp.
 4. Ở tầng API, phản hồi lỗi được tách biệt với bước chặn sơ bộ trên giao diện: trả `400 VALIDATION_ERROR` khi thiếu tệp, cấu trúc multipart không hợp lệ hoặc tên tệp vượt quá 255 ký tự, trả `413 FILE_TOO_LARGE` khi phần tệp đã tách vượt 5 MB (5.242.880 byte), và trả `422 FILE_INVALID` (từ chối toàn bộ tệp, không lưu dòng nào) kèm tối đa 20 dòng lỗi đầu tiên (số dòng và lý do; bỏ trống trường `line` đối với lỗi cấp tệp như sai phần mở rộng) khi tệp sai phần mở rộng, cấu trúc hoặc nội dung tệp không hợp lệ (BR-06).
 5. Để tạo việc cần làm, sinh viên mở hộp thoại thêm việc và nhập tên việc, hạn chót, độ ưu tiên, độ khó và thời lượng ước tính tính theo phút (đã chuẩn hóa từ đơn vị giờ với bước nhảy 0,5 giờ ở Báo cáo Phân tích yêu cầu sang đơn vị phút cùng lưới xếp lịch 15 phút để phân bổ chính xác hơn); khi lưu, giao diện gọi `POST /api/tasks`. Thời lượng để trống được hiểu là 60 phút (1 giờ theo BR-04).
@@ -1151,8 +1139,6 @@ Mỗi màn hình có thiết kế riêng cho các tình huống chưa có dữ l
 
 <p align="center"><img src="./images/hinh-6.12.png" alt="Trạng thái không tìm được khung giờ học phù hợp" width="100%"></p>
 <p align="center"><em>Hình 5.12: Trạng thái không tìm được khung giờ học phù hợp</em></p>
-
----
 
 ## Phụ lục kỹ thuật
 
@@ -1569,7 +1555,7 @@ Bảng PL.9 truy vết đủ 34 User Story từ Báo cáo Phân tích yêu cầu
 
 ### Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống
 
-Kiểm thử xác minh 33 trên 34 User Story thuộc phạm vi phát hành (trừ US-16 mức Could, nhập thời khóa biểu từ ảnh chụp), 8 quy định nghiệp vụ BR-01 đến BR-08 và 2 kịch bản demo. Ngoài phạm vi gồm kiểm thử tự động cho US-16, kiểm thử tải và kiểm thử tương thích đa trình duyệt diện rộng. Mọi ca kiểm thử chỉ dùng dữ liệu giả. Theo nguyên tắc kiểm thử của nhóm, thời điểm hiện tại được truyền tường minh vào hàm thuần ở tầng Unit và được cố định bằng giả lập đối tượng `Date` ở tầng Integration và Frontend để bảo đảm kết quả không phụ thuộc ngày chạy thực tế.
+Kiểm thử xác minh 33 trên 34 User Story thuộc phạm vi phát hành (trừ US-16 mức Could, nhập thời khóa biểu từ ảnh chụp), 8 quy định nghiệp vụ BR-01 đến BR-08 và 2 kịch bản demo. Ngoài phạm vi gồm kiểm thử tự động cho US-16, kiểm thử tải và kiểm thử tương thích đa trình duyệt diện rộng. Mọi ca kiểm thử chỉ dùng dữ liệu giả. Theo nguyên tắc kiểm thử của nhóm, thời điểm hiện tại được truyền trực tiếp vào hàm thuần ở tầng Unit và được cố định bằng giả lập đối tượng `Date` ở tầng Integration và Frontend để bảo đảm kết quả không phụ thuộc ngày chạy thực tế.
 
 **Bảng PL.10: Các cấp độ kiểm thử và công cụ**
 
