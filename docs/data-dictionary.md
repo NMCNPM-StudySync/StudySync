@@ -688,6 +688,32 @@ Dữ liệu mẫu (`task_id` trỏ tới `tasks.id` ở dữ liệu mẫu TV2, n
 | `f7a8b9c0-2222-4333-8444-ccccdddd0002` | `55555555-6666-4777-8888-999999999999` | `0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10` | `2026-11-12 16:00:00+00` | `false` | `2026-11-11 01:00:00+00` | `2026-11-11 01:00:00+00` |
 | `f7a8b9c0-2222-4333-8444-ccccdddd0003` | `66666666-7777-4888-8999-000000000000` | `0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10` | `2026-11-12 16:00:00+00` | `false` | `2026-11-11 01:30:00+00` | `2026-11-11 01:30:00+00` |
 
+#### notifications
+
+Mô tả: Lưu danh sách thông báo trong ứng dụng sinh ra từ dịch vụ nhắc việc tự động (`NotificationService` trong `backend/src/services/reminder.service.ts`) cho các công việc (`tasks`), sự kiện cố định (`fixed_events`) và cuộc họp nhóm (`meeting_proposals`) sắp đến hạn theo mốc 24 giờ và 1 giờ (Issue #206).  
+Module: TV4 · Migration tạo bảng: `1796486731791_create-notifications-table.ts` · Người sở hữu: TV4 (Hưng hỗ trợ cài đặt)
+
+| Tên cột | Kiểu | Cho phép rỗng | Khóa, ràng buộc | Mặc định | Ý nghĩa |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | Không | Khóa chính (`pk_notifications`) | gen_random_uuid() | Mã thông báo |
+| user_id | uuid | Không | Khóa ngoại `fk_notifications_user_id` → `users.id` (`ON DELETE RESTRICT`) | | Người nhận thông báo |
+| title | varchar(200) | Không | CHECK `ck_notifications_title_not_empty`: `char_length(title) >= 1`; CHECK `ck_notifications_title_trimmed`: `title = btrim(title)` | | Tiêu đề thông báo đã chuẩn hóa NFC, tối đa 200 ký tự (BR-08) |
+| message | text | Không | CHECK `ck_notifications_message_not_empty`: `char_length(btrim(message)) >= 1` | | Nội dung chi tiết thông báo |
+| type | varchar(30) | Không | CHECK `ck_notifications_type`: `type IN ('task_due', 'event_upcoming', 'meeting_upcoming')` | | Phân loại thông báo hiển thị trên Chuông thông báo |
+| source_type | varchar(30) | Có | CHECK `ck_notifications_source_type`: `source_type IS NULL OR source_type IN ('task', 'fixed_event', 'meeting')` | NULL | Loại thực thể nguồn tạo thông báo (phục vụ chống trùng lặp) |
+| source_id | uuid | Có | | NULL | Mã thực thể nguồn (`tasks.id`, `fixed_events.id` hoặc `meeting_proposals.id`) |
+| reminder_offset_minutes | integer | Có | CHECK `ck_notifications_offset_minutes`: `reminder_offset_minutes IS NULL OR reminder_offset_minutes IN (60, 1440)` | NULL | Mốc thời gian nhắc: `1440` (24 giờ) hoặc `60` (1 giờ) |
+| target_at | timestamptz | Có | | NULL | Mốc hạn chót hoặc giờ bắt đầu mục tiêu (UTC, BR-07) |
+| is_read | boolean | Không | | false | Trạng thái đã đọc của người dùng (`false`: chưa đọc, `true`: đã đọc) |
+| created_at | timestamptz | Không | | now() | Thời điểm tạo thông báo (UTC) |
+| updated_at | timestamptz | Không | Trigger `trg_notifications_set_updated_at` | now() | Thời điểm cập nhật gần nhất (UTC) |
+
+Quyền riêng tư: Dữ liệu thông báo thuộc quyền riêng tư của từng tài khoản (`user_id`), chỉ trả và cho phép cập nhật bởi chính chủ sở hữu (BR-02).  
+Ghi chú:
+- Chỉ mục `idx_notifications_user_id_created_at` trên `(user_id, created_at DESC, id DESC)` tối ưu truy vấn danh sách mới nhất.
+- Chỉ mục một phần `idx_notifications_user_id_unread` trên `(user_id, is_read) WHERE is_read = false` tối ưu đếm badge số chưa đọc.
+- Chỉ mục duy nhất một phần `uq_notifications_dedupe` trên `(user_id, source_type, source_id, reminder_offset_minutes, target_at)` kết hợp `INSERT ... ON CONFLICT DO NOTHING` bảo đảm mỗi công việc/sự kiện/cuộc họp chỉ sinh tối đa 1 thông báo cho mỗi mốc 24 giờ và 1 giờ ngay cả khi quét lặp nhiều lần hoặc chạy đa tiến trình.
+
 ---
 
 ### TV5 – Kanban và thống kê

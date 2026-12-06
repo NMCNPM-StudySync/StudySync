@@ -91,6 +91,7 @@ export interface ProposalListItem {
   title: string;
   startsAt: string;
   endsAt: string;
+  location?: string | null;
   status: MeetingStatus;
   createdAt: string;
   replacedByProposalId: string | null;
@@ -143,6 +144,7 @@ export interface MyInvitation {
   title: string;
   startsAt: string;
   endsAt: string;
+  location?: string | null;
   status: InvitationStatus;
   respondedAt: string | null;
 }

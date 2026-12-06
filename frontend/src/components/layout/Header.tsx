@@ -1,7 +1,9 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/useAuth';
+import { useNotifications } from '../../hooks/useNotifications';
 import { getInitials } from '../../utils/name-validation';
 import { useEffect, useRef, useState } from 'react';
+import { NotificationBell } from '../NotificationBell';
 
 interface NavItem {
   to: string;
@@ -138,6 +140,7 @@ const navItems: NavItem[] = [
 export function Header() {
   const location = useLocation();
   const { user } = useAuth();
+  const notificationController = useNotifications({ enabled: Boolean(user) });
   const userName = user?.displayName ?? 'Tài khoản';
   const userInitials = getInitials(user?.displayName);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -258,40 +261,22 @@ export function Header() {
   return (
     <header className="relative md:sticky md:top-0 z-50 w-full px-3 pt-3 md:px-6 md:pt-5 lg:px-8">
       {/* 1. GIAO DIỆN HEADER TRÊN MOBILE (Chuẩn Prototype Figma node 74:3) */}
-      <div className="block md:hidden mx-auto max-w-md rounded-3xl border border-brand-surface bg-white/95 p-3.5 shadow-prototype backdrop-blur-md">
+      <div className="block md:hidden relative z-30 mx-auto max-w-md rounded-3xl border border-brand-surface bg-white/95 p-3.5 shadow-prototype backdrop-blur-md">
         {/* Hàng 1: Logo StudySync + Chuông thông báo + Avatar TK */}
-        <div className="flex items-center justify-between">
-          <Link to="/calendar" className="flex items-center space-x-2.5 focus:outline-none">
+        <div className="flex items-center justify-between gap-2">
+          <Link to="/calendar" className="flex min-w-0 items-center space-x-2 focus:outline-none">
             <img
               src="/studysync-logo.png"
               alt="StudySync Logo"
-              className="h-8 w-8 rounded-xl object-contain shadow-sm"
+              className="h-8 w-8 shrink-0 rounded-xl object-contain shadow-sm"
             />
-            <span className="font-heading text-lg font-black tracking-wider text-brand-navy">
+            <span className="font-heading text-sm min-[360px]:text-base sm:text-lg font-black tracking-wide sm:tracking-wider text-brand-navy truncate">
               STUDYSYNC
             </span>
           </Link>
 
-          <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              aria-label="Thông báo"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-brand-muted hover:bg-brand-surface/60 hover:text-brand-primary transition-colors focus:outline-none"
-            >
-              <svg
-                className="h-5 w-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={1.8}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-                />
-              </svg>
-            </button>
+          <div className="flex shrink-0 items-center space-x-1.5 sm:space-x-2">
+            <NotificationBell size="sm" controller={notificationController} />
 
             {/* Hồ sơ người dùng lấy từ AuthContext */}
             <Link
@@ -357,7 +342,7 @@ export function Header() {
       </div>
 
       {/* Ô tìm kiếm nổi ngay dưới Header card trên mobile (khớp chuẩn Figma) */}
-      <div className="block md:hidden mx-auto mt-2.5 max-w-md relative">
+      <div className="block md:hidden mx-auto mt-2.5 max-w-md relative z-10">
         <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-brand-muted">
           <svg
             className="h-4 w-4"
@@ -470,25 +455,7 @@ export function Header() {
           </div>
 
           {/* Nút Chuông thông báo */}
-          <button
-            type="button"
-            aria-label="Thông báo"
-            className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-muted hover:bg-brand-surface/60 hover:text-brand-primary transition-colors focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
-          >
-            <svg
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.8}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-              />
-            </svg>
-          </button>
+          <NotificationBell size="md" controller={notificationController} />
 
           {/* Hồ sơ người dùng lấy từ AuthContext */}
           <Link
