@@ -729,6 +729,52 @@ describe('Luồng tái xếp lịch đột xuất (TV3, Issue #200)', () => {
     await screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
     expect(reportMissed).toHaveBeenCalledWith('week-slot-2');
   });
+
+  it('khoảng bận đã lưu nhưng replan lỗi: "Chọn giờ bù" vẫn mở tab Bỏ lỡ, báo lỡ xong vẫn giữ "Tính lại lịch"', async () => {
+    replan.mockRejectedValueOnce(new ApiError('Lỗi máy chủ', 500, 'INTERNAL_ERROR'));
+    renderPage();
+    const dialog = await openReportModal();
+    fillBusyForm(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: BUSY_SUBMIT }));
+    await within(dialog).findByText('Đã lưu khoảng bận nhưng chưa tính được lịch mới. Lỗi máy chủ');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }));
+
+    const missedCard = screen.getByRole('region', { name: 'Buổi đã lỡ' });
+    const cta = within(missedCard).getByRole('button', { name: /Chọn giờ bù/ });
+    await waitFor(() => expect(cta).toBeEnabled());
+    fireEvent.click(cta);
+
+    const reopened = screen.getByRole('dialog', { name: 'Báo việc phát sinh' });
+    expect(within(reopened).getByRole('radio', { name: 'Bỏ lỡ buổi học' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // Không bị khóa chuyển tab: quay lại tab báo bận vẫn thấy khoảng bận đã lưu
+    fireEvent.click(within(reopened).getByRole('radio', { name: 'Báo bận đột xuất' }));
+    expect(within(reopened).getByRole('button', { name: 'Tính lại lịch' })).toBeInTheDocument();
+    fireEvent.click(within(reopened).getByRole('radio', { name: 'Bỏ lỡ buổi học' }));
+    expect(within(reopened).getByRole('radio', { name: /Thứ Ba 03\/11/ })).toBeChecked();
+
+    fireEvent.click(within(reopened).getByRole('button', { name: MISSED_SUBMIT }));
+    const preview = await screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
+    expect(reportMissed).toHaveBeenCalledWith('week-slot-2');
+
+    // Báo lỡ không tính lại khoảng bận: mở lại vẫn chỉ "Tính lại lịch", không tạo thêm sự kiện
+    fireEvent.click(within(preview).getByRole('button', { name: 'Đóng hộp thoại' }));
+    const again = await openReportModal();
+    expect(within(again).getByRole('button', { name: 'Tính lại lịch' })).toBeInTheDocument();
+    expect(reportBusy).toHaveBeenCalledTimes(1);
+  });
+
+  it('buổi lỡ của việc đã hoàn thành hoặc đã xóa không hiện ở thẻ Buổi đã lỡ', async () => {
+    vi.spyOn(schedulerApi, 'getWeekSchedule').mockResolvedValue({ ...WEEK, tasks: [] });
+    renderPage();
+    await screen.findByRole('tab', { name: 'Đã xếp · 2' });
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Buổi đã lỡ' })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('button', { name: /Chọn giờ bù/ })).not.toBeInTheDocument();
+  });
 });
 
 /**

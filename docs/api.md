@@ -2504,6 +2504,7 @@ Không có (gửi `{}` hoặc bỏ trống). Mốc thời gian là thời điể
           "missingMinutes": 0
         }
       ],
+      "removedSlots": [],
       "missedSlotId": null
     },
     "freeMinutes": 390

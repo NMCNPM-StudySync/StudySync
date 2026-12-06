@@ -415,6 +415,23 @@ export function missableSlots(
 }
 
 /**
+ * Buổi "Bỏ lỡ" còn chọn giờ bù được (thẻ "Buổi đã lỡ" ở sidebar): cùng điều kiện việc với
+ * missableSlots, tức việc còn tồn tại và chưa hoàn thành, để nút "Chọn giờ bù" không mở danh sách trống.
+ * @param openTaskIds Việc chưa hoàn thành; null khi chưa tải được thì không lọc theo việc.
+ */
+export function makeupCandidates(
+  weekSlots: readonly StudySlot[],
+  openTaskIds: ReadonlySet<string> | null = null,
+): StudySlot[] {
+  return weekSlots.filter(
+    (slot) =>
+      slot.status === 'missed' &&
+      slot.taskId !== null &&
+      (openTaskIds === null || openTaskIds.has(slot.taskId)),
+  );
+}
+
+/**
  * Một dòng trong bảng so sánh lịch cũ và lịch mới:
  * - move: khung mới thay khung cũ ở replacesSlot;
  * - add: khung mới không thay khung nào;

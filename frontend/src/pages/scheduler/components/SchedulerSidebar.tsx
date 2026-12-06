@@ -15,6 +15,7 @@ import {
   formatSlotTimeLabel,
   formatWeekdayDate,
   formatWeekdayShortDate,
+  makeupCandidates,
   totalSlotMinutes,
 } from '../scheduler-view-model';
 import { SlotTag } from './ProposalPreview';
@@ -54,6 +55,8 @@ export interface SchedulerSidebarProps {
    */
   onPickMakeup: (slotId?: string) => void;
   pickMakeupDisabled?: boolean;
+  /** Việc chưa hoàn thành; null khi chưa tải được. Buổi lỡ của việc đã xóa/hoàn thành không hiện. */
+  openTaskIds?: ReadonlySet<string> | null;
 }
 
 export function SchedulerSidebar({
@@ -65,12 +68,13 @@ export function SchedulerSidebar({
   freeMinutes,
   onPickMakeup,
   pickMakeupDisabled = false,
+  openTaskIds = null,
 }: SchedulerSidebarProps) {
   const scheduledMinutes = totalSlotMinutes(
     weekSlots.filter((slot) => slot.status === 'scheduled' || slot.status === 'studied'),
   );
   const timeline = buildWeekTimeline(weekSlots, pendingSlots);
-  const missedSlots = weekSlots.filter((slot) => slot.status === 'missed');
+  const missedSlots = makeupCandidates(weekSlots, openTaskIds);
 
   return (
     <aside className="flex flex-col gap-6" aria-label="Tổng quan tuần">

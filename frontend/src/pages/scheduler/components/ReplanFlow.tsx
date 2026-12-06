@@ -298,19 +298,18 @@ export function ReplanFlow({
     setOpenedAtIso(now);
     setFieldErrors({});
     setReportError(null);
-    if (busySaved) {
-      // Khoảng bận đã lưu: mở lại đúng biểu mẫu cũ để chỉ tính lại lịch
-      setMode('busy');
-    } else {
-      setMode(nextMode);
+    setMode(nextMode);
+    // Khoảng bận đã lưu: giữ nguyên biểu mẫu cũ để tab "Báo bận đột xuất" chỉ tính lại lịch.
+    // Vẫn cho mở tab "Bỏ lỡ buổi học" (nút "Chọn giờ bù"), không bị kẹt ở tab báo bận.
+    if (!busySaved) {
       setBusyTitle(DEFAULT_BUSY_TITLE);
       setBusyDate(toInputDate(now));
       setBusyStart('');
       setBusyEnd('');
-      // Chỉ chọn sẵn khung còn báo lỡ được ở thời điểm mở
-      const selectable = missableSlots(weekSlots, now, openTaskIds).some((s) => s.id === slotId);
-      setMissedSlotId(selectable ? slotId : null);
     }
+    // Chỉ chọn sẵn khung còn báo lỡ được ở thời điểm mở
+    const selectable = missableSlots(weekSlots, now, openTaskIds).some((s) => s.id === slotId);
+    setMissedSlotId(selectable ? slotId : null);
     setReportOpen(true);
   };
 
@@ -386,7 +385,8 @@ export function ReplanFlow({
     setSubmitting(true);
     try {
       const outcome = await requestProposal(source);
-      setBusySaved(false);
+      // Báo lỡ thành công không có nghĩa khoảng bận đã được tính lại
+      if (source.kind === 'replan') setBusySaved(false);
       setReportOpen(false);
       if (source.kind === 'missed') onWeekChanged();
       finish(outcome);
@@ -564,7 +564,7 @@ export function ReplanFlow({
               role="radio"
               aria-checked={mode === 'busy'}
               onClick={() => setMode('busy')}
-              disabled={submitting || busySaved}
+              disabled={submitting}
               className={modeTabClasses('busy')}
             >
               Báo bận đột xuất
@@ -574,7 +574,7 @@ export function ReplanFlow({
               role="radio"
               aria-checked={mode === 'missed'}
               onClick={() => setMode('missed')}
-              disabled={submitting || busySaved}
+              disabled={submitting}
               className={modeTabClasses('missed')}
             >
               Bỏ lỡ buổi học

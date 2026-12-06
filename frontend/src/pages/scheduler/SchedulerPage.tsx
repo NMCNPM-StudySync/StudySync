@@ -602,6 +602,7 @@ export function SchedulerPage() {
           freeMinutes={freeMinutes}
           onPickMakeup={(slotId) => replanRef.current?.openMissed(slotId)}
           pickMakeupDisabled={replanDisabled}
+          openTaskIds={openTaskIds}
         />
       </div>
 

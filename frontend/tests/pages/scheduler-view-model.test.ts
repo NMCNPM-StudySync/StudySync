@@ -19,6 +19,7 @@ import {
   formatTimeRange,
   formatWeekdayShortDate,
   markNeedsReschedule,
+  makeupCandidates,
   missableSlots,
   priorityLabel,
   resultCodeLabel,
@@ -364,6 +365,31 @@ describe('luồng tái xếp lịch (Issue #200)', () => {
           endTime: 'Giờ kết thúc không hợp lệ',
         },
       });
+    });
+  });
+
+  describe('makeupCandidates', () => {
+    const slot = (id: string, taskId: string | null, status: StudySlot['status']): StudySlot => ({
+      id,
+      taskId,
+      taskTitle: 'Ôn tập',
+      startsAt: '2026-11-03T13:00:00.000Z',
+      endsAt: '2026-11-03T14:00:00.000Z',
+      status,
+    });
+    const slots = [
+      slot('open', 't-1', 'missed'),
+      slot('done-task', 't-2', 'missed'),
+      slot('deleted-task', null, 'missed'),
+      slot('scheduled', 't-1', 'scheduled'),
+    ];
+
+    it('chỉ giữ buổi "Bỏ lỡ" của việc còn mở', () => {
+      expect(makeupCandidates(slots, new Set(['t-1'])).map((s) => s.id)).toEqual(['open']);
+    });
+
+    it('chưa tải được danh sách việc thì không lọc theo việc, vẫn bỏ việc đã xóa', () => {
+      expect(makeupCandidates(slots, null).map((s) => s.id)).toEqual(['open', 'done-task']);
     });
   });
 
