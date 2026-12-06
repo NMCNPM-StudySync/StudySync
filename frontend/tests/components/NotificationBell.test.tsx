@@ -1,0 +1,206 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NotificationBell } from '../../src/components/NotificationBell';
+import { notificationsApi } from '../../src/services/notificationsApi';
+import type { NotificationItem } from '../../src/types/notifications';
+
+vi.mock('../../src/services/notificationsApi', () => ({
+  notificationsApi: {
+    listNotifications: vi.fn(),
+    markNotificationRead: vi.fn(),
+    markAllNotificationsRead: vi.fn(),
+  },
+}));
+
+const mockedApi = vi.mocked(notificationsApi);
+
+const sampleNotifications: NotificationItem[] = [
+  {
+    id: 'notif-001',
+    title: 'Nhắc việc (1 giờ): Nộp báo cáo M3',
+    message: 'Việc "Nộp báo cáo M3" sắp đến hạn lúc 20:00 05/12/2026 (còn dưới 1 giờ).',
+    type: 'task_due',
+    sourceType: 'task',
+    sourceId: 'task-001',
+    reminderOffsetMinutes: 60,
+    targetAt: '2026-12-05T13:00:00.000Z',
+    isRead: false,
+    createdAt: '2026-12-05T12:00:00.000Z',
+  },
+  {
+    id: 'notif-002',
+    title: 'Cuộc họp sắp tới (24 giờ): Họp rà soát Sprint 2',
+    message: 'Cuộc họp nhóm "Họp rà soát Sprint 2" bắt đầu lúc 09:00 06/12/2026 tại Google Meet.',
+    type: 'meeting_upcoming',
+    sourceType: 'meeting',
+    sourceId: 'meeting-001',
+    reminderOffsetMinutes: 1440,
+    targetAt: '2026-12-06T02:00:00.000Z',
+    isRead: false,
+    createdAt: '2026-12-05T02:00:00.000Z',
+  },
+  {
+    id: 'notif-003',
+    title: 'Sự kiện sắp tới (24 giờ): Thực hành NMCNPM',
+    message: 'Sự kiện "Thực hành NMCNPM" bắt đầu lúc 13:30 06/12/2026 tại Phòng E202.',
+    type: 'event_upcoming',
+    sourceType: 'fixed_event',
+    sourceId: 'event-001',
+    reminderOffsetMinutes: 1440,
+    targetAt: '2026-12-06T06:30:00.000Z',
+    isRead: true,
+    createdAt: '2026-12-05T06:30:00.000Z',
+  },
+];
+
+describe('NotificationBell Component (TV4 - Issue #206)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedApi.listNotifications.mockResolvedValue({
+      data: {
+        notifications: sampleNotifications,
+        unreadCount: 2,
+      },
+      warnings: [],
+    });
+    mockedApi.markNotificationRead.mockImplementation(async (id: string) => {
+      const target = sampleNotifications.find((item) => item.id === id) ?? sampleNotifications[0]!;
+      return {
+        data: { ...target, isRead: true },
+        warnings: [],
+      };
+    });
+    mockedApi.markAllNotificationsRead.mockResolvedValue({
+      data: { updatedCount: 2, unreadCount: 0 },
+      warnings: [],
+    });
+  });
+
+  it('hiển thị đúng badge số lượng thông báo chưa đọc và mở popover danh sách thông báo', async () => {
+    render(<NotificationBell pollIntervalMs={0} />);
+
+    const badge = await screen.findByTestId('notification-badge');
+    expect(badge).toHaveTextContent('2');
+
+    const bellButton = screen.getByRole('button', { name: /Thông báo \(2 chưa đọc\)/i });
+    fireEvent.click(bellButton);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Danh sách thông báo' });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText('Nhắc việc (1 giờ): Nộp báo cáo M3')).toBeInTheDocument();
+    expect(screen.getByText('Cuộc họp sắp tới (24 giờ): Họp rà soát Sprint 2')).toBeInTheDocument();
+    expect(screen.getByText('Việc cần làm')).toBeInTheDocument();
+    expect(screen.getByText('Cuộc họp')).toBeInTheDocument();
+    expect(screen.getByText('Sự kiện')).toBeInTheDocument();
+    // Thời gian tạo 2026-12-05T12:00:00.000Z quy đổi sang giờ Việt Nam (UTC+7) = 19:00 05/12/2026
+    expect(screen.getByText('19:00 05/12/2026')).toBeInTheDocument();
+  });
+
+  it('hiển thị 99+ khi số thông báo chưa đọc vượt quá 99 và ẩn badge khi bằng 0', async () => {
+    mockedApi.listNotifications.mockResolvedValueOnce({
+      data: { notifications: [], unreadCount: 120 },
+      warnings: [],
+    });
+    const { unmount } = render(<NotificationBell pollIntervalMs={0} />);
+    expect(await screen.findByTestId('notification-badge')).toHaveTextContent('99+');
+    unmount();
+
+    mockedApi.listNotifications.mockResolvedValueOnce({
+      data: { notifications: [], unreadCount: 0 },
+      warnings: [],
+    });
+    render(<NotificationBell pollIntervalMs={0} />);
+    await waitFor(() => {
+      expect(mockedApi.listNotifications).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByTestId('notification-badge')).not.toBeInTheDocument();
+  });
+
+  it('bấm vào thông báo chưa đọc sẽ gọi PATCH /notifications/:id/read và giảm số badge', async () => {
+    render(<NotificationBell pollIntervalMs={0} />);
+
+    expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
+
+    fireEvent.click(screen.getByRole('button', { name: /Thông báo/i }));
+    const firstItem = await screen.findByRole('button', {
+      name: /Nhắc việc \(1 giờ\): Nộp báo cáo M3/i,
+    });
+    fireEvent.click(firstItem);
+
+    await waitFor(() => {
+      expect(mockedApi.markNotificationRead).toHaveBeenCalledWith('notif-001');
+      expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
+    });
+
+    // Bấm vào thông báo đã đọc sẵn (notif-003) không gọi thêm API
+    const alreadyReadItem = screen.getByRole('button', {
+      name: /Sự kiện sắp tới \(24 giờ\): Thực hành NMCNPM/i,
+    });
+    fireEvent.click(alreadyReadItem);
+    expect(mockedApi.markNotificationRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('bấm "Đánh dấu tất cả đã đọc" gọi PATCH /notifications/read-all và ẩn badge', async () => {
+    render(<NotificationBell pollIntervalMs={0} />);
+    expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
+
+    fireEvent.click(screen.getByRole('button', { name: /Thông báo/i }));
+    const markAllBtn = await screen.findByRole('button', { name: 'Đánh dấu tất cả đã đọc' });
+    fireEvent.click(markAllBtn);
+
+    await waitFor(() => {
+      expect(mockedApi.markAllNotificationsRead).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('notification-badge')).not.toBeInTheDocument();
+    });
+  });
+
+  it('lọc theo tab "Chưa đọc" và đóng popover khi nhấn Escape hoặc bấm bên ngoài', async () => {
+    render(
+      <div>
+        <button type="button">Ngoài chuông</button>
+        <NotificationBell pollIntervalMs={0} />
+      </div>,
+    );
+
+    expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
+    fireEvent.click(screen.getByRole('button', { name: /Thông báo/i }));
+
+    await screen.findByRole('dialog', { name: 'Danh sách thông báo' });
+    fireEvent.click(screen.getByRole('button', { name: /Chưa đọc \(2\)/i }));
+
+    expect(screen.getByText('Nhắc việc (1 giờ): Nộp báo cáo M3')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Sự kiện sắp tới (24 giờ): Thực hành NMCNPM'),
+    ).not.toBeInTheDocument();
+
+    // Đóng bằng phím Escape
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Danh sách thông báo' })).not.toBeInTheDocument();
+
+    // Mở lại rồi đóng khi click bên ngoài
+    fireEvent.click(screen.getByRole('button', { name: /Thông báo/i }));
+    expect(await screen.findByRole('dialog', { name: 'Danh sách thông báo' })).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Ngoài chuông' }));
+    expect(screen.queryByRole('dialog', { name: 'Danh sách thông báo' })).not.toBeInTheDocument();
+  });
+
+  it('hiển thị trạng thái rỗng và trạng thái lỗi kèm nút Thử lại khi API thất bại', async () => {
+    mockedApi.listNotifications
+      .mockResolvedValueOnce({ data: { notifications: [], unreadCount: 0 }, warnings: [] })
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ data: { notifications: [], unreadCount: 0 }, warnings: [] });
+
+    render(<NotificationBell pollIntervalMs={0} />);
+    await waitFor(() => expect(mockedApi.listNotifications).toHaveBeenCalledTimes(1));
+
+    // Mở popover gặp lỗi tải -> hiện thông báo lỗi + nút Thử lại
+    fireEvent.click(screen.getByRole('button', { name: 'Thông báo' }));
+    expect(
+      await screen.findByText('Không thể tải danh sách thông báo. Vui lòng thử lại.'),
+    ).toBeInTheDocument();
+
+    // Bấm Thử lại -> tải lại thành công và hiện trạng thái rỗng
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Chưa có thông báo nhắc việc nào')).toBeInTheDocument();
+  });
+});

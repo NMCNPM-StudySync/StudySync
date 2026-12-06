@@ -42,4 +42,13 @@ export class AuthController extends BaseController {
       next(err);
     }
   };
+
+  public updateMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { displayName } = bodyOf(req);
+      this.ok(res, await this.service.updateDisplayName(getAuthUserId(req), displayName));
+    } catch (err) {
+      next(err);
+    }
+  };
 }

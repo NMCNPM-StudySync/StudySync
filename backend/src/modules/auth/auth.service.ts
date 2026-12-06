@@ -136,6 +136,21 @@ export class AuthService {
     return toPublicUser(user);
   }
 
+  /** Sửa tên hiển thị của chính tài khoản đang đăng nhập (US-06, BR-08). */
+  public async updateDisplayName(userId: string, displayName: unknown): Promise<PublicUser> {
+    const name = validateDisplayName(displayName);
+    if (!name.isValid) {
+      throw new ValidationError('Tên hiển thị không được để trống và tối đa 100 ký tự', [
+        { field: 'displayName', issue: 'không được để trống và tối đa 100 ký tự' },
+      ]);
+    }
+    const user = await this.repo.updateDisplayName(userId, name.normalized, this.db);
+    if (!user) {
+      throw new UnauthorizedError();
+    }
+    return toPublicUser(user);
+  }
+
   /** Trả userId nếu token hợp lệ, ngược lại ném UnauthorizedError. */
   public verifyToken(token: string): string {
     let payload: string | jwt.JwtPayload;

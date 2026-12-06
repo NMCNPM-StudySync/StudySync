@@ -103,7 +103,7 @@ export async function getWeek(actor: Actor, weekStart: string) {
   const res = await as(actor).get(withQuery('/api/schedule/week', { weekStart }));
   expectStatus(res, 200);
   return res.body.data as {
-    fixedEvents: Array<{ id: string; startsAt: string; endsAt: string }>;
+    fixedEvents: Array<{ id: string; startsAt: string; endsAt: string; hasOverlap?: boolean }>;
     tasks: Array<{ id: string }>;
     studySlots: Array<{
       id: string;
@@ -111,6 +111,19 @@ export async function getWeek(actor: Actor, weekStart: string) {
       startsAt: string;
       endsAt: string;
       status: string;
+    }>;
+    meetings: Array<{
+      id: string;
+      groupId: string;
+      groupName: string;
+      organizerDisplayName: string;
+      title: string;
+      startsAt: string;
+      endsAt: string;
+      location: string | null;
+      notes: string | null;
+      role: 'organizer' | 'attendee';
+      hasOverlap: boolean;
     }>;
   };
 }

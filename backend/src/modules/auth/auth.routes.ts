@@ -16,5 +16,6 @@ export function createUserRouter(authenticate: RequestHandler, service?: AuthSer
   const router = Router();
   const controller = new AuthController(service);
   router.get('/me', authenticate, controller.me);
+  router.patch('/me', authenticate, controller.updateMe);
   return router;
 }

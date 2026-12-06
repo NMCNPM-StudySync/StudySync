@@ -253,6 +253,28 @@ export function normalizeWeekScheduleItems(
     });
   }
 
+  for (const meeting of schedule.meetings ?? []) {
+    items.push({
+      id: `meeting-${meeting.id}`,
+      rawId: meeting.id,
+      itemType: 'fixed_event',
+      category: 'group_meeting',
+      title: meeting.title,
+      startsAt: meeting.startsAt,
+      endsAt: meeting.endsAt,
+      location: meeting.location,
+      notes: meeting.notes,
+      hasOverlap: Boolean(meeting.hasOverlap),
+      meetingInfo: {
+        proposalId: meeting.id,
+        groupId: meeting.groupId,
+        groupName: meeting.groupName,
+        organizerDisplayName: meeting.organizerDisplayName,
+        role: meeting.role,
+      },
+    });
+  }
+
   return items;
 }
 
@@ -281,6 +303,9 @@ export function filterCalendarItems(
   }
   if (filter === 'other') {
     return items.filter((item) => item.category === 'fixed_other');
+  }
+  if (filter === 'meeting') {
+    return items.filter((item) => item.category === 'group_meeting');
   }
   return items;
 }

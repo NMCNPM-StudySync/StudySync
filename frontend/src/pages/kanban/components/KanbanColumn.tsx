@@ -3,7 +3,7 @@
  *
  * Tham chiếu Figma Node 16:107 và Yêu cầu 5.2 / Mục 6.2.5 M3
  * Cố định đúng 3 cột: todo ("Cần làm"), in_progress ("Đang làm"), done ("Đã xong")
- * Issue #142 — Người viết: Kiên (tkien-ngdinh)
+ * Issue #142, #197 — Người viết: Kiên (tkien-ngdinh)
  */
 
 import { useState } from 'react';
@@ -15,6 +15,7 @@ interface KanbanColumnProps {
   title: string;
   cards: KanbanCard[];
   currentUserId?: string;
+  hasActiveFilters?: boolean;
   onCardClick: (card: KanbanCard) => void;
   onStatusChange: (cardId: string, newStatus: KanbanStatus) => void;
   onDropCard: (cardId: string, targetStatus: KanbanStatus) => void;
@@ -26,6 +27,7 @@ export function KanbanColumn({
   title,
   cards,
   currentUserId,
+  hasActiveFilters = false,
   onCardClick,
   onStatusChange,
   onDropCard,
@@ -56,11 +58,14 @@ export function KanbanColumn({
       }`}
       data-testid={`kanban-column-${status}`}
     >
-      {/* Tiêu đề cột & Đếm số thẻ */}
+      {/* Tiêu đề cột & Đếm số thẻ (tự cập nhật theo danh sách đã lọc) */}
       <div className="flex items-center justify-between pb-2 border-b border-brand-borderDefault/60">
         <div className="flex items-center gap-2">
           <h2 className="font-heading font-semibold text-sm text-brand-navy">{title}</h2>
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-xs font-bold text-brand-slate shadow-sm">
+          <span
+            data-testid={`kanban-column-count-${status}`}
+            className="flex h-5 min-w-[20px] px-1.5 items-center justify-center rounded-full bg-white text-xs font-bold text-brand-slate shadow-sm"
+          >
             {cards.length}
           </span>
         </div>
@@ -72,7 +77,7 @@ export function KanbanColumn({
             title="Thêm thẻ mới"
             aria-label="Thêm thẻ mới vào cột Cần làm"
             onClick={onOpenCreateModal}
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-white text-brand-primary shadow-sm hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+            className="flex h-6 w-6 items-center justify-center rounded-md bg-white text-brand-primary shadow-sm hover:bg-brand-primary hover:text-brand-textInverse transition-colors cursor-pointer"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -99,16 +104,18 @@ export function KanbanColumn({
             />
           ))
         ) : (
-          /* Trạng thái rỗng (Empty State theo Mục 6.3.1 M3) */
+          /* Trạng thái rỗng (Empty State theo Mục 6.3.1 M3 hoặc theo bộ lọc U044) */
           <div
-            onClick={status === 'todo' ? onOpenCreateModal : undefined}
+            onClick={status === 'todo' && !hasActiveFilters ? onOpenCreateModal : undefined}
             className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-brand-borderDefault p-6 text-center text-xs text-brand-muted h-36 select-none ${
-              status === 'todo' && onOpenCreateModal
+              status === 'todo' && !hasActiveFilters && onOpenCreateModal
                 ? 'cursor-pointer hover:border-brand-primary hover:text-brand-primary hover:bg-white/40'
                 : ''
             }`}
           >
-            {status === 'todo' ? (
+            {hasActiveFilters ? (
+              <span>Không có thẻ phù hợp ở cột {title}</span>
+            ) : status === 'todo' ? (
               <>
                 <svg
                   className="w-6 h-6 mb-1 text-brand-primary"

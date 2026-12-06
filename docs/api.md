@@ -63,6 +63,7 @@ Bảng mã cảnh báo dùng chung (đã chốt ở việc 3 – `#56`):
 | `DEADLINE_PASSED` | BR-04 | Việc cần làm được lưu với hạn hoàn thành (`dueAt`) đã qua so với thời điểm hiện tại |
 | `MEMBER_NO_FIXED_EVENTS` | Yêu cầu 4.1 (U031) | Khi tìm giờ họp chung mà trong nhóm có thành viên chưa nhập sự kiện cố định nào trong tuần được chọn |
 | `NO_TASKS_TO_SCHEDULE` | Yêu cầu 3.6 (U021) | Gọi xếp lịch khi không có việc cần làm chưa hoàn thành; không tạo đề xuất |
+| `CANNOT_FIT_DEADLINE` | BR-01, yêu cầu 3.16 (U023) | Tái xếp (`replan`) nhưng có việc không đủ thời gian trống trước hạn chót; vẫn trả lượt đề xuất với phần xếp được, chi tiết ở `taskResults` |
 | `NO_MAKEUP_SLOT` | BR-01, yêu cầu 3.14 (U022) | Báo lỡ nhưng không còn khung giờ bù trong 7 ngày, trước hạn chót; khung vẫn ghi nhận "Bỏ lỡ" |
 
 ## Mã HTTP khi thành công
@@ -147,7 +148,10 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV4 | `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` | Xem chi tiết đề xuất buổi họp và trạng thái phản hồi của từng thành viên | Nháp |
 | TV4 | `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond` | Phản hồi lời mời tham dự buổi họp | Nháp |
 | TV4 | `GET /api/users/me/meeting-invitations` | Lấy danh sách lời mời họp của tôi | Nháp |
-| TV4 | `GET /api/users/me/reminders` | Lấy danh sách nhắc việc sắp đến hạn và đã gửi | Nháp |
+| TV4 | `GET /api/users/me/reminders` | Lấy danh sách nhắc việc sắp đến hạn và đã gửi | Đã làm |
+| TV4 | `GET /api/notifications` | Lấy danh sách thông báo nhắc việc và số thông báo chưa đọc | Đã làm |
+| TV4 | `PATCH /api/notifications/{id}/read` | Đánh dấu một thông báo là đã đọc | Đã làm |
+| TV4 | `PATCH /api/notifications/read-all` | Đánh dấu toàn bộ thông báo của người dùng hiện tại là đã đọc | Đã làm |
 | TV4 | `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission` | Bật hoặc tắt quyền tổ chức họp của một thành viên | Nháp |
 | TV5 | `GET /api/groups/{groupId}/cards` | Danh sách và lọc thẻ Kanban | Nháp |
 | TV5 | `POST /api/groups/{groupId}/cards` | Tạo thẻ Kanban mới | Nháp |
@@ -1649,10 +1653,10 @@ Không có.
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
-| 400 | VALIDATION_ERROR | Không đính kèm tệp, tệp không có đuôi mở rộng `.ics`, hoặc phần mở rộng tệp bị cấm |
+| 400 | VALIDATION_ERROR | Không đính kèm tệp, cấu trúc multipart không hợp lệ hoặc tên tệp vượt quá 255 ký tự |
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 413 | FILE_TOO_LARGE | Dung lượng tệp vượt quá ngưỡng tối đa 5 MB ($5 \times 1024 \times 1024 = 5.242.880\text{ byte}$ theo BR-05) |
-| 422 | FILE_INVALID | Tệp rỗng (0 bytes); tệp sai định dạng RFC 5545 (thiếu `BEGIN:VCALENDAR`, khối lồng mồ côi, thẻ con `VALARM` chưa đóng); thiếu thuộc tính bắt buộc `DTSTART`, `SUMMARY`, `UID`; thiếu cả DTEND lẫn DURATION; thời gian kết thúc không sau thời gian bắt đầu ($DTEND \le DTSTART$); tên sự kiện vượt quá 200 ký tự NFC (BR-08). Toàn bộ tệp bị từ chối và trả tối đa 20 dòng lỗi đầu tiên (BR-06) |
+| 422 | FILE_INVALID | Tệp sai phần mở rộng (không có đuôi `.ics`, bỏ trống trường `line`); tệp rỗng (0 bytes); tệp sai định dạng RFC 5545 (thiếu `BEGIN:VCALENDAR`, khối lồng mồ côi, thẻ con `VALARM` chưa đóng); thiếu thuộc tính bắt buộc `DTSTART`, `SUMMARY`, `UID`; thiếu cả DTEND lẫn DURATION; thời gian kết thúc không sau thời gian bắt đầu ($DTEND \le DTSTART$); tên sự kiện vượt quá 200 ký tự NFC (BR-08). Toàn bộ tệp bị từ chối và trả tối đa 20 dòng lỗi đầu tiên (BR-06) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ phản hồi lỗi 413 (BR-05):
@@ -1727,10 +1731,10 @@ Không có.
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
-| 400 | VALIDATION_ERROR | Không đính kèm tệp hoặc tệp không có đuôi mở rộng `.csv` |
+| 400 | VALIDATION_ERROR | Không đính kèm tệp, cấu trúc multipart không hợp lệ hoặc tên tệp vượt quá 255 ký tự |
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 413 | FILE_TOO_LARGE | Dung lượng tệp vượt quá 5 MB (BR-05) |
-| 422 | FILE_INVALID | Tệp rỗng; thiếu các cột bắt buộc (`Tên môn học`, `Thứ trong tuần`, `Ngày bắt đầu`, `Ngày kết thúc`, `Giờ bắt đầu`, `Giờ kết thúc`, `Phòng học` theo US-15 AC1); dấu ngoặc kép không đóng; thứ trong tuần ghi sai; ngày tháng không tồn tại (31/02, 31/04); giờ kết thúc không sau giờ bắt đầu; tên môn học vượt quá 200 ký tự (BR-08). Trả tối đa 20 dòng lỗi đầu tiên kèm `totalErrors` (BR-06) |
+| 422 | FILE_INVALID | Tệp sai phần mở rộng (không có đuôi `.csv`, bỏ trống trường `line`); tệp rỗng; thiếu các cột bắt buộc (`Tên môn học`, `Thứ trong tuần`, `Ngày bắt đầu`, `Ngày kết thúc`, `Giờ bắt đầu`, `Giờ kết thúc`, `Phòng học` theo US-15 AC1); dấu ngoặc kép không đóng; thứ trong tuần ghi sai; ngày tháng không tồn tại (31/02, 31/04); giờ kết thúc không sau giờ bắt đầu; tên môn học vượt quá 200 ký tự (BR-08). Trả tối đa 20 dòng lỗi đầu tiên kèm `totalErrors` (BR-06) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ phản hồi lỗi 413 (BR-05):
@@ -2058,8 +2062,8 @@ Ghi chú: Khi việc cần làm bị xóa, giao dịch xóa thực hiện đồn
 
 ### GET /api/schedule/week
 
-Module: TV2 · Story: US-10, US-15 · Người viết: Hưng · Trạng thái: Nháp  
-Mô tả: Xem lịch tổng hợp trong một tuần (từ Thứ 2 đến Chủ nhật) gồm sự kiện cố định, việc cần làm có hạn trong tuần và các khung giờ học đề xuất của TV3.  
+Module: TV2 · Story: US-10, US-15, US-25 · Người viết: Hưng (cập nhật tích hợp TV4: Thư Q.A.) · Trạng thái: Nháp  
+Mô tả: Xem lịch tổng hợp trong một tuần (từ Thứ 2 đến Chủ nhật) gồm sự kiện cố định, việc cần làm có hạn trong tuần, các khung giờ học đề xuất đã xếp của TV3 và các buổi họp nhóm mà người dùng tổ chức hoặc đã xác nhận tham gia (TV4).  
 Quyền: Chủ tài khoản.
 
 **Tham số query**
@@ -2115,6 +2119,21 @@ Không có.
         "endsAt": "2026-11-17T04:00:00.000Z",
         "status": "scheduled"
       }
+    ],
+    "meetings": [
+      {
+        "id": "e1a2b3c4-5555-4666-8777-888899990003",
+        "groupId": "7d2c9a51-6b3e-4f08-8a1d-5e9c2b4f7a33",
+        "groupName": "Đồ án NMCNPM nhóm 04",
+        "organizerDisplayName": "Nguyễn Văn An",
+        "title": "Họp đồ án tuần 4",
+        "startsAt": "2026-11-18T12:00:00.000Z",
+        "endsAt": "2026-11-18T13:30:00.000Z",
+        "location": "https://meet.google.com/abc-defg-hij",
+        "notes": "Chuẩn bị slide demo",
+        "role": "attendee",
+        "hasOverlap": false
+      }
     ]
   }
 }
@@ -2128,7 +2147,7 @@ Không có.
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-Ghi chú: Lịch tuần được tính theo khoảng nửa mở 7 ngày `[weekStart, weekEnd)`. Tiêu chuẩn sắp xếp: `fixedEvents` sắp theo `starts_at ASC, ends_at ASC, id ASC`; `tasks` sắp theo `due_at ASC, created_at ASC, id ASC`; `studySlots` sắp theo `starts_at ASC, ends_at ASC, id ASC`. Với các phần tử `fixedEvents` thuộc chuỗi lặp (`recurringRuleId != null`), backend tính thêm hai trường tùy chọn: `recurringTotalCount` (`integer`, tổng số buổi hiện có thuộc cùng `recurringRuleId`, gồm cả các buổi đã qua) và `recurringFollowingCount` (`integer`, số buổi lặp diễn ra sau mốc `startsAt` của buổi hiện tại). Frontend nhận dữ liệu UTC và tự động phân bổ vào 7 cột Thứ Hai đến Chủ Nhật theo giờ địa phương Việt Nam (`Asia/Ho_Chi_Minh`, UTC+7).
+Ghi chú: Lịch tuần được tính theo khoảng nửa mở 7 ngày `[weekStart, weekEnd)`. Tiêu chuẩn sắp xếp: `fixedEvents` sắp theo `starts_at ASC, ends_at ASC, id ASC`; `tasks` sắp theo `due_at ASC, created_at ASC, id ASC`; `studySlots` sắp theo `starts_at ASC, ends_at ASC, id ASC`; `meetings` sắp theo `starts_at ASC, ends_at ASC, id ASC`. Với các phần tử `fixedEvents` thuộc chuỗi lặp (`recurringRuleId != null`), backend tính thêm hai trường tùy chọn: `recurringTotalCount` (`integer`, tổng số buổi hiện có thuộc cùng `recurringRuleId`, gồm cả các buổi đã qua) và `recurringFollowingCount` (`integer`, số buổi lặp diễn ra sau mốc `startsAt` của buổi hiện tại). Mảng `meetings` gồm các buổi họp nhóm giao khoảng `[weekStart, weekEnd)` mà người dùng hiện là thành viên, là người tổ chức (`role = "organizer"`) hoặc đã bấm chấp nhận (`role = "attendee"`, `status = 'accepted'`), loại trừ đề xuất đã hủy (`cancelled`) và đề xuất cũ đã bị thay thế mà chưa đạt trạng thái "Đủ người"; khi thành viên đổi phản hồi sang từ chối hoặc rời nhóm, buổi họp tự động không còn xuất hiện; `hasOverlap` kiểm tra trùng giờ với `fixedEvents` và các cuộc họp khác theo BR-01; chỉ trả thông tin buổi họp nhóm, không lộ lịch cá nhân của thành viên khác (BR-02). Frontend nhận dữ liệu UTC và tự động phân bổ vào 7 cột Thứ Hai đến Chủ Nhật theo giờ địa phương Việt Nam (`Asia/Ho_Chi_Minh`, UTC+7).
 
 ---
 
@@ -2178,8 +2197,11 @@ sequenceDiagram
         alt Chưa đăng nhập hoặc token hết hạn
             API-->>FE: 401 UNAUTHORIZED
             FE-->>ND: Yêu cầu đăng nhập lại
-        else Không đính kèm tệp hoặc sai phần mở rộng tệp
+        else Không đính kèm tệp, multipart hỏng hoặc tên tệp vượt 255 ký tự
             API-->>FE: 400 VALIDATION_ERROR
+            FE-->>ND: Báo lỗi thiếu tệp hoặc yêu cầu tải lên không hợp lệ
+        else Sai phần mở rộng tệp
+            API-->>FE: 422 FILE_INVALID (bỏ trống trường line)
             FE-->>ND: Yêu cầu chọn đúng tệp có định dạng .ics
         else Content-Length vượt quá 5.242.880 byte (BR-05)
             API-->>FE: 413 FILE_TOO_LARGE
@@ -2396,6 +2418,7 @@ Hai mã này đã có trong bảng mã cảnh báo dùng chung ở đầu file:
 | Mã cảnh báo (`code`) | Quy tắc | Khi nào trả về |
 | --- | --- | --- |
 | `NO_TASKS_TO_SCHEDULE` | Yêu cầu 3.6 | Gọi `auto-plan` khi không có việc chưa hoàn thành ("Không có việc cần làm để xếp lịch"); `data.proposal` là `null` |
+| `CANNOT_FIT_DEADLINE` | BR-01, yêu cầu 3.16 | `replan` có việc không xếp đủ trước hạn chót ("Không đủ thời gian trống trước hạn chót. Hãy lùi hạn chót hoặc dành thêm thời gian trống để học") |
 | `NO_MAKEUP_SLOT` | BR-01, yêu cầu 3.14 | `missed-session` không tìm được khung giờ bù nào trong 7 ngày, trước hạn chót ("Không còn khung giờ bù trước hạn chót"); `data.proposal` là `null`, khung vẫn ghi nhận "Bỏ lỡ" |
 
 ### Danh sách endpoint TV3
@@ -2659,7 +2682,13 @@ Quyền: Chủ tài khoản.
 
 **Kết quả thành công (200)**
 
-Như `auto-plan` (gồm cả `freeMinutes`), với `proposal.kind = "replan"` và `slots[].replacesSlot` ghi khung cũ bị dời (khung của việc mới có `replacesSlot: null`). Không có khung nào bị giao và không có việc mới: `data.proposal` là `null`, không tạo lượt (U023 kịch bản phụ 2a).
+Như `auto-plan` (gồm cả `freeMinutes`), với `proposal.kind = "replan"` và `slots[].replacesSlot` ghi khung cũ bị dời (khung của việc mới có `replacesSlot: null`). Khung của việc ưu tiên thấp hơn bị dời mà không còn chỗ xếp lại thì được ghi ở `replacesSlot` của khung việc mới đã chiếm chỗ. Không có khung nào bị giao và không có việc mới (hoặc việc mới đã hoàn thành, đã xếp đủ thời lượng): `data.proposal` là `null`, không tạo lượt (U023 kịch bản phụ 2a).
+
+**Cảnh báo có thể gặp**
+
+| Mã cảnh báo (`warnings[].code`) | Điều kiện |
+| --- | --- |
+| `CANNOT_FIT_DEADLINE` | Có việc trong `taskResults` là `partial`, `not_enough_time` hoặc `overdue`. Không áp dụng với `beyond_range` |
 
 **Lỗi có thể gặp**
 
@@ -3235,6 +3264,7 @@ Quyền: Thành viên hiện tại của nhóm, danh sách giới hạn theo vai
         "title": "Họp đồ án tuần 4",
         "startsAt": "2026-11-10T01:00:00.000Z",
         "endsAt": "2026-11-10T03:00:00.000Z",
+        "location": "https://meet.google.com/abc-defg-hij",
         "status": "open",
         "createdAt": "2026-11-09T10:00:00.000Z",
         "replacedByProposalId": null,
@@ -3258,6 +3288,7 @@ Quyền: Thành viên hiện tại của nhóm, danh sách giới hạn theo vai
         "title": "Họp đồ án tuần 3",
         "startsAt": "2026-11-03T02:00:00.000Z",
         "endsAt": "2026-11-03T04:00:00.000Z",
+        "location": "Phòng họp B2",
         "status": "confirmed",
         "createdAt": "2026-11-01T04:00:00.000Z",
         "replacedByProposalId": null,
@@ -3277,7 +3308,7 @@ Quyền: Thành viên hiện tại của nhóm, danh sách giới hạn theo vai
 }
 ```
 
-Mỗi phần tử có `summary` và `viewScope` cùng ý nghĩa như ở `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` (kể cả bảng `state` và quy tắc `replacedByProposalId`), nhưng không có `members`, `location`, `notes`; muốn xem chi tiết thì gọi endpoint chi tiết. `declinedMembers` là danh sách thành viên đang ở trạng thái `declined` (`displayName`, `respondedAt`), mới nhất trước, dùng để hiện thông báo "<Tên> đã từ chối" cho người gửi lời mời và Trưởng nhóm (U033 3a, 3c) mà không phải gọi endpoint chi tiết cho từng đề xuất; chỉ có tên hiển thị (BR-02). Phần tử `viewScope = "self"` có `summary: null` và `declinedMembers: null`. Nhóm chưa có đề xuất nào thì `proposals` là mảng rỗng, vẫn trả 200.
+Mỗi phần tử có `summary` và `viewScope` cùng ý nghĩa như ở `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` (kể cả bảng `state` và quy tắc `replacedByProposalId`), kèm `location` (địa điểm hoặc đường dẫn họp trực tuyến của buổi họp nhóm), nhưng không có `members`, `notes`; muốn xem chi tiết thì gọi endpoint chi tiết. `declinedMembers` là danh sách thành viên đang ở trạng thái `declined` (`displayName`, `respondedAt`), mới nhất trước, dùng để hiện thông báo "<Tên> đã từ chối" cho người gửi lời mời và Trưởng nhóm (U033 3a, 3c) mà không phải gọi endpoint chi tiết cho từng đề xuất; chỉ có tên hiển thị (BR-02). Phần tử `viewScope = "self"` có `summary: null` và `declinedMembers: null`. Nhóm chưa có đề xuất nào thì `proposals` là mảng rỗng, vẫn trả 200.
 
 **Lỗi có thể gặp**
 
@@ -3544,6 +3575,7 @@ Quyền: Người dùng đang đăng nhập (chỉ trả lời mời của chín
         "title": "Họp đồ án tuần 4",
         "startsAt": "2026-11-10T01:00:00.000Z",
         "endsAt": "2026-11-10T02:00:00.000Z",
+        "location": "https://meet.google.com/abc-defg-hij",
         "status": "pending",
         "respondedAt": null
       }
@@ -3562,10 +3594,10 @@ Quyền: Người dùng đang đăng nhập (chỉ trả lời mời của chín
 | `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
 
 Ghi chú:
-- BR-02: chỉ trả tên nhóm, thời gian buổi họp và tên người gửi, không có dữ liệu lịch hay tên sự kiện cá nhân.
+- BR-02: chỉ trả tên nhóm, tiêu đề, thời gian buổi họp, địa điểm/link họp của nhóm và tên người gửi, không có dữ liệu lịch hay tên sự kiện cá nhân.
 - Sắp xếp theo `startsAt ASC, invitationId ASC`. Không phân trang vì mỗi người chỉ có vài lời mời còn hiệu lực.
 - Quy tắc lọc bảo đảm toàn vẹn khi thành viên rời nhóm (U033 2a, mục 1.5, 4.3): Khóa ngoại `user_id` dùng `ON DELETE RESTRICT` để ngăn xóa người dùng khi còn dữ liệu tham chiếu, ứng dụng giữ lại các dòng `meeting_invitations` để lưu lịch sử kiểm toán. Bảng `meeting_invitations` không có cột `group_id`, do đó câu truy vấn cần JOIN với `meeting_proposals` và chỉ lấy các lời mời thuộc những nhóm mà người dùng HIỆN ĐANG LÀ THÀNH VIÊN HOẠT ĐỘNG:
-  `SELECT mi.id AS invitation_id, mi.meeting_proposal_id AS proposal_id, mp.group_id, g.name AS group_name, u.display_name AS organizer_display_name, mp.title, mp.starts_at, mp.ends_at, mi.status, mi.responded_at FROM meeting_invitations mi JOIN meeting_proposals mp ON mi.meeting_proposal_id = mp.id JOIN groups g ON mp.group_id = g.id JOIN users u ON mp.organizer_user_id = u.id JOIN group_members gm ON gm.group_id = mp.group_id AND gm.user_id = mi.user_id WHERE mi.user_id = $currentUserId AND (mi.status IN ('pending', 'superseded') OR (mi.status IN ('accepted', 'declined') AND mp.status = 'open' AND mp.starts_at > now())) AND mp.created_at >= gm.joined_at ORDER BY mp.starts_at ASC, mi.id ASC`.
+  `SELECT mi.id AS invitation_id, mi.meeting_proposal_id AS proposal_id, mp.group_id, g.name AS group_name, u.display_name AS organizer_display_name, mp.title, mp.starts_at, mp.ends_at, mp.location, mi.status, mi.responded_at FROM meeting_invitations mi JOIN meeting_proposals mp ON mi.meeting_proposal_id = mp.id JOIN groups g ON mp.group_id = g.id JOIN users u ON mp.organizer_user_id = u.id JOIN group_members gm ON gm.group_id = mp.group_id AND gm.user_id = mi.user_id WHERE mi.user_id = $currentUserId AND (mi.status IN ('pending', 'superseded') OR (mi.status IN ('accepted', 'declined') AND mp.status = 'open' AND mp.starts_at > now())) AND mp.created_at >= gm.joined_at ORDER BY mp.starts_at ASC, mi.id ASC`.
   Điều kiện `mp.created_at >= gm.joined_at` đảm bảo nếu thành viên rời nhóm rồi sau đó tham gia lại (qua link mời mới), người này sẽ không thấy lại các lời mời từ đợt tham gia trước.
 
 ---
@@ -3632,6 +3664,127 @@ Ghi chú:
 - Danh sách `reminders` luôn sắp theo `remindAt ASC, id ASC`: hai nhắc việc cùng `remindAt` (ví dụ hai việc cùng hạn, cùng nhắc trước 1 giờ) thì sắp theo khóa chính `id` tăng dần, nên thứ tự luôn xác định. `limit` áp dụng sau khi sắp xếp theo đúng thứ tự này, vì vậy kết quả cắt ở `limit` cũng xác định.
 - Nhắc việc gắn với việc đã xóa sẽ bị xóa CASCADE từ `tasks` → không bao giờ trả `taskId` của việc đã xóa (mục 1.5, U035); `taskId` luôn hợp lệ, không có trường hợp `null` ở endpoint này (khác với `study_slots.task_id` có thể `null` theo quy ước từ `#57`).
 - Bộ hẹn giờ hệ thống (`ReminderJob`, tác nhân `Timer` trong sơ đồ tuần tự) quét định kỳ mỗi 60 giây (biến `REMINDER_POLL_SECONDS`, mặc định `60`) bằng `ReminderService.dispatchDue(now)` theo lô tối đa 500 dòng (`WHERE r.is_sent = false AND r.remind_at <= $now AND t.is_done = false AND t.due_at > $now ... LIMIT 500 FOR UPDATE OF r SKIP LOCKED`) rồi đặt `is_sent = true` trong cùng transaction. Điều kiện `t.due_at > $now` giúp mốc đến muộn do máy chủ tạm dừng vẫn được gửi nếu việc chưa quá hạn, còn việc đã quá hạn thì bỏ qua. Endpoint này chỉ đọc danh sách, không kích hoạt gửi thông báo.
+
+---
+
+### `GET /api/notifications`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Lấy danh sách thông báo nhắc việc sắp đến hạn (công việc, sự kiện cố định, cuộc họp nhóm) của người dùng đang đăng nhập kèm tổng số thông báo chưa đọc, sắp xếp mới nhất lên trước (`createdAt DESC, id DESC`).  
+Quyền: Người dùng đang đăng nhập (chỉ trả thông báo của chính `user_id` trong token, tuân thủ BR-02).
+
+**Tham số query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `isRead` | `boolean` | Không | `false`: chỉ lấy thông báo chưa đọc; `true`: chỉ lấy thông báo đã đọc; bỏ trống để lấy tất cả |
+| `limit` | `integer` | Không | Số thông báo tối đa trả về; mặc định `20`, tối đa `100` |
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "notifications": [
+      {
+        "id": "a1b2c3d4-1111-4222-8333-444455556666",
+        "title": "Nhắc việc (1 giờ): Nộp báo cáo M3",
+        "message": "Việc \"Nộp báo cáo M3\" sắp đến hạn lúc 20:00 05/12/2026 (còn dưới 1 giờ).",
+        "type": "task_due",
+        "sourceType": "task",
+        "sourceId": "55555555-6666-4777-8888-999999999999",
+        "reminderOffsetMinutes": 60,
+        "targetAt": "2026-12-05T13:00:00.000Z",
+        "isRead": false,
+        "createdAt": "2026-12-05T12:00:00.000Z"
+      }
+    ],
+    "unreadCount": 1
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | `isRead` không phải `true`/`false`; `limit` không phải số nguyên trong `[1, 100]` |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
+
+---
+
+### `PATCH /api/notifications/{id}/read`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Đánh dấu một thông báo thuộc người dùng đang đăng nhập là đã đọc (`isRead = true`).  
+Quyền: Chủ sở hữu thông báo.
+
+**Tham số đường dẫn**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `id` | `uuid` | Có | Mã thông báo cần đánh dấu đã đọc |
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "id": "a1b2c3d4-1111-4222-8333-444455556666",
+    "title": "Nhắc việc (1 giờ): Nộp báo cáo M3",
+    "message": "Việc \"Nộp báo cáo M3\" sắp đến hạn lúc 20:00 05/12/2026 (còn dưới 1 giờ).",
+    "type": "task_due",
+    "sourceType": "task",
+    "sourceId": "55555555-6666-4777-8888-999999999999",
+    "reminderOffsetMinutes": 60,
+    "targetAt": "2026-12-05T13:00:00.000Z",
+    "isRead": true,
+    "createdAt": "2026-12-05T12:00:00.000Z"
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | `id` không đúng định dạng UUID |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `404` | `NOT_FOUND` | Thông báo không tồn tại hoặc thuộc về người dùng khác |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
+
+---
+
+### `PATCH /api/notifications/read-all`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Đánh dấu toàn bộ thông báo chưa đọc của người dùng đang đăng nhập thành đã đọc.  
+Quyền: Người dùng đang đăng nhập.
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "updatedCount": 3,
+    "unreadCount": 0
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
 
 ---
 
