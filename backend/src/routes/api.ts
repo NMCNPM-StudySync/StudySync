@@ -9,6 +9,8 @@ import {
   createMeetingRouter,
   type MeetingModuleServices,
 } from '../modules/meetings/meeting.routes';
+import { createNotificationRouter } from '../modules/notifications/notification.routes';
+import { NotificationService } from '../services/reminder.service';
 import { createAuthMiddleware } from '../middlewares/authenticate';
 import { requireAuthenticatedUser } from '../middlewares/require-user';
 import { createAuthRouter, createUserRouter } from '../modules/auth/auth.routes';
@@ -24,7 +26,7 @@ import { createScheduleRouter } from '../modules/schedule/schedule.routes';
 import { StatsController } from '../modules/stats/stats.controller';
 import { createStatsRouter } from '../modules/stats/stats.routes';
 import type { StatsService } from '../modules/stats/stats.service';
-import type { TaskService } from '../modules/tasks/tasks.service';
+import { TaskService } from '../modules/tasks/tasks.service';
 import { createTasksRouter } from '../modules/tasks/tasks.routes';
 
 export interface ApiRouterOptions {
@@ -41,6 +43,8 @@ export interface ApiRouterOptions {
   statsService?: StatsService;
   /** Dịch vụ TV4; có thì mount các endpoint họp nhóm, lời mời, nhắc việc dưới `/api`. */
   meetings?: MeetingModuleServices;
+  /** Dịch vụ thông báo TV4 (/api/notifications*). */
+  notifications?: NotificationService;
   /** Middleware xác thực dùng chung cho mọi route cần đăng nhập; mặc định dựng từ `auth`. */
   authenticate?: RequestHandler;
   schedulerService?: SchedulerService;
@@ -65,7 +69,15 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
     requireUser,
     createEventsRouter(options?.eventsService, options?.calendarImportService),
   );
-  router.use('/tasks', requireUser, createTasksRouter(options?.tasksService));
+  const reminderSync =
+    options?.meetings?.reminders && typeof options.meetings.reminders.syncForTask === 'function'
+      ? options.meetings.reminders
+      : undefined;
+  const tasksService =
+    options?.tasksService ??
+    (reminderSync ? new TaskService(undefined, undefined, undefined, reminderSync) : undefined);
+
+  router.use('/tasks', requireUser, createTasksRouter(tasksService));
   router.use('/schedule', requireUser, createScheduleRouter(options?.scheduleService));
 
   // Modular Route Registrations
@@ -101,6 +113,10 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
   if (options?.meetings) {
     router.use(createMeetingRouter(options.meetings, authenticate));
   }
+
+  // TV4 Thông báo nhắc việc sắp đến hạn (/api/notifications*)
+  const notificationService = options?.notifications ?? new NotificationService();
+  router.use(createNotificationRouter(notificationService, requireUser));
 
   // TV3 - Đề xuất khung giờ học (Issue #119)
   router.use('/scheduler', requireUser, createSchedulerRouter(options?.schedulerService));
