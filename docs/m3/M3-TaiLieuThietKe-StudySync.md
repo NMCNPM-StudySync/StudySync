@@ -143,7 +143,7 @@ StudySync là ứng dụng web viết bằng TypeScript ở cả hai phía. Hìn
 
 **Nhánh 1. Frontend.** Ứng dụng một trang (Single Page Application, SPA) viết bằng React, đóng gói bằng Vite. Năm phân hệ từ 1.1 đến 1.5 ứng với năm module TV1 đến TV5, mỗi phân hệ là một hoặc vài trang trong `frontend/src/pages`. Các phân hệ không gọi nhau, chỉ dùng chung nhánh 1.6: bố cục trang và bộ chặn trang cần đăng nhập, ngữ cảnh đăng nhập giữ token, lớp gọi API gắn JSON Web Token (JWT) vào mỗi yêu cầu, hàm đổi giữa giờ Việt Nam và giờ phối hợp quốc tế (Coordinated Universal Time, UTC), và bộ thành phần giao diện (nút, thẻ, hộp thoại, ô nhập). Frontend kiểm tra sơ bộ dữ liệu nhập để báo lỗi sớm nhưng không đọc CSDL, không tự tính lịch và không quyết định quyền.
 
-**Nhánh 2. Backend.** Máy chủ Node.js chạy Express, các endpoint nghiệp vụ nằm dưới tiền tố `/api` (ngoại lệ `GET /health` kiểm tra tình trạng máy chủ). Yêu cầu đi qua middleware chung (2.1) rồi tới module nghiệp vụ (2.3). Mỗi module chia theo bốn tầng (2.2): Route và Controller nhận yêu cầu, Service giữ quy tắc nghiệp vụ, Repository đọc ghi CSDL, Domain/Entity giữ dữ liệu của một dòng. Phần tính lịch tách khỏi Service thành các thành phần tính toán thuần (2.4): `SchedulerEngine` xếp khung giờ học cho TV3, bộ tìm giờ chung `meeting-slot.finder.ts` cho TV4, cả hai dựng trên thư viện khoảng thời gian `utils/interval.ts`. Tác vụ nền `ReminderJob` (2.5) chạy cùng tiến trình máy chủ, định kỳ gọi `NotificationService.dispatchDue(now)` để điều phối đồng thời việc quét mốc nhắc việc trên `reminders` và sinh thông báo vào `notifications`. Nhánh 2.6 gom phần hạ tầng mà mọi module dùng chung: đọc biến môi trường, pool kết nối và hàm `withTransaction` trong `config/`, các lớp cơ sở `BaseEntity`, `BaseRepository`, `BaseController`, cây lỗi `AppError` và giao diện `TimeRange` trong `shared/`.
+**Nhánh 2. Backend.** Máy chủ Node.js chạy Express, các endpoint nghiệp vụ nằm dưới tiền tố `/api` (ngoại lệ `GET /health` kiểm tra tình trạng máy chủ). Yêu cầu đi qua middleware chung (2.1) rồi tới module nghiệp vụ (2.3). Mỗi module chia theo bốn tầng (2.2): Route và Controller nhận yêu cầu, Service giữ quy tắc nghiệp vụ, Repository đọc ghi CSDL, Domain/Entity giữ dữ liệu của một dòng. Phần tính lịch tách khỏi Service thành các thành phần tính toán thuần (2.4): `SchedulerEngine` xếp khung giờ học cho TV3, bộ tìm giờ chung `meeting-slot.finder.ts` cho TV4, cả hai dựng trên thư viện khoảng thời gian `utils/interval.ts`. Tác vụ nền `ReminderJob` (2.5) chạy cùng tiến trình máy chủ, định kỳ gọi `NotificationService.dispatchDue(now)` để điều phối lần lượt việc quét mốc nhắc việc trên `reminders` và sinh thông báo vào `notifications`. Nhánh 2.6 gom phần hạ tầng mà mọi module dùng chung: đọc biến môi trường, pool kết nối và hàm `withTransaction` trong `config/`, các lớp cơ sở `BaseEntity`, `BaseRepository`, `BaseController`, cây lỗi `AppError` và giao diện `TimeRange` trong `shared/`.
 
 **Nhánh 3. CSDL.** PostgreSQL với 15 bảng, chia theo module sở hữu (3.1 đến 3.5). Thời gian lưu kiểu `timestamptz` theo UTC (BR-07). CSDL giữ toàn vẹn và thực thi các ràng buộc duy nhất bằng khóa chính, khóa ngoại, NOT NULL, CHECK và chỉ mục duy nhất có điều kiện; tầng Service xử lý phân quyền, tính lịch và điều phối giao dịch. Mọi thay đổi lược đồ đi qua migration của node-pg-migrate lưu trong `backend/migrations` (3.6). Lược đồ chi tiết trình bày ở mục 4.
 
@@ -213,13 +213,13 @@ TV3 (xếp lịch) và TV4 (tìm giờ chung) cùng cần gộp lịch bận, l�
 Hai thuật toán lõi dựng trên thư viện này đều là hàm thuần, Service nạp dữ liệu và truyền giờ hiện tại vào:
 
 - Xếp lịch học (TV3). `SchedulerEngine` xếp các việc theo độ ưu tiên giảm dần, rồi hạn chót, độ khó. Trước khi giao một vị trí cho việc đang xét, Engine dùng điều kiện của giải thuật hạn chót gần nhất trước (Earliest Deadline First, EDF) làm phép kiểm tra: với mỗi hạn chót T, số phút còn xếp được trước T phải không nhỏ hơn tổng thời lượng còn thiếu của các việc có hạn đến T. Cách kiểm tra này giúp việc ưu tiên cao được chọn chỗ trước nhưng không lấy mất chỗ của việc có hạn gấp hơn. Mỗi ngày xếp tối đa 4 giờ, trong khung 07:00 đến 22:00 giờ Việt Nam. Không đủ chỗ thì xếp phần có thể và báo lý do. Đề xuất chỉ thành khung giờ học sau khi Sinh viên xác nhận (BR-03).
-- Tìm giờ họp chung (TV4). Với từng thành viên, bộ tìm giờ gộp khoảng bận (`mergeIntervals`), lấy phần bù trong khung 07:00 đến 22:00 (`subtractIntervals`), rồi giao giờ rảnh của cả nhóm (`intersectIntervalLists`). Các khung ứng viên bắt đầu trên lưới 30 phút, được chấm điểm theo giờ hành chính (trọng số 0,6) và khoảng đệm với buổi bận liền kề (trọng số 0,4). API ưu tiên trả danh sách khung cả nhóm cùng rảnh (`allFreeSlots`); chỉ khi không có khung nào cả nhóm cùng rảnh mới trả tối đa 10 khung có nhiều người rảnh nhất (`partialSlots`). Danh sách kết quả mặc định sắp theo thời điểm bắt đầu tăng dần, còn trường `rank` biểu thị thứ hạng theo điểm chấm.
+- Tìm giờ họp chung (TV4). Với từng thành viên, bộ tìm giờ gộp khoảng bận (`mergeIntervals`), lấy phần bù trong khung 07:00 đến 22:00 (`subtractIntervals`), rồi giao giờ rảnh của cả nhóm (`intersectIntervalLists`). Các khung ứng viên bắt đầu trên lưới 30 phút, được chấm điểm theo giờ hành chính (trọng số 0,6) và khoảng đệm với buổi bận liền kề (trọng số 0,4). API ưu tiên trả danh sách khung cả nhóm cùng rảnh (`allFreeSlots`); chỉ khi không có khung nào cả nhóm cùng rảnh mới trả tối đa 10 khung có nhiều người rảnh nhất (`partialSlots`). Danh sách kết quả mặc định sắp theo số thành viên rảnh giảm dần rồi đến thời điểm bắt đầu tăng dần, còn trường `rank` xếp hạng theo số thành viên rảnh giảm dần, điểm chấm giảm dần rồi đến thời điểm bắt đầu tăng dần.
 
 Chi tiết hai thuật toán, mã giả và trường hợp biên nằm ở hai tài liệu đặc tả giải thuật xếp lịch và tìm giờ họp chung trong kho mã nguồn.
 
 #### 3.2.5 Tác vụ nền nhắc việc và xử lý đồng thời
 
-`ReminderJob` được khởi động cùng máy chủ trong `server.ts` và dừng khi máy chủ nhận tín hiệu tắt. Mỗi `REMINDER_POLL_SECONDS` giây (mặc định 60), bộ hẹn giờ gọi `NotificationService.dispatchDue(now)` để thực hiện đồng thời hai tác vụ: gọi `ReminderService.dispatchDue(now)` xử lý các mốc nhắc việc trên bảng `reminders`, và gọi `scanUpcomingReminders(now)` quét sinh thông báo vào bảng `notifications` cho ba nguồn (`task_due` từ việc cần làm, `event_upcoming` từ sự kiện cố định, và `meeting_upcoming` từ buổi họp nhóm) tại hai mốc 24 giờ và 1 giờ trước hạn. Nếu lượt trước chưa xong thì lượt mới bị bỏ qua, và lỗi trong một lượt không làm dừng bộ hẹn giờ. Trong một transaction, `ReminderRepository.lockDueBatch` chọn các mốc nhắc chưa gửi, đã đến giờ và thuộc việc chưa hoàn thành, chưa quá hạn, với mệnh đề `FOR UPDATE OF r SKIP LOCKED`; riêng bảng `notifications` sử dụng chỉ mục duy nhất `uq_notifications_dedupe` kết hợp chèn bỏ qua trùng để bảo đảm mỗi nguồn ở mỗi mốc không phát sinh thông báo lặp lại khi nhiều tiến trình chạy song song.
+`ReminderJob` được khởi động cùng máy chủ trong `server.ts` và dừng khi máy chủ nhận tín hiệu tắt. Mỗi `REMINDER_POLL_SECONDS` giây (mặc định 60), bộ hẹn giờ gọi `NotificationService.dispatchDue(now)` để thực hiện lần lượt hai bước: gọi `ReminderService.dispatchDue(now)` xử lý các mốc nhắc việc trên bảng `reminders`, sau đó gọi `scanUpcomingReminders(now)` quét sinh thông báo vào bảng `notifications` cho ba nguồn (`task_due` từ việc cần làm, `event_upcoming` từ sự kiện cố định, và `meeting_upcoming` từ buổi họp nhóm) tại hai mốc 24 giờ và 1 giờ trước hạn. Nếu lượt trước chưa xong thì lượt mới bị bỏ qua, và lỗi trong một lượt không làm dừng bộ hẹn giờ. Trong một transaction, `ReminderRepository.lockDueBatch` chọn các mốc nhắc chưa gửi, đã đến giờ và thuộc việc chưa hoàn thành, chưa quá hạn, với mệnh đề `FOR UPDATE OF r SKIP LOCKED`; riêng bảng `notifications` sử dụng chỉ mục duy nhất `uq_notifications_dedupe` kết hợp chèn bỏ qua trùng để bảo đảm mỗi nguồn ở mỗi mốc không phát sinh thông báo lặp lại khi nhiều tiến trình chạy song song.
 
 Các thao tác dễ xung đột khác đều khóa dòng trong transaction do Service mở. Ví dụ `MeetingProposalService` khóa dòng nhóm khi tạo đề xuất họp để các lần gửi đồng thời xếp hàng và đồng bộ với thao tác rời nhóm, còn phản hồi lời mời họp khóa dòng lời mời trước khi đổi trạng thái.
 
@@ -455,7 +455,7 @@ timestamptz updated_at "NOT NULL, DEFAULT now(), trg_kanban_cards_set_updated_at
 }
 ```
 
-<p align="center"><em>Hình 4.1: Sơ đồ dữ liệu ERD vật lý 15 bảng của StudySync</em></p>
+<p align="center"><em>Hình 4.1: Sơ đồ dữ liệu ERD vật lý 15 bảng của StudySync (có thể mở phóng to trực tiếp trên trình xem sơ đồ hoặc đối chiếu chi tiết từng bảng tại Bảng 4.3 đến Bảng 4.17)</em></p>
 
 Bảng 4.1 liệt kê đầy đủ 25 khóa ngoại, đối chiếu trực tiếp với các câu lệnh `FOREIGN KEY` trong `backend/migrations/`.
 
@@ -995,7 +995,7 @@ Các thao tác thường dùng của sinh viên (đổi cột thẻ Kanban, xác
 
 ### 5.2 Kiến trúc điều hướng và ánh xạ màn hình với Use Case
 
-StudySync không có màn hình tổng quan (Dashboard) riêng. Sau khi đăng nhập, sinh viên được chuyển tới màn hình Lịch tuần (`/calendar`), nơi tập hợp sự kiện cố định, việc cần làm, khung giờ học và các buổi họp nhóm đã xác nhận; đường dẫn gốc (`/`) tự động chuyển hướng sang `/calendar`. Thanh điều hướng đầu trang có 6 mục ứng với 5 module: Lịch, Nhóm, Xếp lịch, Giờ chung, Kanban và Thống kê. Ngoài 6 mục này, ứng dụng có các tuyến phụ: nạp lịch (`/calendar/import`), hồ sơ cá nhân (`/profile`), tham gia nhóm qua liên kết mời (`/invite/:token`), đăng nhập (`/login`), đăng ký (`/register`), quên mật khẩu (`/forgot-password`, hiển thị thông báo tính năng đặt lại mật khẩu qua email chưa được hỗ trợ ở phiên bản hiện tại) và tuyến dự phòng không tìm thấy trang (`*`). Mọi tuyến trong ứng dụng, trừ các tuyến xác thực, liên kết mời ban đầu và trang không tìm thấy trang, đều yêu cầu đăng nhập.
+StudySync không có màn hình tổng quan (Dashboard) riêng. Sau khi đăng nhập, sinh viên được chuyển tới màn hình Lịch tuần (`/calendar`), nơi tập hợp sự kiện cố định, việc cần làm, khung giờ học và các buổi họp nhóm đã xác nhận; đường dẫn gốc (`/`) tự động chuyển hướng sang `/calendar`. Thanh điều hướng đầu trang có 6 mục ứng với 5 module: Lịch, Nhóm, Xếp lịch, Giờ chung, Kanban và Thống kê. Ngoài 6 mục này, ứng dụng có các tuyến phụ: nạp lịch (`/calendar/import`), hồ sơ cá nhân (`/profile`), tham gia nhóm qua liên kết mời (`/invite/:token`), đăng nhập (`/login`), đăng ký (`/register`), quên mật khẩu (`/forgot-password`, hiển thị thông báo tính năng đặt lại mật khẩu qua email chưa được hỗ trợ ở phiên bản hiện tại) và tuyến dự phòng không tìm thấy trang (`*`). Mọi tuyến trong ứng dụng, trừ các tuyến xác thực, liên kết mời ban đầu và trang không tìm thấy trang, đều yêu cầu đăng nhập. Tài liệu này mô tả đầy đủ luồng giao diện mục tiêu cho cả năm phân hệ; các thao tác quản trị nhóm, tái xếp lịch nâng cao và bỏ lời gọi tự động gia hạn token được hoàn thiện theo từng đợt khớp hợp đồng API ở Phụ lục A.
 
 Bảng 5.3 ánh xạ từng màn hình chính với tuyến điều hướng, module và Use Case trong Báo cáo Phân tích yêu cầu.
 
@@ -1013,7 +1013,7 @@ Bảng 5.3 ánh xạ từng màn hình chính với tuyến điều hướng, mo
 | Bảng Kanban của nhóm | `/kanban`, `/groups/:groupId/kanban` | TV5 | U041, U042, U043, U044, U046 | Hình 5.9, Hình 5.10 |
 | Thống kê giờ học tuần | `/stats` | TV5 | U045 | Hình 5.11 |
 
-*Ghi chú:* Trang `/calendar/import` hỗ trợ nạp thời khóa biểu từ cả tệp iCalendar (`.ics`, `U014`) và bảng tính (`.csv`, `U015`), trong đó Hình 5.2 minh họa tiêu biểu giao diện nạp tệp.
+*Ghi chú:* Trang `/calendar/import` hỗ trợ nạp thời khóa biểu từ cả tệp iCalendar (`.ics`, `U014`) và bảng tính (`.csv`, `U015`), trong khi Hình 5.2 minh họa nguyên mẫu giao diện luồng iCalendar ban đầu trước khi bổ sung bộ chọn `.csv` và tải tệp mẫu.
 
 ### 5.3 Thiết kế các màn hình chính
 
@@ -1033,7 +1033,7 @@ Luồng tương tác chính:
 <p align="center"><em>Hình 5.1: Màn hình Lịch tuần và quản lý sự kiện cá nhân (U013)</em></p>
 
 <p align="center"><img src="./images/hinh-6.2.png" alt="Màn hình nạp thời khóa biểu từ tệp .ics" width="100%"></p>
-<p align="center"><em>Hình 5.2: Màn hình nạp thời khóa biểu từ tệp iCalendar .ics (U014)</em></p>
+<p align="center"><em>Hình 5.2: Nguyên mẫu màn hình nạp thời khóa biểu ở luồng iCalendar .ics (U014; phiên bản hợp nhất hỗ trợ thêm .csv theo U015 và tải tệp mẫu)</em></p>
 
 #### 5.3.2 Quản lý nhóm và hồ sơ cá nhân (TV1)
 
@@ -1044,11 +1044,11 @@ Luồng tương tác chính:
 1. Giao diện gọi `GET /api/groups` để lấy danh sách nhóm và `GET /api/groups/{groupId}` để lấy chi tiết một nhóm.
 2. Trưởng nhóm lấy liên kết mời còn hiệu lực (hoặc khởi tạo nếu nhóm chưa có hoặc đã hết hạn) qua `POST /api/groups/{groupId}/invite-link`, hoặc tạo mới và vô hiệu liên kết cũ qua `POST /api/groups/{groupId}/invite-link/regenerate`; liên kết có hiệu lực 7 ngày.
 3. Người được mời mở tuyến `/invite/:token` (Hình 5.4). Giao diện gọi `GET /api/invitations/{token}` để hiển thị tên nhóm; khi sinh viên xác nhận, giao diện gọi `POST /api/invitations/{token}/join`.
-4. Trưởng nhóm muốn rời nhóm phải chọn người kế nhiệm trong hộp thoại rời nhóm; giao diện gọi `POST /api/groups/{groupId}/leave` kèm `successorId`. Nếu chỉ chuyển quyền mà không rời nhóm, giao diện gọi `PUT /api/groups/{groupId}/leader`.
+4. Khi Trưởng nhóm rời nhóm, nếu nhóm vẫn còn thành viên khác thì bắt buộc chọn người kế nhiệm (`successorId`) rồi gọi `POST /api/groups/{groupId}/leave`; nếu Trưởng nhóm là thành viên cuối cùng, hệ thống giải tán và xóa nhóm (`groupDeleted: true`). Nếu chỉ chuyển quyền mà không rời nhóm, giao diện gọi `PUT /api/groups/{groupId}/leader`.
 5. Tại trang Hồ sơ cá nhân (`/profile`), giao diện gọi `GET /api/users/me` và `GET /api/groups` để hiển thị thông tin tài khoản cùng các nhóm đang tham gia; khi sinh viên cập nhật tên hiển thị, giao diện kiểm tra độ dài BR-08 và gọi `PATCH /api/users/me` (`U006`), hoặc xóa phiên JWT trên trình duyệt và chuyển về `/login` khi bấm Đăng xuất (`U002`).
 
 <p align="center"><img src="./images/hinh-6.3.png" alt="Màn hình quản lý nhóm" width="100%"></p>
-<p align="center"><em>Hình 5.3: Màn hình quản lý nhóm và danh sách thành viên (U003)</em></p>
+<p align="center"><em>Hình 5.3: Màn hình thiết kế quản lý nhóm và danh sách thành viên (U003, U007)</em></p>
 
 <p align="center"><img src="./images/hinh-6.4.png" alt="Màn hình tham gia nhóm qua liên kết mời" width="100%"></p>
 <p align="center"><em>Hình 5.4: Màn hình tham gia nhóm qua liên kết mời (U005)</em></p>
@@ -1069,7 +1069,7 @@ Luồng tương tác chính:
 <p align="center"><em>Hình 5.5: Màn hình đề xuất khung giờ học tự động (U021)</em></p>
 
 <p align="center"><img src="./images/hinh-6.6.png" alt="Màn hình buổi học bị lỡ và khung giờ bù" width="100%"></p>
-<p align="center"><em>Hình 5.6: Màn hình xử lý buổi học bị lỡ và chọn khung giờ học bù (U022)</em></p>
+<p align="center"><em>Hình 5.6: Màn hình thiết kế xử lý buổi học bị lỡ và chọn khung giờ học bù (U022)</em></p>
 
 #### 5.3.4 Giờ rảnh chung và họp nhóm (TV4)
 
@@ -1085,7 +1085,7 @@ Luồng tương tác chính:
 6. Tác vụ nền nhắc việc chạy tự động ở phía máy chủ để sinh nhắc việc cho việc cần làm, sự kiện cố định và buổi họp nhóm sắp tới tại hai mốc 24 giờ và 1 giờ trước hạn: trang Họp nhóm hiển thị danh sách nhắc việc qua `GET /api/users/me/reminders`, còn biểu tượng Chuông thông báo (`NotificationBell`) trên thanh điều hướng tải danh sách thông báo qua `GET /api/notifications`, đánh dấu đã đọc từng mục qua `PATCH /api/notifications/{id}/read` hoặc toàn bộ qua `PATCH /api/notifications/read-all`.
 
 <p align="center"><img src="./images/hinh-6.7.png" alt="Màn hình tìm giờ rảnh chung" width="100%"></p>
-<p align="center"><em>Hình 5.7: Màn hình tìm giờ rảnh chung của nhóm (U031)</em></p>
+<p align="center"><em>Hình 5.7: Màn hình tìm giờ rảnh chung của nhóm (U031; ghép minh họa cả trạng thái có khung cả nhóm rảnh và trạng thái gợi ý tối đa 10 khung nhiều người rảnh nhất từ hai trường hợp tìm kiếm khác nhau)</em></p>
 
 <p align="center"><img src="./images/hinh-6.8.png" alt="Màn hình theo dõi phản hồi lời mời họp" width="100%"></p>
 <p align="center"><em>Hình 5.8: Màn hình theo dõi trạng thái phản hồi lời mời họp (U034)</em></p>
@@ -1446,8 +1446,8 @@ SVC->>SVC: Dựng khung 07:00-22:00 giờ VN, tính giao khoảng rảnh (allFre
 opt Không có khung cả nhóm cùng rảnh
 SVC->>SVC: Tính tối đa 10 partialSlots nhiều thành viên rảnh nhất kèm busyMembers[].displayName
 end
-SVC->>SVC: Chấm điểm giờ hành chính (0,6), khoảng đệm (0,4), gán rank và sắp mặc định theo thời điểm bắt đầu
-SVC-->>API: Trả allFreeSlots (hoặc tối đa 10 partialSlots nếu rỗng) kèm warnings nếu có
+SVC->>SVC: Chấm điểm giờ hành chính (0,6), khoảng đệm (0,4), gán rank (số người rảnh, điểm, giờ bắt đầu)
+SVC-->>API: Trả allFreeSlots hoặc tối đa 10 partialSlots (mặc định theo số người rảnh giảm dần, giờ bắt đầu) kèm warnings nếu có
 API-->>FE: 200 OK { data, warnings? } (kèm MEMBER_NO_FIXED_EVENTS nếu có thành viên chưa có sự kiện)
 FE-->>NTH: Hiển thị khung giờ gợi ý theo giờ Việt Nam
 end
@@ -1564,11 +1564,11 @@ Kiểm thử xác minh 33 trên 34 User Story thuộc phạm vi phát hành (tr�
 | Unit (backend) | Vitest, `@vitest/coverage-v8` | Thư viện khoảng thời gian, bộ kiểm tra dữ liệu (BR-07, BR-08), bộ phân tích tệp `.ics`/`.csv` (BR-05, BR-06), middleware xác thực, kiểm tra quyền nhóm, Entity, bộ xếp lịch TV3 và bộ tìm giờ chung TV4 | Chạy cục bộ không cần CSDL và tự động trên GitHub Actions |
 | Frontend (thành phần giao diện) | Vitest, React Testing Library, jsdom | Thành phần React có trạng thái và logic nghiệp vụ, quy đổi giờ Việt Nam, xử lý lỗi API | Chạy cục bộ và tự động trên GitHub Actions |
 | Integration (API và CSDL) | Vitest, Supertest, PostgreSQL kiểm thử | Từ Route, Middleware, Controller, Service tới PostgreSQL thật; 10 kịch bản `API-IT-01` đến `API-IT-10` | CSDL kiểm thử riêng qua `TEST_DATABASE_URL`, lệnh `npm run test:integration` |
-| End-to-End (E2E) | Playwright | 2 kịch bản demo: `E2E-01` tìm giờ họp nhóm, `E2E-02` tái xếp lịch khi bỏ lỡ buổi học | Bản dựng cục bộ giống môi trường chạy thật, nghiệm thu trên môi trường chạy thật |
+| End-to-End (E2E) | Playwright (phương án theo chiến lược kiểm thử) | 2 kịch bản demo: `E2E-01` tìm giờ họp nhóm, `E2E-02` tái xếp lịch khi bỏ lỡ buổi học | Chạy trên bản dựng cục bộ giống môi trường thật theo kế hoạch nghiệm thu (phụ thuộc chưa cài sẵn trong hai tệp `package.json`) |
 
 Quy trình tích hợp liên tục (Continuous Integration, CI) trên GitHub Actions chạy khi có Pull Request hoặc đẩy mã nguồn vào nhánh chính với hai tác vụ riêng cho backend và frontend, chạy lần lượt `npm ci`, `npm run lint`, `npm run build`, `npm test`; riêng nhánh chính bật quy tắc bắt buộc đạt kiểm tra backend trước khi hợp nhất, và nhóm áp dụng tiêu chí đạt đủ cả hai tác vụ cùng kiểm tra nghiệm thu trước khi phát hành.
 
-Bộ ca kiểm thử gồm 193 ca (`TC-01` đến `TC-193`): 158 ca nền ánh xạ với 64 nhóm ca `TS-01` đến `TS-64` và 6 kịch bản liên module, cùng 35 ca mở rộng cho 2 kịch bản E2E và các ca biên của TV3, TV4. Bảng PL.11 tóm tắt cách kiểm thử từng quy định nghiệp vụ.
+Danh mục quản lý kiểm thử gồm 193 ca (`TC-01` đến `TC-193`, trong đó có `TC-06` cho hạng mục mở rộng `US-16`): 158 ca nền ánh xạ với 64 nhóm ca `TS-01` đến `TS-64` và 6 kịch bản liên module (tài liệu chiến lược kiểm thử trích 154 mã trọng tâm trong các nhóm này), cùng 35 ca mở rộng cho 2 kịch bản E2E và các ca biên của TV3, TV4. Bảng PL.11 tóm tắt cách kiểm thử 33 User Story thuộc phạm vi phát hành theo từng quy định nghiệp vụ.
 
 **Bảng PL.11: Ma trận kiểm thử quy định nghiệp vụ**
 
@@ -1596,4 +1596,4 @@ Sáu kịch bản tích hợp liên module tại Bảng PL.12 kiểm tra tính n
 | IT-05 | TV2 | Toàn chu trình nạp tệp: biên 5 MB, vượt 5 MB (413), cảnh báo trùng lịch, từ chối toàn bộ (422) và giới hạn 20 dòng lỗi |
 | IT-06 | TV1, TV4, TV5 | Vòng đời tài khoản và nhóm: đăng ký, liên kết mời, tham gia, chuyển quyền, rời nhóm gỡ giao thẻ và xóa nhóm |
 
-Lỗi phát hiện được ghi nhận thành Issue nhãn `bug` theo 4 mức: Blocker (vi phạm BR-01, BR-02 hoặc hỏng kịch bản demo, sửa trong ngày), High (vi phạm BR-03 đến BR-08, sửa trong Sprint hiện tại), Normal và Low. Một đợt phát hành đạt khi 100% ca mức Blocker và High đạt, không còn lỗi Blocker hoặc High đang mở, độ bao phủ unit test của backend đạt tối thiểu 70% số dòng, cả 8 quy định nghiệp vụ có ca đạt và 2 kịch bản E2E chạy thành công.
+Lỗi phát hiện được ghi nhận thành Issue nhãn `bug` theo 4 mức: Blocker (vi phạm BR-01, BR-02 hoặc hỏng kịch bản demo, sửa trong ngày), High (vi phạm BR-03 đến BR-08, sửa trong Sprint hiện tại), Normal và Low. Một đợt phát hành đạt khi 100% ca mức Blocker và High đạt, không còn lỗi Blocker hoặc High đang mở, tiêu chí độ bao phủ unit test của backend đạt tối thiểu 70% số dòng (cấu hình Vitest hiện tại đo trực tiếp khối tiện ích `src/utils/**/*.ts` với ngưỡng nhánh 95%), cả 8 quy định nghiệp vụ có ca đạt và 2 kịch bản E2E hoàn tất nghiệm thu.
