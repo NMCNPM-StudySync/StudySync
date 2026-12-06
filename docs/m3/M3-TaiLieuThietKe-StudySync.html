@@ -2048,6 +2048,7 @@
     .facts-flow > .fact-unit:last-child::after { content:none; }
     .facts-flow .fact-key { padding-inline-end:18px; }
     @container (max-width:480px) { .facts-flow > .fact-unit::after { content:none; }.facts-flow > .fact-unit + .fact-unit::before { content:''; } }
+    .heading-anchor { scroll-margin-top:80px; }
   </style>
 </head>
 <body>
@@ -2111,7 +2112,7 @@
         <li><a href="#423-đặc-tả-chi-tiết-các-bảng-dữ-liệu" aria-label="Tra cứu 14 bảng và 116 cột"><strong>14</strong><span>Bảng &amp; thực thể<small>116 cột</small></span></a></li>
         <li><a href="#phụ-lục-a-tóm-tắt-đặc-tả-api"><strong>46</strong><span>API endpoints<small>5 module</small></span></a></li>
         <li><a href="#phụ-lục-c-ma-trận-truy-vết-yêu-cầu"><strong>34</strong><span>User Story<small>Ma trận truy vết</small></span></a></li>
-        <li><a href="#phụ-lục-d-tóm-tắt-chiến-lược-kiểm-thử-hệ-thống"><strong>193</strong><span>Ca kiểm thử<small>8 quy định nghiệp vụ</small></span></a></li>
+        <li><a href="#phu-luc-d"><strong>193</strong><span>Ca kiểm thử<small>8 quy định nghiệp vụ</small></span></a></li>
       </ul>
     </section>
 
@@ -2145,8 +2146,8 @@
 <a href="#1-bảng-đánh-giá-thành-viên" class="toc-chip toc-chip-d0">1. Bảng đánh giá thành viên</a>
 <a href="#2-mô-hình-quan-niệm" class="toc-chip toc-chip-d0">2. Mô hình quan niệm</a>
 <a href="#21-sơ-đồ-mô-hình-quan-niệm-eer" class="toc-chip toc-chip-d1">2.1 Sơ đồ mô hình quan niệm (EER)</a>
-<a href="#22-diễn-giải-14-thực-thể-ngữ-nghĩa-và-thuộc-tính-cốt-lõi" class="toc-chip toc-chip-d1">2.2 Diễn giải 14 thực thể ngữ nghĩa và thuộc tính cốt lõi</a>
-<a href="#23-diễn-giải-các-mối-quan-hệ-và-đặc-trưng-ngữ-nghĩa-eer" class="toc-chip toc-chip-d1">2.3 Diễn giải các mối quan hệ và đặc trưng ngữ nghĩa EER</a>
+<a href="#muc-2-2" class="toc-chip toc-chip-d1">2.2 Diễn giải 14 thực thể ngữ nghĩa và thuộc tính cốt lõi</a>
+<a href="#muc-2-3" class="toc-chip toc-chip-d1">2.3 Diễn giải các mối quan hệ và đặc trưng ngữ nghĩa EER</a>
 <a href="#3-thiết-kế-kiến-trúc" class="toc-chip toc-chip-d0">3. Thiết kế kiến trúc</a>
 <a href="#31-cây-phân-rã-hệ-thống" class="toc-chip toc-chip-d1">3.1 Cây phân rã hệ thống</a>
 <a href="#32-các-điểm-đặc-biệt-trong-kiến-trúc" class="toc-chip toc-chip-d1">3.2 Các điểm đặc biệt trong kiến trúc</a>
@@ -2155,14 +2156,14 @@
 <a href="#42-đặc-tả-dữ-liệu" class="toc-chip toc-chip-d1">4.2 Đặc tả dữ liệu</a>
 <a href="#5-thiết-kế-giao-diện-người-dùng" class="toc-chip toc-chip-d0">5. Thiết kế giao diện người dùng</a>
 <a href="#51-nguyên-tắc-thiết-kế-và-hệ-thống-giao-diện" class="toc-chip toc-chip-d1">5.1 Nguyên tắc thiết kế và hệ thống giao diện</a>
-<a href="#52-kiến-trúc-điều-hướng-và-ánh-xạ-màn-hình-với-use-case" class="toc-chip toc-chip-d1">5.2 Kiến trúc điều hướng và ánh xạ màn hình với Use Case</a>
+<a href="#muc-5-2" class="toc-chip toc-chip-d1">5.2 Kiến trúc điều hướng và ánh xạ màn hình với Use Case</a>
 <a href="#53-thiết-kế-các-màn-hình-chính" class="toc-chip toc-chip-d1">5.3 Thiết kế các màn hình chính</a>
 <a href="#54-trạng-thái-đặc-biệt" class="toc-chip toc-chip-d1">5.4 Trạng thái đặc biệt</a>
 <a href="#phụ-lục-kỹ-thuật" class="toc-chip toc-chip-d0">Phụ lục kỹ thuật</a>
 <a href="#phụ-lục-a-tóm-tắt-đặc-tả-api" class="toc-chip toc-chip-d1">Phụ lục A. Tóm tắt đặc tả API</a>
-<a href="#phụ-lục-b-sơ-đồ-tuần-tự-và-sơ-đồ-lớp-tiêu-biểu" class="toc-chip toc-chip-d1">Phụ lục B. Sơ đồ tuần tự và sơ đồ lớp tiêu biểu</a>
+<a href="#phu-luc-b" class="toc-chip toc-chip-d1">Phụ lục B. Sơ đồ tuần tự và sơ đồ lớp tiêu biểu</a>
 <a href="#phụ-lục-c-ma-trận-truy-vết-yêu-cầu" class="toc-chip toc-chip-d1">Phụ lục C. Ma trận truy vết yêu cầu</a>
-<a href="#phụ-lục-d-tóm-tắt-chiến-lược-kiểm-thử-hệ-thống" class="toc-chip toc-chip-d1">Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống</a>
+<a href="#phu-luc-d" class="toc-chip toc-chip-d1">Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống</a>
           </div>
         </nav>
 
@@ -2248,7 +2249,7 @@
     <figcaption class="plate-caption">Hình 2.1: Sơ đồ mô hình quan niệm (EER) của hệ thống StudySync</figcaption>
   </figure>
 
-        <h3 class="doc-h3" id="22-diễn-giải-14-thực-thể-ngữ-nghĩa-và-thuộc-tính-cốt-lõi">2.2 Diễn giải 14 thực thể ngữ nghĩa và thuộc tính cốt lõi</h3>
+        <h3 class="doc-h3" id="22-diễn-giải-14-thực-thể-ngữ-nghĩa-và-thuộc-tính-cốt-lõi"><span id="muc-2-2" class="heading-anchor">2.2 Diễn giải 14 thực thể ngữ nghĩa và thuộc tính cốt lõi</span></h3>
         <p><span class="visual-reading source-reading" data-reading-id="4"><span class="facts facts-map"><span class="fact-unit"><span class="fact-key" data-added-label>Danh mục</span><span class="fact-content"><span class="fact-clause">Bảng 2.1: 14 thực thể, ngữ nghĩa nghiệp vụ, nhóm theo 5 phân hệ.</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Thời gian</span><span class="fact-content"><span class="fact-clause">Nhập và xem ở UTC+7 → chuẩn hóa UTC để tính khoảng thời gian thống nhất (BR-07).</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Tên gọi</span><span class="fact-content"><span class="fact-clause">Tên người dùng, nhóm, sự kiện, việc, buổi họp và thẻ Kanban: chuẩn hóa Unicode → cắt khoảng trắng hai đầu → kiểm tra độ dài (BR-08).</span></span></span></span></span><span class="original-wording">Danh sách 14 thực thể và ngữ nghĩa nghiệp vụ của từng thực thể được tổng hợp theo 5 phân hệ tại Bảng 2.1. Mọi mốc thời gian trong mô hình được người dùng nhập và xem theo giờ Việt Nam (UTC+7), còn hệ thống chuẩn hóa theo giờ phối hợp quốc tế (UTC) để bảo đảm phép tính khoảng thời gian luôn thống nhất (BR-07). Mọi tên gọi của người dùng, nhóm, sự kiện, việc cần làm, buổi họp và thẻ Kanban đều được chuẩn hóa Unicode và cắt khoảng trắng hai đầu trước khi kiểm tra độ dài (BR-08).</span></p>
         <div class="sub-caption">Bảng 2.1: Danh mục 14 thực thể ngữ nghĩa và thuộc tính cốt lõi của StudySync</div>
 
@@ -2507,7 +2508,7 @@
 <tr><td>14</td><td>TV5</td><td><strong>Thẻ Kanban</strong> (<code>KanbanCard</code>)</td><td><span class="visual-reading source-reading" data-reading-id="53"><span class="facts facts-cell"><span class="fact-unit"><span class="fact-content"><span class="fact-clause"><strong>Mã thẻ Kanban</strong> (định danh);</span></span></span> <span class="fact-unit"><span class="fact-content"><span class="fact-clause">Tên thẻ (1 đến 200 ký tự);</span></span></span> <span class="fact-unit"><span class="fact-content"><span class="fact-clause">Cột trạng thái (Cần làm, Đang làm, Đã xong);</span></span></span> <span class="fact-unit"><span class="fact-content"><span class="fact-clause">Hạn chót (ngày và giờ);</span></span></span> <span class="fact-unit"><span class="fact-content"><span class="fact-clause">Thời điểm tạo thẻ.</span></span></span></span></span><span class="original-wording"><strong>Mã thẻ Kanban</strong> (định danh); Tên thẻ (1 đến 200 ký tự); Cột trạng thái (Cần làm, Đang làm, Đã xong); Hạn chót (ngày và giờ); Thời điểm tạo thẻ.</span></td><td><span class="visual-reading source-reading" data-reading-id="54"><span class="facts facts-cell"><span class="fact-unit"><span class="fact-key" data-added-label>Phạm vi nhóm</span><span class="fact-content"><span class="fact-clause">Việc chung trên 3 cột cố định của nhóm (U041 đến U044, U046).</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Thứ tự thẻ</span><span class="fact-content"><span class="fact-clause">Không có thời lượng ước tính (BR-04), không lưu thứ tự kéo thả.</span> <span class="fact-clause">Sắp theo hạn tăng dần, rồi thời điểm tạo.</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Thống kê tuần</span><span class="fact-content"><span class="fact-clause">U045: cộng trực tiếp các khung Đã học.</span> <span class="fact-clause">Không có thực thể riêng cho thống kê giờ học tuần.</span></span></span></span></span><span class="original-wording">Công việc chung nằm trên bảng Kanban ba cột cố định của một Nhóm (U041 đến U044, U046). Thẻ không có thời lượng ước tính (BR-04) và không lưu thứ tự kéo thả thủ công, mà sắp xếp theo hạn chót tăng dần rồi đến thời điểm tạo. Chức năng thống kê giờ học tuần (U045) tổng hợp trực tiếp từ Khung giờ học đề xuất ở trạng thái Đã học nên không phát sinh thực thể riêng.</span></td></tr></tbody></table></div>
         </div>
 
-        <h3 class="doc-h3" id="23-diễn-giải-các-mối-quan-hệ-và-đặc-trưng-ngữ-nghĩa-eer">2.3 Diễn giải các mối quan hệ và đặc trưng ngữ nghĩa EER</h3>
+        <h3 class="doc-h3" id="23-diễn-giải-các-mối-quan-hệ-và-đặc-trưng-ngữ-nghĩa-eer"><span id="muc-2-3" class="heading-anchor">2.3 Diễn giải các mối quan hệ và đặc trưng ngữ nghĩa EER</span></h3>
         <p><span class="visual-reading source-reading" data-reading-id="55"><span class="facts facts-lines"><span class="fact-unit"><span class="fact-content"><span class="fact-clause">Toàn bộ 24 mối quan hệ trong Hình 2.1 được liệt kê chi tiết tại Bảng 2.2 cùng loại quan hệ,</span> <span class="fact-clause">bản số ở hai đầu và ý nghĩa nghiệp vụ tương ứng.</span></span></span></span></span><span class="original-wording">Toàn bộ 24 mối quan hệ trong Hình 2.1 được liệt kê chi tiết tại Bảng 2.2 cùng loại quan hệ, bản số ở hai đầu và ý nghĩa nghiệp vụ tương ứng.</span></p>
         <div class="sub-caption">Bảng 2.2: Danh mục 24 mối quan hệ trong mô hình quan niệm StudySync</div>
 
@@ -4036,7 +4037,7 @@ timestamptz updated_at &quot;NOT NULL, DEFAULT now(), trg_kanban_cards_set_updat
 <tr><td>Thích ứng màn hình</td><td><span class="visual-reading source-reading" data-reading-id="185"><span class="facts facts-cell"><span class="fact-unit"><span class="fact-content"><span class="fact-clause">Từ 768 px (breakpoint <code>md</code>) trở lên, thanh điều hướng hiển thị trên một hàng ngang và bám cố định ở đầu trang khi cuộn (<code>md:sticky md:top-0</code>);</span></span></span> <span class="fact-unit"><span class="fact-content"><span class="fact-clause">dưới 768 px (di động), thanh điều hướng đặt theo luồng trang bình thường (<code>relative</code>, không bám đầu</span> <span class="fact-clause">khi cuộn) và chuyển thành thẻ nhiều tầng có cụm điều hướng 3 cột x 2 hàng.</span></span></span> <span class="fact-unit"><span class="fact-content"><span class="fact-clause">Tiêu chí thiết kế là bố cục không phát sinh thanh cuộn ngang trên dải độ rộng từ 320 px đến 1280 px</span></span></span></span></span><span class="original-wording">Từ 768 px (breakpoint <code>md</code>) trở lên, thanh điều hướng hiển thị trên một hàng ngang và bám cố định ở đầu trang khi cuộn (<code>md:sticky md:top-0</code>); dưới 768 px (di động), thanh điều hướng đặt theo luồng trang bình thường (<code>relative</code>, không bám đầu khi cuộn) và chuyển thành thẻ nhiều tầng có cụm điều hướng 3 cột x 2 hàng. Tiêu chí thiết kế là bố cục không phát sinh thanh cuộn ngang trên dải độ rộng từ 320 px đến 1280 px</span></td></tr></tbody></table></div>
         <p><span class="visual-reading source-reading" data-reading-id="186"><span class="facts facts-lines"><span class="fact-unit"><span class="fact-content"><span class="fact-clause">Các thao tác thường dùng của sinh viên (đổi cột thẻ Kanban, xác nhận đề xuất khung giờ học,</span> <span class="fact-clause">báo lỡ buổi học) được thiết kế để hoàn tất trong 1 đến 2 lần chạm hoặc nhấp chuột.</span></span></span> <span class="fact-unit"><span class="fact-content"><span class="fact-clause">Thời gian luôn hiển thị theo giờ Việt Nam (UTC+7) dù hệ thống lưu theo UTC (BR-07).</span></span></span></span></span><span class="original-wording">Các thao tác thường dùng của sinh viên (đổi cột thẻ Kanban, xác nhận đề xuất khung giờ học, báo lỡ buổi học) được thiết kế để hoàn tất trong 1 đến 2 lần chạm hoặc nhấp chuột. Thời gian luôn hiển thị theo giờ Việt Nam (UTC+7) dù hệ thống lưu theo UTC (BR-07).</span></p>
 
-        <h3 class="doc-h3" id="52-kiến-trúc-điều-hướng-và-ánh-xạ-màn-hình-với-use-case">5.2 Kiến trúc điều hướng và ánh xạ màn hình với Use Case</h3>
+        <h3 class="doc-h3" id="52-kiến-trúc-điều-hướng-và-ánh-xạ-màn-hình-với-use-case"><span id="muc-5-2" class="heading-anchor">5.2 Kiến trúc điều hướng và ánh xạ màn hình với Use Case</span></h3>
         <p><span class="visual-reading source-reading" data-reading-id="187"><span class="facts facts-map"><span class="fact-unit"><span class="fact-key" data-added-label>Trang sau đăng nhập</span><span class="fact-content"><span class="fact-clause">Không có Dashboard riêng.</span> <span class="fact-clause">Đăng nhập → Lịch tuần (<code>/calendar</code>): sự kiện cố định, việc cần làm, khung giờ học.</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Điều hướng chính</span><span class="fact-content"><span class="fact-clause">6 mục thuộc 5 module: Lịch, Nhóm, Xếp lịch, Giờ chung, Kanban, Thống kê.</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Tuyến phụ</span><span class="fact-content"><span class="fact-clause">Nạp lịch <code>/calendar/import</code>, hồ sơ <code>/profile</code>, tham gia nhóm <code>/invite/:token</code>, đăng nhập <code>/login</code>, đăng ký <code>/register</code>, quên mật khẩu <code>/forgot-password</code>.</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Quyền truy cập</span><span class="fact-content"><span class="fact-clause">Bốn tuyến công khai: <code>/invite/:token</code>, <code>/login</code>, <code>/register</code>, <code>/forgot-password</code>.</span> <span class="fact-clause">Mọi tuyến khác yêu cầu đăng nhập.</span></span></span></span></span><span class="original-wording">StudySync không có màn hình tổng quan (Dashboard) riêng. Sau khi đăng nhập, sinh viên được chuyển tới màn hình Lịch tuần (<code>/calendar</code>), nơi tập hợp sự kiện cố định, việc cần làm và khung giờ học. Thanh điều hướng đầu trang có 6 mục ứng với 5 module: Lịch, Nhóm, Xếp lịch, Giờ chung, Kanban và Thống kê. Ngoài 6 mục này, ứng dụng có các tuyến phụ: nạp lịch (<code>/calendar/import</code>), hồ sơ cá nhân (<code>/profile</code>), tham gia nhóm qua liên kết mời (<code>/invite/:token</code>), đăng nhập (<code>/login</code>), đăng ký (<code>/register</code>) và quên mật khẩu (<code>/forgot-password</code>). Mọi tuyến trong ứng dụng, trừ bốn tuyến công khai sau cùng, đều yêu cầu đăng nhập.</span></p>
 <p>Bảng 5.3 ánh xạ từng màn hình chính với tuyến điều hướng, module và Use Case trong Báo cáo Yêu cầu (M2).</p>
 <div class="sub-caption">Bảng 5.3: Ánh xạ màn hình chính với tuyến điều hướng và Use Case</div>
@@ -4620,7 +4621,7 @@ timestamptz updated_at &quot;NOT NULL, DEFAULT now(), trg_kanban_cards_set_updat
         <p><span class="visual-reading source-reading" data-reading-id="223"><span class="facts facts-flow"><span class="fact-unit"><span class="fact-key" data-added-label>Router</span><span class="fact-content"><span class="fact-clause">Hai endpoint nạp lịch xử lý tệp trong một bước: router tiếp nhận body thô tối đa 10 MB để chừa phần bao <code>multipart/form-data</code>,</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Thiếu hoặc sai tệp</span><span class="fact-content"><span class="fact-clause">tách tệp và trả <code>400 VALIDATION_ERROR</code> nếu thiếu tệp hoặc sai phần mở rộng;</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Kích thước</span><span class="fact-content"><span class="fact-clause">tầng service kiểm tra kích thước phần tệp đã tách theo ngưỡng 5.242.880 byte (<code>413 FILE_TOO_LARGE</code> nếu vượt),</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Phân tích</span><span class="fact-content"><span class="fact-clause">phân tích nội dung tệp (<code>422 FILE_INVALID</code> nếu có lỗi, từ chối toàn bộ)</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Trùng lịch</span><span class="fact-content"><span class="fact-clause">và quét trùng lịch (với sự kiện sẵn có trong CSDL lẫn giữa các sự kiện trong cùng tệp)</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Ghi CSDL</span><span class="fact-content"><span class="fact-clause">trước khi mở một giao dịch duy nhất để ghi <code>imported_files</code> và lưu hàng loạt vào <code>fixed_events</code>,</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Phản hồi</span><span class="fact-content"><span class="fact-clause">rồi trả <code>200 OK</code> kèm <code>warnings</code> nếu có trùng lịch.</span></span></span></span></span><span class="original-wording">Hai endpoint nạp lịch xử lý tệp trong một bước: router tiếp nhận body thô tối đa 10 MB để chừa phần bao <code>multipart/form-data</code>, tách tệp và trả <code>400 VALIDATION_ERROR</code> nếu thiếu tệp hoặc sai phần mở rộng; tầng service kiểm tra kích thước phần tệp đã tách theo ngưỡng 5.242.880 byte (<code>413 FILE_TOO_LARGE</code> nếu vượt), phân tích nội dung tệp (<code>422 FILE_INVALID</code> nếu có lỗi, từ chối toàn bộ) và quét trùng lịch (với sự kiện sẵn có trong CSDL lẫn giữa các sự kiện trong cùng tệp) trước khi mở một giao dịch duy nhất để ghi <code>imported_files</code> và lưu hàng loạt vào <code>fixed_events</code>, rồi trả <code>200 OK</code> kèm <code>warnings</code> nếu có trùng lịch.</span></p>
 
         <!-- Phụ lục B -->
-        <h3 class="doc-h3" id="phụ-lục-b-sơ-đồ-tuần-tự-và-sơ-đồ-lớp-tiêu-biểu">Phụ lục B. Sơ đồ tuần tự và sơ đồ lớp tiêu biểu</h3>
+        <h3 class="doc-h3" id="phụ-lục-b-sơ-đồ-tuần-tự-và-sơ-đồ-lớp-tiêu-biểu"><span id="phu-luc-b" class="heading-anchor">Phụ lục B. Sơ đồ tuần tự và sơ đồ lớp tiêu biểu</span></h3>
         <div class="pl-tabs" id="plTabs"><button type="button" class="sq-btn tab-btn active" data-pl-tab="0">Hình PL.1</button>
 <button type="button" class="sq-btn tab-btn " data-pl-tab="1">Hình PL.2</button>
 <button type="button" class="sq-btn tab-btn " data-pl-tab="2">Hình PL.3</button>
@@ -5246,7 +5247,7 @@ end</code></pre>
         </div>
 
         <!-- Phụ lục D -->
-        <h3 class="doc-h3" id="phụ-lục-d-tóm-tắt-chiến-lược-kiểm-thử-hệ-thống">Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống</h3>
+        <h3 class="doc-h3" id="phụ-lục-d-tóm-tắt-chiến-lược-kiểm-thử-hệ-thống"><span id="phu-luc-d" class="heading-anchor">Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống</span></h3>
         <p><span class="visual-reading source-reading" data-reading-id="229"><span data-added-label class="scope-strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="outside"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="facts facts-rules"><span class="fact-unit"><span class="fact-key" data-added-label>Phạm vi phát hành</span><span class="fact-content"><span class="fact-clause">33/34 User Story, 8 quy định BR-01 đến BR-08 và 2 demo.</span> <span class="fact-clause">US-16 mức Could (nhập thời khóa biểu từ ảnh chụp) ngoài phạm vi phát hành.</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Ngoài phạm vi</span><span class="fact-content"><span class="fact-clause">Kiểm thử tự động US-16, kiểm thử tải và tương thích đa trình duyệt diện rộng.</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Dữ liệu kiểm thử</span><span class="fact-content"><span class="fact-clause">Mọi ca dùng dữ liệu giả.</span></span></span> <span class="fact-unit"><span class="fact-key" data-added-label>Đồng hồ kiểm thử</span><span class="fact-content"><span class="fact-clause">Unit truyền now tường minh vào hàm thuần.</span> <span class="fact-clause">Integration/Frontend cần giả lập <code>Date</code>.</span> <span class="fact-clause">Unit đã áp dụng thống nhất, một số ca trên <code>main</code> còn chuẩn hóa để loại phụ thuộc ngày chạy.</span></span></span></span></span><span class="original-wording">Kiểm thử nhằm xác minh 33 trên 34 User Story thuộc phạm vi phát hành (trừ US-16 mức Could, nhập thời khóa biểu từ ảnh chụp), 8 quy định nghiệp vụ BR-01 đến BR-08 và 2 kịch bản demo. Ngoài phạm vi gồm kiểm thử tự động cho US-16, kiểm thử tải và kiểm thử tương thích đa trình duyệt diện rộng. Mọi ca kiểm thử chỉ dùng dữ liệu giả. Theo nguyên tắc kiểm thử của nhóm, thời điểm hiện tại được truyền tường minh vào hàm thuần ở tầng Unit và cần được cố định bằng giả lập đối tượng <code>Date</code> ở tầng Integration và Frontend (tầng Unit đã áp dụng thống nhất; một số ca Integration và Frontend trên <code>main</code> vẫn đang chuẩn hóa để loại bỏ hoàn toàn phụ thuộc ngày chạy thực tế).</span></p>
         <div class="sub-caption">Bảng PL.10: Các cấp độ kiểm thử và công cụ</div>
         <div class="test-pyramid"><div class="test-tier">
@@ -5474,9 +5475,9 @@ end</code></pre>
           <div class="footer-col-title">Phụ lục kỹ thuật</div>
           <div class="footer-links">
             <a href="#phụ-lục-a-tóm-tắt-đặc-tả-api">Phụ lục A. Đặc tả API (46)</a>
-            <a href="#phụ-lục-b-sơ-đồ-tuần-tự-và-sơ-đồ-lớp-tiêu-biểu">Phụ lục B. Sơ đồ Mermaid</a>
+            <a href="#phu-luc-b">Phụ lục B. Sơ đồ Mermaid</a>
             <a href="#phụ-lục-c-ma-trận-truy-vết-yêu-cầu">Phụ lục C. Truy vết (34 US)</a>
-            <a href="#phụ-lục-d-tóm-tắt-chiến-lược-kiểm-thử-hệ-thống">Phụ lục D. Kiểm thử (193 TC)</a>
+            <a href="#phu-luc-d">Phụ lục D. Kiểm thử (193 TC)</a>
           </div>
         </div>
         <div>
@@ -5511,8 +5512,8 @@ end</code></pre>
 <a href="#1-bảng-đánh-giá-thành-viên" class="drawer-link drawer-d0">1. Bảng đánh giá thành viên</a>
 <a href="#2-mô-hình-quan-niệm" class="drawer-link drawer-d0">2. Mô hình quan niệm</a>
 <a href="#21-sơ-đồ-mô-hình-quan-niệm-eer" class="drawer-link drawer-d1">2.1 Sơ đồ mô hình quan niệm (EER)</a>
-<a href="#22-diễn-giải-14-thực-thể-ngữ-nghĩa-và-thuộc-tính-cốt-lõi" class="drawer-link drawer-d1">2.2 Diễn giải 14 thực thể ngữ nghĩa và thuộc tính cốt lõi</a>
-<a href="#23-diễn-giải-các-mối-quan-hệ-và-đặc-trưng-ngữ-nghĩa-eer" class="drawer-link drawer-d1">2.3 Diễn giải các mối quan hệ và đặc trưng ngữ nghĩa EER</a>
+<a href="#muc-2-2" class="drawer-link drawer-d1">2.2 Diễn giải 14 thực thể ngữ nghĩa và thuộc tính cốt lõi</a>
+<a href="#muc-2-3" class="drawer-link drawer-d1">2.3 Diễn giải các mối quan hệ và đặc trưng ngữ nghĩa EER</a>
 <a href="#3-thiết-kế-kiến-trúc" class="drawer-link drawer-d0">3. Thiết kế kiến trúc</a>
 <a href="#31-cây-phân-rã-hệ-thống" class="drawer-link drawer-d1">3.1 Cây phân rã hệ thống</a>
 <a href="#32-các-điểm-đặc-biệt-trong-kiến-trúc" class="drawer-link drawer-d1">3.2 Các điểm đặc biệt trong kiến trúc</a>
@@ -5521,14 +5522,14 @@ end</code></pre>
 <a href="#42-đặc-tả-dữ-liệu" class="drawer-link drawer-d1">4.2 Đặc tả dữ liệu</a>
 <a href="#5-thiết-kế-giao-diện-người-dùng" class="drawer-link drawer-d0">5. Thiết kế giao diện người dùng</a>
 <a href="#51-nguyên-tắc-thiết-kế-và-hệ-thống-giao-diện" class="drawer-link drawer-d1">5.1 Nguyên tắc thiết kế và hệ thống giao diện</a>
-<a href="#52-kiến-trúc-điều-hướng-và-ánh-xạ-màn-hình-với-use-case" class="drawer-link drawer-d1">5.2 Kiến trúc điều hướng và ánh xạ màn hình với Use Case</a>
+<a href="#muc-5-2" class="drawer-link drawer-d1">5.2 Kiến trúc điều hướng và ánh xạ màn hình với Use Case</a>
 <a href="#53-thiết-kế-các-màn-hình-chính" class="drawer-link drawer-d1">5.3 Thiết kế các màn hình chính</a>
 <a href="#54-trạng-thái-đặc-biệt" class="drawer-link drawer-d1">5.4 Trạng thái đặc biệt</a>
 <a href="#phụ-lục-kỹ-thuật" class="drawer-link drawer-d0">Phụ lục kỹ thuật</a>
 <a href="#phụ-lục-a-tóm-tắt-đặc-tả-api" class="drawer-link drawer-d1">Phụ lục A. Tóm tắt đặc tả API</a>
-<a href="#phụ-lục-b-sơ-đồ-tuần-tự-và-sơ-đồ-lớp-tiêu-biểu" class="drawer-link drawer-d1">Phụ lục B. Sơ đồ tuần tự và sơ đồ lớp tiêu biểu</a>
+<a href="#phu-luc-b" class="drawer-link drawer-d1">Phụ lục B. Sơ đồ tuần tự và sơ đồ lớp tiêu biểu</a>
 <a href="#phụ-lục-c-ma-trận-truy-vết-yêu-cầu" class="drawer-link drawer-d1">Phụ lục C. Ma trận truy vết yêu cầu</a>
-<a href="#phụ-lục-d-tóm-tắt-chiến-lược-kiểm-thử-hệ-thống" class="drawer-link drawer-d1">Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống</a>
+<a href="#phu-luc-d" class="drawer-link drawer-d1">Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống</a>
       </nav>
     </div>
   </div>
