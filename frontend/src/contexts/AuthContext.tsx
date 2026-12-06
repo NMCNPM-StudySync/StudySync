@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SESSION_EXPIRED_EVENT, apiClient } from '../services/apiClient';
-import { tokenStorage } from '../services/tokenStorage';
+import { EXPIRY_KEY, TOKEN_KEY, USER_KEY, tokenStorage } from '../services/tokenStorage';
 import type { AuthResponseData, LoginRequest, RegisterRequest, User } from '../types/auth';
 import { AuthContext, type AuthContextType } from './authContextDef';
 
@@ -41,6 +41,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+  }, []);
+
+  // Đồng bộ trạng thái phiên giữa các tab khi localStorage thay đổi (đăng nhập, đăng xuất hoặc hết phiên)
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) {
+        return;
+      }
+      if (
+        event.key !== null &&
+        event.key !== TOKEN_KEY &&
+        event.key !== EXPIRY_KEY &&
+        event.key !== USER_KEY
+      ) {
+        return;
+      }
+      const storedToken = tokenStorage.getToken();
+      if (storedToken) {
+        setToken(storedToken);
+        setUser(tokenStorage.getUser());
+      } else {
+        setToken(null);
+        setUser(null);
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
   // v0.1 không có refresh token: khi token hết hạn lúc tab vẫn mở thì đăng xuất ngay,

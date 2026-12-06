@@ -63,17 +63,35 @@ export const SESSION_EXPIRED_EVENT = 'studysync:session-expired';
 
 export const SESSION_EXPIRED_MESSAGE = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
 
+let lastExpiredToken: string | null = null;
+
 /**
  * Kết thúc phiên đang lưu và báo cho AuthContext.
  * v0.1 không có refresh token (docs/api.md), nên token hết hạn hoặc bị máy chủ từ chối là hết phiên.
- * Chỉ xóa khi storage vẫn giữ đúng token đã dùng: tránh xóa phiên mới nếu người dùng vừa đăng nhập lại
- * trong lúc request cũ đang chờ, và các request đồng thời cùng nhận 401 chỉ phát sự kiện một lần.
+ * - Storage vẫn giữ `token`: xóa storage và phát sự kiện hết phiên.
+ * - Storage đã giữ token khác (người dùng vừa đăng nhập lại): bảo toàn phiên mới, bỏ qua.
+ * - Storage đã trống (tab khác vừa xóa hoặc các request đồng thời trong cùng tab đã xử lý):
+ *   mỗi window chỉ phát sự kiện một lần cho `token` đó để tránh giữ UI đăng nhập sai ở tab còn lại.
  */
 function expireSession(token: string): void {
-  if (tokenStorage.getRawToken() !== token) {
+  const currentToken = tokenStorage.getRawToken();
+  if (currentToken === token) {
+    tokenStorage.clearAuth();
+    lastExpiredToken = token;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
     return;
   }
-  tokenStorage.clearAuth();
+
+  if (currentToken !== null) {
+    return;
+  }
+
+  if (lastExpiredToken === token) {
+    return;
+  }
+  lastExpiredToken = token;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   }
@@ -141,6 +159,9 @@ export const apiClient = {
         }
         headers.set('Authorization', `Bearer ${token}`);
         attachedToken = token;
+        if (lastExpiredToken === token) {
+          lastExpiredToken = null;
+        }
       }
     }
 

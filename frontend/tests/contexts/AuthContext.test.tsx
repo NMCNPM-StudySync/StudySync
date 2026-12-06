@@ -2,7 +2,7 @@ import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../../src/contexts';
 import { ApiError, SESSION_EXPIRED_EVENT, apiClient } from '../../src/services/apiClient';
-import { tokenStorage } from '../../src/services/tokenStorage';
+import { EXPIRY_KEY, TOKEN_KEY, USER_KEY, tokenStorage } from '../../src/services/tokenStorage';
 import type { AuthResponseData, User } from '../../src/types/auth';
 
 describe('AuthContext & useAuth', () => {
@@ -198,6 +198,73 @@ describe('AuthContext & useAuth', () => {
 
     expect(result.current.isAuthenticated).toBe(false);
     expect(result.current.user).toBeNull();
+  });
+
+  it('đồng bộ đăng xuất và hết phiên từ tab khác qua storage event', () => {
+    tokenStorage.setAuth(mockAuthData.token, mockAuthData.user, mockAuthData.expiresAt);
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
+    });
+    expect(result.current.isAuthenticated).toBe(true);
+
+    // Key không liên quan không làm mất phiên
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'unrelated_key', oldValue: '1', newValue: null }),
+      );
+    });
+    expect(result.current.isAuthenticated).toBe(true);
+
+    // Tab khác xóa token (đăng xuất hoặc hết phiên vì 401)
+    tokenStorage.clearAuth();
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: TOKEN_KEY,
+          oldValue: mockAuthData.token,
+          newValue: null,
+        }),
+      );
+    });
+
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.token).toBeNull();
+    expect(result.current.user).toBeNull();
+  });
+
+  it('đồng bộ phiên đăng nhập mới từ tab khác qua storage event', () => {
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
+    });
+    expect(result.current.isAuthenticated).toBe(false);
+
+    const nextUser: User = {
+      id: 'user-002',
+      email: 'new@example.com',
+      displayName: 'Người dùng mới',
+    };
+    const nextExpiry = new Date(Date.now() + 3600_000).toISOString();
+    tokenStorage.setAuth('new-tab-token', nextUser, nextExpiry);
+
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: EXPIRY_KEY, oldValue: null, newValue: nextExpiry }),
+      );
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: USER_KEY,
+          oldValue: null,
+          newValue: JSON.stringify(nextUser),
+        }),
+      );
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: TOKEN_KEY, oldValue: null, newValue: 'new-tab-token' }),
+      );
+    });
+
+    expect(result.current.isAuthenticated).toBe(true);
+    expect(result.current.token).toBe('new-tab-token');
+    expect(result.current.user).toEqual(nextUser);
   });
 
   it('AuthProvider render nội dung con một cách bình thường', () => {

@@ -423,4 +423,86 @@ describe('apiClient – hết phiên khi không có refresh token (v0.1, Issue #
     await apiClient.post('/auth/login', {}, { skipAuth: true });
     expect((mockFetch.mock.calls[0]![1] as RequestInit).credentials).toBe('same-origin');
   });
+
+  it('hai tab dùng chung storage cùng nhận 401 cho token T: mỗi tab đều phát sự kiện hết phiên đúng 1 lần', async () => {
+    const tabATarget = new EventTarget();
+    const tabBTarget = new EventTarget();
+    let currentTab: 'A' | 'B' = 'A';
+    const onExpiredA = vi.fn();
+    const onExpiredB = vi.fn();
+    tabATarget.addEventListener(SESSION_EXPIRED_EVENT, onExpiredA);
+    tabBTarget.addEventListener(SESSION_EXPIRED_EVENT, onExpiredB);
+
+    const origDispatch = window.dispatchEvent.bind(window);
+    vi.spyOn(window, 'dispatchEvent').mockImplementation((event: Event) => {
+      if (event.type === SESSION_EXPIRED_EVENT) {
+        return (currentTab === 'A' ? tabATarget : tabBTarget).dispatchEvent(event);
+      }
+      return origDispatch(event);
+    });
+
+    vi.resetModules();
+    const { apiClient: apiClientA } = await import('../../src/services/apiClient');
+    vi.resetModules();
+    const { apiClient: apiClientB } = await import('../../src/services/apiClient');
+
+    const resolvers: Array<(r: Response) => void> = [];
+    global.fetch = vi.fn().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+
+    // Cả hai tab đều gửi request khi token T vẫn còn trong storage
+    const pendingA = apiClientA.get('/data');
+    const pendingB1 = apiClientB.get('/data-1');
+    const pendingB2 = apiClientB.get('/data-2');
+    expect(resolvers).toHaveLength(3);
+
+    currentTab = 'A';
+    resolvers[0]!(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }));
+    await expect(pendingA).rejects.toMatchObject({ status: 401 });
+    expect(tokenStorage.getRawToken()).toBeNull();
+    expect(onExpiredA).toHaveBeenCalledTimes(1);
+    expect(onExpiredB).toHaveBeenCalledTimes(0);
+
+    // Tab B xử lý các response 401 đang chờ khi storage đã bị Tab A xóa: chỉ phát sự kiện cho tab B đúng 1 lần
+    currentTab = 'B';
+    resolvers[1]!(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }));
+    resolvers[2]!(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }));
+    await Promise.allSettled([pendingB1, pendingB2]);
+    expect(tokenStorage.getRawToken()).toBeNull();
+    expect(onExpiredB).toHaveBeenCalledTimes(1);
+  });
+
+  it('hai tab dùng chung storage: 401 của request cũ ở tab B không xóa phiên mới vừa đăng nhập ở tab A', async () => {
+    const tabBTarget = new EventTarget();
+    const onExpiredB = vi.fn();
+    tabBTarget.addEventListener(SESSION_EXPIRED_EVENT, onExpiredB);
+
+    const origDispatch = window.dispatchEvent.bind(window);
+    vi.spyOn(window, 'dispatchEvent').mockImplementation((event: Event) => {
+      if (event.type === SESSION_EXPIRED_EVENT) {
+        return tabBTarget.dispatchEvent(event);
+      }
+      return origDispatch(event);
+    });
+
+    vi.resetModules();
+    const { apiClient: apiClientB, ApiError: ApiErrorB } =
+      await import('../../src/services/apiClient');
+
+    let respondB!: (r: Response) => void;
+    global.fetch = vi.fn().mockReturnValue(new Promise<Response>((r) => (respondB = r)));
+
+    const pendingB = apiClientB.get('/data');
+    // Tab A đăng nhập lại bằng token mới trong lúc request cũ ở Tab B đang chờ
+    tokenStorage.setAuth('new-token', user, new Date(Date.now() + 3600_000).toISOString());
+    respondB(json(401, { error: { code: 'UNAUTHORIZED', message: 'hết hạn' } }));
+
+    await expect(pendingB).rejects.toBeInstanceOf(ApiErrorB);
+    expect(tokenStorage.getToken()).toBe('new-token');
+    expect(onExpiredB).not.toHaveBeenCalled();
+  });
 });
