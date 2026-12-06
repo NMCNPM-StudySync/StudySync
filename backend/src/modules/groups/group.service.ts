@@ -10,6 +10,7 @@ import { GroupMemberRepository } from './group-member.repository';
 import { GroupRepository, type GroupSummary } from './group.repository';
 import { InvitationLinkRepository } from './invitation-link.repository';
 import { MembershipService } from './membership.service';
+import type { GroupMemberInfo } from '../meetings/ports';
 
 export type TransactionRunner = <T>(work: (client: PoolClient) => Promise<T>) => Promise<T>;
 
@@ -120,21 +121,10 @@ export class GroupService {
     const group = await this.repo.findById(groupId, this.db);
     if (!group) throw new NotFoundError('Không tìm thấy nhóm');
     const list = await this.members.listMembers(groupId, this.db);
-    const ordered = [...list].sort((a, b) => {
-      if (a.role !== b.role) return a.role === 'leader' ? -1 : 1;
-      return a.joinedAt.getTime() - b.joinedAt.getTime() || a.userId.localeCompare(b.userId);
-    });
     return {
       ...group,
       myRole: me.role,
-      members: ordered.map((m) => ({
-        userId: m.userId,
-        displayName: m.displayName,
-        role: m.role,
-        // Trưởng nhóm mặc nhiên có quyền nên luôn trả false (xem api.md, Member).
-        canOrganizeMeetings: m.role === 'leader' ? false : m.canOrganizeMeetings,
-        joinedAt: m.joinedAt.toISOString(),
-      })),
+      members: this.toOrderedMemberDtos(list),
     };
   }
 
@@ -259,6 +249,65 @@ export class GroupService {
       }
       return { groupId, groupDeleted: false };
     });
+  }
+
+  /** Danh sách thành viên (Trưởng nhóm đứng đầu; BR-02: không trả email hay dữ liệu lịch). */
+  public async listMembers(
+    groupId: string,
+    userId: string,
+  ): Promise<{ members: GroupMemberDto[] }> {
+    await this.membership.requireMember(groupId, userId, this.db);
+    const list = await this.members.listMembers(groupId, this.db);
+    return { members: this.toOrderedMemberDtos(list) };
+  }
+
+  /** Xóa một thành viên khỏi nhóm. Chỉ Trưởng nhóm. */
+  public async removeMember(
+    groupId: string,
+    requesterId: string,
+    targetUserId: string,
+  ): Promise<void> {
+    return this.runTransaction(async (client) => {
+      if (!(await this.repo.lockForUpdate(groupId, client))) {
+        throw new NotFoundError('Không tìm thấy nhóm');
+      }
+      await this.membership.requireLeader(groupId, requesterId, client);
+      if (requesterId === targetUserId) {
+        throw new ValidationError('Không thể tự xóa chính mình. Hãy chuyển quyền hoặc rời nhóm.', [
+          { field: 'userId', issue: 'không thể tự xóa' },
+        ]);
+      }
+      if (!(await this.members.findMember(groupId, targetUserId, client))) {
+        throw new NotFoundError(MEMBER_GONE_MESSAGE);
+      }
+      await this.members.removeMember(groupId, targetUserId, client);
+    });
+  }
+
+  /** Giải tán nhóm. Chỉ Trưởng nhóm. */
+  public async deleteGroup(groupId: string, requesterId: string): Promise<void> {
+    return this.runTransaction(async (client) => {
+      if (!(await this.repo.lockForUpdate(groupId, client))) {
+        throw new NotFoundError('Không tìm thấy nhóm');
+      }
+      await this.membership.requireLeader(groupId, requesterId, client);
+      await this.repo.deleteById(groupId, client);
+    });
+  }
+
+  private toOrderedMemberDtos(list: GroupMemberInfo[]): GroupMemberDto[] {
+    const ordered = [...list].sort((a, b) => {
+      if (a.role !== b.role) return a.role === 'leader' ? -1 : 1;
+      return a.joinedAt.getTime() - b.joinedAt.getTime() || a.userId.localeCompare(b.userId);
+    });
+    return ordered.map((m) => ({
+      userId: m.userId,
+      displayName: m.displayName,
+      role: m.role,
+      // Trưởng nhóm mặc nhiên có quyền nên luôn trả false (xem api.md, Member).
+      canOrganizeMeetings: m.role === 'leader' ? false : m.canOrganizeMeetings,
+      joinedAt: m.joinedAt.toISOString(),
+    }));
   }
 
   private toDto(record: { token: string; expiresAt: Date }): InviteLinkDto {

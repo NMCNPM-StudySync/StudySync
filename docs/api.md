@@ -118,6 +118,9 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV1 | POST /api/groups | Tạo nhóm đồ án mới | Nháp |
 | TV1 | GET /api/groups | Danh sách nhóm của người dùng | Nháp |
 | TV1 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | Nháp |
+| TV1 | GET /api/groups/{groupId}/members | Danh sách thành viên nhóm (BR-02) | Nháp |
+| TV1 | DELETE /api/groups/{groupId}/members/{userId} | Xóa thành viên khỏi nhóm | Nháp |
+| TV1 | DELETE /api/groups/{groupId} | Giải tán nhóm | Nháp |
 | TV1 | POST /api/groups/{groupId}/invite-link | Lấy hoặc tạo liên kết mời | Nháp |
 | TV1 | POST /api/groups/{groupId}/invite-link/regenerate | Tạo lại liên kết mời mới | Nháp |
 | TV1 | GET /api/invitations/{token} | Xem thông tin lời mời tham gia nhóm | Nháp |
@@ -277,6 +280,9 @@ Member:
 | POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Nháp |
 | GET /api/groups | Danh sách nhóm của tôi | US-03, US-07 | Đã đăng nhập | Nháp |
 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | US-04, US-07 | Thành viên nhóm | Nháp |
+| GET /api/groups/{groupId}/members | Danh sách thành viên nhóm | US-07 | Thành viên nhóm | Nháp |
+| DELETE /api/groups/{groupId}/members/{userId} | Xóa thành viên khỏi nhóm | US-07 | Trưởng nhóm | Nháp |
+| DELETE /api/groups/{groupId} | Giải tán nhóm | US-07 | Trưởng nhóm | Nháp |
 | POST /api/groups/{groupId}/invite-link | Lấy liên kết mời | US-04 | Trưởng nhóm | Nháp |
 | POST /api/groups/{groupId}/invite-link/regenerate | Tạo lại liên kết mời | US-04 | Trưởng nhóm | Nháp |
 | GET /api/invitations/{token} | Xem tên nhóm của lời mời | US-05 | Công khai | Nháp |
@@ -1037,6 +1043,114 @@ Ví dụ lỗi 400:
 ```
 
 **Ghi chú:** toàn bộ các nhánh (chuyển Trưởng nhóm rồi rời, rời thường, xóa nhóm) chạy trong một transaction, và dòng `groups` được khóa trước để hai người cuối cùng rời cùng lúc không để lại nhóm rỗng. Rời nhóm làm lịch cá nhân của người đó không còn được tính vào giờ rảnh chung của nhóm. Quyền ủy quyền tổ chức họp (U036) mất theo. Thẻ Kanban đang giao cho người rời trở về trạng thái chưa giao (U043). Dùng POST thay vì DELETE vì có body và vì thao tác không chỉ xóa một dòng.
+
+---
+
+### GET /api/groups/{groupId}/members
+
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Mô tả: lấy danh sách thành viên hiện tại của nhóm (Trưởng nhóm đứng đầu, sau đó theo `joinedAt` tăng dần).  
+Quyền: thành viên của nhóm.
+
+**Tham số đường dẫn và query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| groupId | uuid | Có | Mã nhóm |
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "members": [
+      {
+        "userId": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
+        "displayName": "Nguyễn Văn An",
+        "role": "leader",
+        "canOrganizeMeetings": false,
+        "joinedAt": "2026-11-05T13:00:00.000Z"
+      },
+      {
+        "userId": "5c1e8d27-9a4b-4e3f-b6d1-2f7a0c8e4b19",
+        "displayName": "Trần Thị Bình",
+        "role": "member",
+        "canOrganizeMeetings": true,
+        "joinedAt": "2026-11-06T02:30:00.000Z"
+      }
+    ]
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `groupId` không đúng định dạng UUID |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 403 | FORBIDDEN | Người gọi không thuộc nhóm |
+| 404 | NOT_FOUND | Không có nhóm với mã này |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+**Ghi chú:** BR-02. Không trả `email` và không trả dữ liệu lịch cá nhân của thành viên. `canOrganizeMeetings` luôn là `false` với Trưởng nhóm.
+
+---
+
+### DELETE /api/groups/{groupId}/members/{userId}
+
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Mô tả: Trưởng nhóm xóa một thành viên khác khỏi nhóm. Thẻ Kanban đang giao cho thành viên bị xóa trở về chưa giao và lời mời họp nhóm của người đó bị xóa.  
+Quyền: Trưởng nhóm của nhóm.
+
+**Tham số đường dẫn và query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| groupId | uuid | Có | Mã nhóm |
+| userId | uuid | Có | Mã thành viên cần xóa (phải khác người gọi) |
+
+**Nội dung gửi lên (body):** Không có.
+
+**Kết quả thành công (204):** Không có nội dung.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `groupId` hoặc `userId` sai định dạng UUID, hoặc tự xóa chính mình |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 403 | FORBIDDEN | Người gọi không phải Trưởng nhóm của nhóm này |
+| 404 | NOT_FOUND | Không có nhóm với mã này, hoặc thành viên không còn trong nhóm ("Thành viên không còn trong nhóm") |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### DELETE /api/groups/{groupId}
+
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Mô tả: Trưởng nhóm giải tán (xóa vĩnh viễn) nhóm cùng liên kết mời, danh sách thành viên, thẻ Kanban và lời mời họp của nhóm. Lịch và việc cần làm cá nhân của các thành viên giữ nguyên.  
+Quyền: Trưởng nhóm của nhóm.
+
+**Tham số đường dẫn và query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| groupId | uuid | Có | Mã nhóm |
+
+**Nội dung gửi lên (body):** Không có.
+
+**Kết quả thành công (204):** Không có nội dung.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `groupId` không đúng định dạng UUID |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 403 | FORBIDDEN | Người gọi không phải Trưởng nhóm của nhóm này |
+| 404 | NOT_FOUND | Không có nhóm với mã này |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---
 
