@@ -378,6 +378,7 @@ function TaskCenteredModal({
       await calendarApi.deleteTask(resolveRawId(item));
       onSaved(`Đã xóa việc "${item.title}".`);
     } catch (err: unknown) {
+      setConfirmDelete(false);
       setErrorMsg(extractErrorMessage(err, 'Không thể xóa việc cần làm. Vui lòng thử lại.'));
     } finally {
       setIsSubmitting(false);
@@ -897,6 +898,7 @@ function FixedEventCenteredModal({
         );
       }
     } catch (err: unknown) {
+      setConfirmAction(null);
       setErrorMsg(extractErrorMessage(err, 'Không thể lưu sự kiện. Vui lòng thử lại.'));
     } finally {
       setIsSubmitting(false);
@@ -928,6 +930,7 @@ function FixedEventCenteredModal({
           : `Đã xóa sự kiện "${item.title}".`,
       );
     } catch (err: unknown) {
+      setConfirmAction(null);
       setErrorMsg(extractErrorMessage(err, 'Không thể xóa sự kiện. Vui lòng thử lại.'));
     } finally {
       setIsSubmitting(false);
@@ -1273,8 +1276,8 @@ function FixedEventCenteredModal({
             message={
               item.isRecurring
                 ? item.recurringTotalCount !== undefined
-                  ? `Sự kiện "${item.title}" thuộc chuỗi lặp gồm ${item.recurringTotalCount} buổi. Chọn "Cả chuỗi" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
-                  : `Sự kiện "${item.title}" thuộc một chuỗi lặp hằng tuần. Chọn "Cả chuỗi" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
+                  ? `Sự kiện "${item.title}" thuộc chuỗi lặp gồm ${item.recurringTotalCount} buổi. Chọn "Xóa toàn bộ chuỗi lặp" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
+                  : `Sự kiện "${item.title}" thuộc một chuỗi lặp hằng tuần. Chọn "Xóa toàn bộ chuỗi lặp" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
                 : `Bạn có chắc chắn muốn xóa sự kiện "${item.title}"? Thao tác này không thể hoàn tác.`
             }
           >
@@ -1294,7 +1297,7 @@ function FixedEventCenteredModal({
                   disabled={isSubmitting}
                   onClick={() => void executeDelete('single')}
                 >
-                  Chỉ buổi này
+                  Chỉ xóa buổi này
                 </Button>
                 <Button
                   variant="danger"
@@ -1303,8 +1306,8 @@ function FixedEventCenteredModal({
                   onClick={() => void executeDelete('all')}
                 >
                   {item.recurringTotalCount !== undefined
-                    ? `Cả chuỗi (${item.recurringTotalCount} buổi)`
-                    : 'Cả chuỗi'}
+                    ? `Xóa toàn bộ chuỗi lặp (${item.recurringTotalCount} buổi)`
+                    : 'Xóa toàn bộ chuỗi lặp'}
                 </Button>
               </>
             ) : (

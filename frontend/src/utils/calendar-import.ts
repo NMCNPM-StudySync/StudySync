@@ -4,8 +4,24 @@ export const DEFAULT_TASK_DURATION_MINUTES = 60;
 export const MIN_TASK_DURATION_MINUTES = 30;
 export const MAX_TASK_DURATION_MINUTES = 1440;
 
+export const SAMPLE_ICS_DOWNLOAD_PATH = '/samples/tkb_sample.ics';
+export const SAMPLE_ICS_FILE_NAME = 'tkb_sample.ics';
+export const SAMPLE_CSV_DOWNLOAD_PATH = '/samples/tkb_sample.csv';
+export const SAMPLE_CSV_FILE_NAME = 'tkb_sample.csv';
+
+export type CalendarImportFileFormat = 'ics' | 'csv';
+
 export type IcsFileValidationResult =
   | { ok: true }
+  | {
+      ok: false;
+      code: 'INVALID_EXTENSION' | 'FILE_TOO_LARGE';
+      message: string;
+      shortReason: string;
+    };
+
+export type CalendarFileValidationResult =
+  | { ok: true; format: CalendarImportFileFormat }
   | {
       ok: false;
       code: 'INVALID_EXTENSION' | 'FILE_TOO_LARGE';
@@ -41,6 +57,68 @@ export function normalizeTitleNfc(raw: string): string {
  */
 export function countTitleCodePoints(raw: string): number {
   return [...normalizeTitleNfc(raw)].length;
+}
+
+/**
+ * Kiểm tra định dạng .ics hoặc .csv và giới hạn dung lượng tối đa 5 MB (5.242.880 byte) trước khi tải lên.
+ */
+export function validateCalendarFileBeforeUpload(
+  file: Pick<File, 'name' | 'size'>,
+): CalendarFileValidationResult {
+  const trimmedName = file.name.trim().toLowerCase();
+  let format: CalendarImportFileFormat | null = null;
+  if (trimmedName.endsWith('.ics')) {
+    format = 'ics';
+  } else if (trimmedName.endsWith('.csv')) {
+    format = 'csv';
+  }
+
+  if (!format) {
+    return {
+      ok: false,
+      code: 'INVALID_EXTENSION',
+      message:
+        'Chỉ hỗ trợ tệp định dạng iCalendar (.ics) hoặc bảng tính CSV (.csv). Vui lòng chọn tệp hợp lệ.',
+      shortReason: 'Sai định dạng (.ics/.csv)',
+    };
+  }
+
+  if (file.size > MAX_IMPORT_FILE_SIZE_BYTES) {
+    return {
+      ok: false,
+      code: 'FILE_TOO_LARGE',
+      message: 'Tệp vượt quá dung lượng tối đa 5 MB, vui lòng kiểm tra lại.',
+      shortReason: 'Tệp vượt quá 5 MB',
+    };
+  }
+
+  return { ok: true, format };
+}
+
+/**
+ * Trích đoạn nội dung gốc tại dòng lỗi (1-based) để hiển thị trong bảng lỗi 422.
+ */
+export function extractSourceLineSnippet(
+  rawLines: string[],
+  lineNumber?: number,
+  maxLength = 72,
+): string | null {
+  if (lineNumber === undefined || !Number.isInteger(lineNumber) || lineNumber < 1) {
+    return null;
+  }
+  const raw = rawLines[lineNumber - 1];
+  if (raw === undefined) {
+    return null;
+  }
+  const cleaned = raw.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) {
+    return '(Dòng trống)';
+  }
+  const chars = [...cleaned];
+  if (chars.length <= maxLength) {
+    return cleaned;
+  }
+  return `${chars.slice(0, maxLength).join('')}...`;
 }
 
 /**
@@ -142,10 +220,16 @@ export function formatTaskDurationHours(minutes: number): string {
 
 export const SAMPLE_ICS_PREVIEW_TEXT = [
   'BEGIN:VEVENT',
-  'SUMMARY:Giải tích',
-  'DTSTART;TZID=Asia/Ho_Chi_Minh:20261103T080000',
-  'DTEND;TZID=Asia/Ho_Chi_Minh:20261103T100000',
+  'SUMMARY:Nhập môn Công nghệ Phần mềm',
+  'DTSTART;TZID=Asia/Ho_Chi_Minh:20261130T073000',
+  'DTEND;TZID=Asia/Ho_Chi_Minh:20261130T110000',
   'END:VEVENT',
+].join('\n');
+
+export const SAMPLE_CSV_PREVIEW_TEXT = [
+  'Tên môn học,Thứ trong tuần,Ngày bắt đầu,Ngày kết thúc,Giờ bắt đầu,Giờ kết thúc,Phòng học',
+  'Nhập môn Công nghệ Phần mềm,Hai,30/11/2026,28/12/2026,07:30,11:00,GĐ1',
+  'Thi giữa kỳ Giải tích,Bảy,05/12/2026,05/12/2026,08:30,10:30,Hội trường I',
 ].join('\n');
 
 export const SAMPLE_ICS_CONTENT = [
