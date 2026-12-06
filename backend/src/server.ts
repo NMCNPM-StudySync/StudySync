@@ -13,6 +13,7 @@ const app = createApp({
   auth,
   groups,
   meetings: meetings.services,
+  notifications: meetings.notifications,
   authenticate: createAuthMiddleware(auth.verifyToken.bind(auth)),
 });
 meetings.reminderJob.start();

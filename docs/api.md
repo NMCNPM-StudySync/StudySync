@@ -148,7 +148,10 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV4 | `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` | Xem chi tiết đề xuất buổi họp và trạng thái phản hồi của từng thành viên | Nháp |
 | TV4 | `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond` | Phản hồi lời mời tham dự buổi họp | Nháp |
 | TV4 | `GET /api/users/me/meeting-invitations` | Lấy danh sách lời mời họp của tôi | Nháp |
-| TV4 | `GET /api/users/me/reminders` | Lấy danh sách nhắc việc sắp đến hạn và đã gửi | Nháp |
+| TV4 | `GET /api/users/me/reminders` | Lấy danh sách nhắc việc sắp đến hạn và đã gửi | Đã làm |
+| TV4 | `GET /api/notifications` | Lấy danh sách thông báo nhắc việc và số thông báo chưa đọc | Đã làm |
+| TV4 | `PATCH /api/notifications/{id}/read` | Đánh dấu một thông báo là đã đọc | Đã làm |
+| TV4 | `PATCH /api/notifications/read-all` | Đánh dấu toàn bộ thông báo của người dùng hiện tại là đã đọc | Đã làm |
 | TV4 | `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission` | Bật hoặc tắt quyền tổ chức họp của một thành viên | Nháp |
 | TV5 | `GET /api/groups/{groupId}/cards` | Danh sách và lọc thẻ Kanban | Nháp |
 | TV5 | `POST /api/groups/{groupId}/cards` | Tạo thẻ Kanban mới | Nháp |
@@ -3677,6 +3680,127 @@ Ghi chú:
 - Danh sách `reminders` luôn sắp theo `remindAt ASC, id ASC`: hai nhắc việc cùng `remindAt` (ví dụ hai việc cùng hạn, cùng nhắc trước 1 giờ) thì sắp theo khóa chính `id` tăng dần, nên thứ tự luôn xác định. `limit` áp dụng sau khi sắp xếp theo đúng thứ tự này, vì vậy kết quả cắt ở `limit` cũng xác định.
 - Nhắc việc gắn với việc đã xóa sẽ bị xóa CASCADE từ `tasks` → không bao giờ trả `taskId` của việc đã xóa (mục 1.5, U035); `taskId` luôn hợp lệ, không có trường hợp `null` ở endpoint này (khác với `study_slots.task_id` có thể `null` theo quy ước từ `#57`).
 - Bộ hẹn giờ hệ thống (`ReminderJob`, tác nhân `Timer` trong sơ đồ tuần tự) quét định kỳ mỗi 60 giây (biến `REMINDER_POLL_SECONDS`, mặc định `60`) bằng `ReminderService.dispatchDue(now)` theo lô tối đa 500 dòng (`WHERE r.is_sent = false AND r.remind_at <= $now AND t.is_done = false AND t.due_at > $now ... LIMIT 500 FOR UPDATE OF r SKIP LOCKED`) rồi đặt `is_sent = true` trong cùng transaction. Điều kiện `t.due_at > $now` giúp mốc đến muộn do máy chủ tạm dừng vẫn được gửi nếu việc chưa quá hạn, còn việc đã quá hạn thì bỏ qua. Endpoint này chỉ đọc danh sách, không kích hoạt gửi thông báo.
+
+---
+
+### `GET /api/notifications`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Lấy danh sách thông báo nhắc việc sắp đến hạn (công việc, sự kiện cố định, cuộc họp nhóm) của người dùng đang đăng nhập kèm tổng số thông báo chưa đọc, sắp xếp mới nhất lên trước (`createdAt DESC, id DESC`).  
+Quyền: Người dùng đang đăng nhập (chỉ trả thông báo của chính `user_id` trong token, tuân thủ BR-02).
+
+**Tham số query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `isRead` | `boolean` | Không | `false`: chỉ lấy thông báo chưa đọc; `true`: chỉ lấy thông báo đã đọc; bỏ trống để lấy tất cả |
+| `limit` | `integer` | Không | Số thông báo tối đa trả về; mặc định `20`, tối đa `100` |
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "notifications": [
+      {
+        "id": "a1b2c3d4-1111-4222-8333-444455556666",
+        "title": "Nhắc việc (1 giờ): Nộp báo cáo M3",
+        "message": "Việc \"Nộp báo cáo M3\" sắp đến hạn lúc 20:00 05/12/2026 (còn dưới 1 giờ).",
+        "type": "task_due",
+        "sourceType": "task",
+        "sourceId": "55555555-6666-4777-8888-999999999999",
+        "reminderOffsetMinutes": 60,
+        "targetAt": "2026-12-05T13:00:00.000Z",
+        "isRead": false,
+        "createdAt": "2026-12-05T12:00:00.000Z"
+      }
+    ],
+    "unreadCount": 1
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | `isRead` không phải `true`/`false`; `limit` không phải số nguyên trong `[1, 100]` |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
+
+---
+
+### `PATCH /api/notifications/{id}/read`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Đánh dấu một thông báo thuộc người dùng đang đăng nhập là đã đọc (`isRead = true`).  
+Quyền: Chủ sở hữu thông báo.
+
+**Tham số đường dẫn**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `id` | `uuid` | Có | Mã thông báo cần đánh dấu đã đọc |
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "id": "a1b2c3d4-1111-4222-8333-444455556666",
+    "title": "Nhắc việc (1 giờ): Nộp báo cáo M3",
+    "message": "Việc \"Nộp báo cáo M3\" sắp đến hạn lúc 20:00 05/12/2026 (còn dưới 1 giờ).",
+    "type": "task_due",
+    "sourceType": "task",
+    "sourceId": "55555555-6666-4777-8888-999999999999",
+    "reminderOffsetMinutes": 60,
+    "targetAt": "2026-12-05T13:00:00.000Z",
+    "isRead": true,
+    "createdAt": "2026-12-05T12:00:00.000Z"
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | `id` không đúng định dạng UUID |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `404` | `NOT_FOUND` | Thông báo không tồn tại hoặc thuộc về người dùng khác |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
+
+---
+
+### `PATCH /api/notifications/read-all`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Đánh dấu toàn bộ thông báo chưa đọc của người dùng đang đăng nhập thành đã đọc.  
+Quyền: Người dùng đang đăng nhập.
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "updatedCount": 3,
+    "unreadCount": 0
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
 
 ---
 

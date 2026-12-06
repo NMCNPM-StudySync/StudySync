@@ -3,9 +3,11 @@
  * dựng router với đối tượng giả mà không phải nạp `config/db`.
  */
 import { pool, withTransaction } from '../../config/db';
+import { NotificationService } from '../../services/reminder.service';
 import { GroupMemberRepository } from '../groups/group-member.repository';
 import { GroupRepository } from '../groups/group.repository';
 import { MembershipService } from '../groups/membership.service';
+import { NotificationRepository } from '../notifications/notification.repository';
 import { PgBusyIntervalGateway } from './adapters';
 import { systemClock, type Clock, type TransactionRunner } from './deps';
 import { MeetingInvitationRepository } from './meeting-invitation.repository';
@@ -21,6 +23,7 @@ import { ReminderService } from './reminder.service';
 
 export interface MeetingsModule {
   services: MeetingModuleServices;
+  notifications: NotificationService;
   reminderJob: ReminderJob;
 }
 
@@ -45,6 +48,12 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
     runTransaction,
     clock,
   });
+  const notifications = new NotificationService({
+    notifications: new NotificationRepository(),
+    db,
+    clock,
+    taskReminderService: reminders,
+  });
   const seconds = Number(process.env.REMINDER_POLL_SECONDS ?? 60);
   const intervalMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 60_000;
 
@@ -63,7 +72,8 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
       permissions: new MeetingPermissionService({ membership, groups, db }),
       reminders,
     },
-    reminderJob: new ReminderJob(reminders, {
+    notifications,
+    reminderJob: new ReminderJob(notifications, {
       intervalMs,
       clock,
       onError: (error) => console.error('[ReminderJob] Lỗi khi gửi nhắc việc:', error),
