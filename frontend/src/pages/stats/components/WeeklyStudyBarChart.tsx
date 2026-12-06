@@ -19,7 +19,7 @@ export function WeeklyStudyBarChart({ days, weekLabel }: WeeklyStudyBarChartProp
     >
       <figcaption>
         <h2 id="weekly-study-heading" className="font-heading text-lg font-bold text-brand-navy">
-          Tổng phút học mỗi ngày{weekLabel ? ` · ${weekLabel}` : ''}
+          Dự kiến và thực tế mỗi ngày{weekLabel ? ` · ${weekLabel}` : ''}
         </h2>
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-brand-slate">
           {hasPlan && (

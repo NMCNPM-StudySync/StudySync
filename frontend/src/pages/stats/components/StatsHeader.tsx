@@ -117,9 +117,11 @@ export function StatsHeader({ weekInfo, weekOffset, onWeekChange }: StatsHeaderP
           <span className="text-[10px] font-bold tracking-wider text-brand-primary uppercase">
             Dữ liệu tính toán
           </span>
-          <span className="text-sm font-bold text-brand-navy mt-0.5">Buổi học đã học</span>
+          <span className="text-sm font-bold text-brand-navy mt-0.5">
+            Lịch học &amp; Kanban tuần
+          </span>
           <span className="text-brand-slate mt-0.5">
-            Thời gian thực tế từ các buổi được đánh dấu đã học.
+            Giờ dự kiến và đã học (TV3), phân bổ theo việc cá nhân và thẻ Kanban nhóm.
           </span>
         </div>
 

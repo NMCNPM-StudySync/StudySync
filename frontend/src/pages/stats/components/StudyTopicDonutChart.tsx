@@ -3,11 +3,22 @@ import { formatDurationHoursMinutes } from '../stats-utils';
 
 const TOPIC_COLORS = ['#0754D8', '#0D735A', '#BB6512', '#7047A8', '#317890', '#A23767'];
 
+function groupTopicsForChart(topics: StudyTopicStat[]): StudyTopicStat[] {
+  if (topics.length <= TOPIC_COLORS.length) {
+    return topics;
+  }
+  const visibleCount = TOPIC_COLORS.length - 1;
+  const primary = topics.slice(0, visibleCount);
+  const otherMinutes = topics.slice(visibleCount).reduce((sum, topic) => sum + topic.minutes, 0);
+  return [...primary, { taskId: '__other__', title: 'Khác', minutes: otherMinutes }];
+}
+
 export function StudyTopicDonutChart({ topics }: { topics?: StudyTopicStat[] }) {
-  const total = topics?.reduce((minutes, topic) => minutes + topic.minutes, 0) ?? 0;
+  const groupedTopics = topics ? groupTopicsForChart(topics) : undefined;
+  const total = groupedTopics?.reduce((minutes, topic) => minutes + topic.minutes, 0) ?? 0;
   let angle = 0;
-  const segments = topics?.map((topic, index) => {
-    const color = TOPIC_COLORS[index % TOPIC_COLORS.length];
+  const segments = groupedTopics?.map((topic, index) => {
+    const color = TOPIC_COLORS[index]!;
     const start = angle;
     angle += total ? (topic.minutes / total) * 360 : 0;
     return { topic, color, stop: `${color} ${start}deg ${Math.min(angle, 360)}deg` };

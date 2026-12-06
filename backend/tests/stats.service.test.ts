@@ -134,4 +134,22 @@ describe('StatsService', () => {
       expect(res.days.find((d) => d.dayOfWeek === 7)?.minutes).toBe(120);
     });
   });
+
+  describe('StatsRepository.getWeeklyStats', () => {
+    it('loại khung missed đã có buổi bù đã xác nhận khỏi phần giờ dự kiến', async () => {
+      const query = vi.fn().mockResolvedValue({ rows: [] });
+      await repo.getWeeklyStats(
+        userId,
+        new Date('2026-11-08T17:00:00.000Z'),
+        new Date('2026-11-15T17:00:00.000Z'),
+        { query },
+      );
+
+      expect(query).toHaveBeenCalledTimes(1);
+      const sql = String(query.mock.calls[0]?.[0] ?? '');
+      expect(sql).toContain("s.status = 'missed'");
+      expect(sql).toContain('p.missed_slot_id = s.id');
+      expect(sql).toContain('r.replaces_slot_id = s.id');
+    });
+  });
 });

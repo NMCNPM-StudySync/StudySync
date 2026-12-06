@@ -147,22 +147,24 @@ export function StatsPage() {
         </>
       )}
 
-      <KanbanProgressPanel
-        groups={groups}
-        groupId={groupId}
-        onGroupChange={(id) => {
-          setSelectedGroupId(id);
-          setRetry((value) => value + 1);
-        }}
-        progress={stats?.kanban}
-        pending={!current}
-        groupListError={groupListError}
-        groupUnavailable={current?.groupUnavailable ?? false}
-        onRetryGroups={() => {
-          setGroupListRetry((value) => value + 1);
-          setRetry((value) => value + 1);
-        }}
-      />
+      {!current?.error && (
+        <KanbanProgressPanel
+          groups={groups}
+          groupId={groupId}
+          onGroupChange={(id) => {
+            setSelectedGroupId(id);
+            setRetry((value) => value + 1);
+          }}
+          progress={stats?.kanban}
+          pending={!current}
+          groupListError={groupListError}
+          groupUnavailable={current?.groupUnavailable ?? false}
+          onRetryGroups={() => {
+            setGroupListRetry((value) => value + 1);
+            setRetry((value) => value + 1);
+          }}
+        />
+      )}
 
       {stats && <QuickInsightsSection stats={stats} />}
     </div>

@@ -30,6 +30,20 @@ export class StatsRepository {
          AND s.status IN ('scheduled', 'studied', 'missed')
          AND s.starts_at >= $2
          AND s.starts_at < $3
+         AND NOT (
+           s.status = 'missed'
+           AND EXISTS (
+             SELECT 1
+             FROM study_slots r
+             LEFT JOIN schedule_proposals p ON p.id = r.proposal_id
+             WHERE r.user_id = s.user_id
+               AND r.status IN ('scheduled', 'studied', 'missed')
+               AND (
+                 (p.missed_slot_id = s.id AND p.kind = 'makeup')
+                 OR r.replaces_slot_id = s.id
+               )
+           )
+         )
        GROUP BY study_date, t.id, t.title`,
       [userId, fromUtc, toUtc],
     );

@@ -14,6 +14,9 @@ interface KanbanProgressPanelProps {
 
 function ProgressCard({ label, counts }: { label: string; counts: CardProgress }) {
   const percent = counts.total ? Math.round((counts.done / counts.total) * 100) : null;
+  const fillWidth = counts.total
+    ? Math.min(100, Math.max(0, (counts.done / counts.total) * 100))
+    : 0;
   return (
     <div className="rounded-lg bg-brand-surface/45 p-4">
       <h3 className="text-sm font-semibold text-brand-slate">{label}</h3>
@@ -25,12 +28,19 @@ function ProgressCard({ label, counts }: { label: string; counts: CardProgress }
           <p className="text-xs text-brand-slate">
             {counts.done}/{counts.total} thẻ đã xong
           </p>
-          <progress
+          <div
+            role="progressbar"
             aria-label={label}
-            value={counts.done}
-            max={counts.total}
-            className="mt-3 h-2 w-full accent-brand-primary"
-          />
+            aria-valuemin={0}
+            aria-valuemax={counts.total}
+            aria-valuenow={counts.done}
+            className="mt-3 h-2 w-full overflow-hidden rounded-full bg-brand-borderDefault/60"
+          >
+            <div
+              className="h-full rounded-full bg-brand-primary transition-all"
+              style={{ width: `${fillWidth}%` }}
+            />
+          </div>
         </>
       )}
     </div>

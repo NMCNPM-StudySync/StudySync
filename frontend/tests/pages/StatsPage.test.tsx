@@ -66,7 +66,7 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     // Dải thông tin ngữ cảnh
     await waitFor(() => {
       expect(screen.getByText('Khoảng thời gian')).toBeInTheDocument();
-      expect(screen.getByText('Buổi học đã học')).toBeInTheDocument();
+      expect(screen.getByText('Lịch học & Kanban tuần')).toBeInTheDocument();
       expect(screen.getByText('UTC+7')).toBeInTheDocument();
     });
 
@@ -79,7 +79,9 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     expect(screen.getByText('Mức cao nhất: 150 phút/ngày')).toBeInTheDocument();
 
     // Biểu đồ cột 7 ngày
-    expect(screen.getByRole('heading', { name: /Tổng phút học mỗi ngày/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /Dự kiến và thực tế mỗi ngày/i }),
+    ).toBeInTheDocument();
     expect(screen.getByText('09/11')).toBeInTheDocument();
     expect(screen.getByText('15/11')).toBeInTheDocument();
 
@@ -309,7 +311,7 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
       warnings: [],
     });
 
-    render(
+    const { container } = render(
       <MemoryRouter>
         <StatsPage />
       </MemoryRouter>,
@@ -318,6 +320,15 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     expect(await screen.findByText('Ôn tập CSDL')).toBeInTheDocument();
     expect(screen.getByText('50%')).toBeInTheDocument();
     expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(container.querySelectorAll('progress')).toHaveLength(0);
+    expect(screen.getByRole('progressbar', { name: 'Thẻ được giao cho bạn' })).toHaveAttribute(
+      'aria-valuenow',
+      '1',
+    );
+    expect(screen.getByRole('progressbar', { name: 'Toàn nhóm' })).toHaveAttribute(
+      'aria-valuenow',
+      '3',
+    );
     expect(screen.getByRole('combobox', { name: 'Nhóm thống kê' })).toHaveValue('group-a');
 
     fireEvent.click(screen.getByText('Số liệu từng ngày'));
@@ -410,5 +421,52 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     await act(async () => resolveOld({ data: mockWeeklyStatsSuccess, warnings: [] }));
     expect(get.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     expect(screen.queryByText('12 giờ 30 phút')).not.toBeInTheDocument();
+  });
+
+  it('gom các đề tài từ mục thứ 6 trở đi vào nhóm "Khác" khi có hơn 6 đề tài', async () => {
+    const manyTopics = Array.from({ length: 8 }, (_, index) => ({
+      taskId: `task-${index + 1}`,
+      title: `Đề tài ${index + 1}`,
+      minutes: 100 - index * 10,
+    }));
+
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        ...mockWeeklyStatsSuccess,
+        topics: manyTopics,
+      },
+      warnings: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <StatsPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Đề tài 1')).toBeInTheDocument();
+    expect(screen.getByText('Đề tài 5')).toBeInTheDocument();
+    expect(screen.queryByText('Đề tài 6')).not.toBeInTheDocument();
+    expect(screen.queryByText('Đề tài 7')).not.toBeInTheDocument();
+    expect(screen.getByText('Khác')).toBeInTheDocument();
+    // 50 + 40 + 30 = 120 phút = 2 giờ
+    expect(screen.getByText('2 giờ')).toBeInTheDocument();
+  });
+
+  it('ẩn khung Kanban khi API thống kê lỗi để không hiện thông báo trống sai ngữ cảnh', async () => {
+    vi.mocked(groupService.list).mockResolvedValue(groups);
+    vi.spyOn(apiClient, 'get').mockRejectedValueOnce(
+      new ApiError('Lỗi máy chủ nội bộ', 500, 'INTERNAL_ERROR'),
+    );
+
+    render(
+      <MemoryRouter>
+        <StatsPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Lỗi máy chủ nội bộ');
+    expect(screen.queryByText('Chưa có số liệu Kanban cho nhóm này.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tiến độ Kanban' })).not.toBeInTheDocument();
   });
 });

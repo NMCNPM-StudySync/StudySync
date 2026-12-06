@@ -370,6 +370,7 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     expectStatus(await as(u).post('/api/scheduler/completed-session', { slotId: chosen.id }), 200);
     const statsAfter = await as(u).get(withQuery('/api/statistics/weekly', range));
     expectStatus(statsAfter, 200);
+    const missedMinutes = minutesBetween(missed.startsAt, missed.endsAt);
     const makeupMinutes = minutesBetween(chosen.startsAt, chosen.endsAt);
     expect(statsAfter.body.data.totalMinutes).toBe(makeupMinutes);
     expect(
@@ -377,7 +378,7 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
         (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
         0,
       ),
-    ).toBe(plannedMinutes + makeupMinutes);
+    ).toBe(plannedMinutes - missedMinutes + makeupMinutes);
     expectError(
       await as(u).post('/api/scheduler/missed-session', { slotId: chosen.id }),
       400,
