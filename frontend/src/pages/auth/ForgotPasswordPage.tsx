@@ -24,7 +24,10 @@ export function ForgotPasswordPage() {
               Phiên bản hiện tại của StudySync chưa hỗ trợ gửi email đặt lại mật khẩu. Nếu bạn quên
               mật khẩu, vui lòng liên hệ quản trị viên hệ thống để được hỗ trợ.
             </p>
-            <Link to="/login" className="text-xs font-semibold text-brand-primary hover:underline">
+            <Link
+              to="/login"
+              className="inline-block text-xs font-semibold text-brand-primary hover:underline"
+            >
               Quay lại đăng nhập
             </Link>
           </div>

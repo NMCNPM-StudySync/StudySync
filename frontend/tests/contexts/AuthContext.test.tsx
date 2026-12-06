@@ -267,6 +267,38 @@ describe('AuthContext & useAuth', () => {
     expect(result.current.user).toEqual(nextUser);
   });
 
+  it('timer hết hạn kích hoạt khi tab khác vừa ghi token mới: đồng bộ sang token mới thay vì xóa phiên', () => {
+    vi.useFakeTimers();
+    try {
+      tokenStorage.setAuth('short-token', mockUser, new Date(Date.now() + 60_000).toISOString());
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
+      });
+      expect(result.current.token).toBe('short-token');
+
+      const nextUser: User = {
+        id: 'user-002',
+        email: 'new@example.com',
+        displayName: 'Người dùng mới',
+      };
+      tokenStorage.setAuth(
+        'fresh-tab-token',
+        nextUser,
+        new Date(Date.now() + 3600_000).toISOString(),
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+
+      expect(result.current.isAuthenticated).toBe(true);
+      expect(result.current.token).toBe('fresh-tab-token');
+      expect(result.current.user).toEqual(nextUser);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('AuthProvider render nội dung con một cách bình thường', () => {
     render(
       <AuthProvider>

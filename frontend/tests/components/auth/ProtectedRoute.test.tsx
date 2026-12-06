@@ -19,6 +19,7 @@ describe('ProtectedRoute', () => {
   afterEach(() => {
     global.fetch = originalFetch;
     localStorage.clear();
+    vi.restoreAllMocks();
   });
 
   it('chuyển hướng người dùng chưa đăng nhập về trang /login', () => {
@@ -237,6 +238,7 @@ describe('Tích hợp apiClient -> AuthProvider -> ProtectedRoute (Issue #220)',
   afterEach(() => {
     global.fetch = originalFetch;
     localStorage.clear();
+    vi.restoreAllMocks();
   });
 
   it('401 từ máy chủ qua apiClient: xóa phiên và chuyển hướng sang /login', async () => {

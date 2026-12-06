@@ -64,6 +64,17 @@ export const SESSION_EXPIRED_EVENT = 'studysync:session-expired';
 export const SESSION_EXPIRED_MESSAGE = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
 
 let lastExpiredToken: string | null = null;
+let clientExpiredInTurn = false;
+
+function markClientExpiredInTurn(): void {
+  if (clientExpiredInTurn) {
+    return;
+  }
+  clientExpiredInTurn = true;
+  queueMicrotask(() => {
+    clientExpiredInTurn = false;
+  });
+}
 
 /**
  * Kết thúc phiên đang lưu và báo cho AuthContext.
@@ -77,18 +88,7 @@ function expireSession(token: string): void {
   const currentToken = tokenStorage.getRawToken();
   if (currentToken === token) {
     tokenStorage.clearAuth();
-    lastExpiredToken = token;
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
-    }
-    return;
-  }
-
-  if (currentToken !== null) {
-    return;
-  }
-
-  if (lastExpiredToken === token) {
+  } else if (currentToken !== null || lastExpiredToken === token) {
     return;
   }
   lastExpiredToken = token;
@@ -155,13 +155,18 @@ export const apiClient = {
         if (isTokenExpired(tokenStorage.getExpiresAt())) {
           // Token đã hết hạn phía client: kết thúc phiên ngay, không gửi request chắc chắn bị 401.
           expireSession(token);
+          markClientExpiredInTurn();
           throw new ApiError(SESSION_EXPIRED_MESSAGE, 401, 'UNAUTHORIZED');
         }
+        clientExpiredInTurn = false;
         headers.set('Authorization', `Bearer ${token}`);
         attachedToken = token;
         if (lastExpiredToken === token) {
           lastExpiredToken = null;
         }
+      } else if (clientExpiredInTurn) {
+        // Các request song song trong cùng chu kỳ sau khi request đầu đã dọn token quá hạn: fail-fast tại client.
+        throw new ApiError(SESSION_EXPIRED_MESSAGE, 401, 'UNAUTHORIZED');
       }
     }
 
@@ -193,9 +198,6 @@ export const apiClient = {
         body: serializedBody,
       });
     } catch (networkErr: unknown) {
-      if (networkErr instanceof ApiError) {
-        throw networkErr;
-      }
       const message =
         networkErr instanceof Error ? networkErr.message : 'Không thể kết nối đến máy chủ';
       throw new ApiError(message, 0, 'NETWORK_ERROR');

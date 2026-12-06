@@ -16,22 +16,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  const syncFromStorage = useCallback(() => {
+    const storedToken = tokenStorage.getToken();
+    if (storedToken) {
+      setToken(storedToken);
+      setUser(tokenStorage.getUser());
+    } else {
+      setToken(null);
+      setUser(null);
+    }
+  }, []);
+
   // Khôi phục trạng thái xác thực từ tokenStorage khi ứng dụng khởi chạy
   useEffect(() => {
     try {
-      const storedToken = tokenStorage.getToken();
-      if (storedToken) {
-        const storedUser = tokenStorage.getUser();
-        setToken(storedToken);
-        setUser(storedUser);
-      } else {
-        setToken(null);
-        setUser(null);
-      }
+      syncFromStorage();
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [syncFromStorage]);
 
   // Phiên hết hạn (apiClient gặp token quá hạn hoặc 401): dọn state để ProtectedRoute chuyển về /login
   useEffect(() => {
@@ -57,18 +60,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
       ) {
         return;
       }
-      const storedToken = tokenStorage.getToken();
-      if (storedToken) {
-        setToken(storedToken);
-        setUser(tokenStorage.getUser());
-      } else {
-        setToken(null);
-        setUser(null);
-      }
+      syncFromStorage();
     };
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
-  }, []);
+  }, [syncFromStorage]);
 
   // v0.1 không có refresh token: khi token hết hạn lúc tab vẫn mở thì đăng xuất ngay,
   // không để giao diện giữ trạng thái đăng nhập đến khi có request tiếp theo.
@@ -82,11 +78,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (tokenStorage.getRawToken() === token) {
         tokenStorage.clearAuth();
       }
-      setToken(null);
-      setUser(null);
+      syncFromStorage();
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [token]);
+  }, [token, syncFromStorage]);
 
   const login = useCallback(async (credentials: LoginRequest): Promise<AuthResponseData> => {
     const res = await apiClient.post<AuthResponseData>('/auth/login', credentials, {

@@ -538,7 +538,7 @@ Quyền: chủ tài khoản (đã đăng nhập).
 | 401 | UNAUTHORIZED | Chưa gửi token, token sai hoặc đã hết hạn 7 ngày |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** frontend gọi endpoint này khi mở lại ứng dụng để biết token còn hiệu lực hay không. Không bao giờ trả `passwordHash`.
+**Ghi chú:** Khi mở lại ứng dụng, `AuthProvider` kiểm tra `expiresAt` lưu cục bộ trong `tokenStorage`; nếu token bị thu hồi hoặc tài khoản bị xóa phía máy chủ trước hạn, giao diện sẽ phát hiện khi các trang được bảo vệ gọi API (bao gồm endpoint này) và trả `401`. Không bao giờ trả `passwordHash`.
 
 ---
 

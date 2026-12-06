@@ -310,6 +310,7 @@ describe('apiClient – hết phiên khi không có refresh token (v0.1, Issue #
     window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
     global.fetch = originalFetch;
     localStorage.clear();
+    vi.restoreAllMocks();
   });
 
   const refreshCalls = (mockFetch: ReturnType<typeof vi.fn>) =>
@@ -504,5 +505,25 @@ describe('apiClient – hết phiên khi không có refresh token (v0.1, Issue #
     await expect(pendingB).rejects.toBeInstanceOf(ApiErrorB);
     expect(tokenStorage.getToken()).toBe('new-token');
     expect(onExpiredB).not.toHaveBeenCalled();
+  });
+
+  it('nhiều request song song khi token đã quá hạn phía client: tất cả fail-fast, không gọi fetch và không chặn skipAuth', async () => {
+    localStorage.setItem('studysync_token_expiry', new Date(Date.now() - 1000).toISOString());
+    const mockFetch = vi.fn().mockResolvedValue(json(200, { data: { ok: true } }));
+    global.fetch = mockFetch;
+
+    const [resA, resB, resPublic] = await Promise.allSettled([
+      apiClient.get('/me'),
+      apiClient.get('/notifications'),
+      apiClient.get('/public', { skipAuth: true }),
+    ]);
+
+    expect(resA.status).toBe('rejected');
+    expect(resB.status).toBe('rejected');
+    expect(resPublic.status).toBe('fulfilled');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(String(mockFetch.mock.calls[0]?.[0])).toContain('/public');
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    expect(tokenStorage.getRawToken()).toBeNull();
   });
 });
