@@ -41,7 +41,7 @@
 
 ## Giới thiệu tài liệu kiểm thử
 
-Tài liệu kiểm thử (M5) trình bày kế hoạch kiểm thử rút gọn và các test case cốt lõi của hệ thống StudySync. Kế hoạch kiểm thử được trích từ hai tài liệu kỹ thuật của nhóm là chiến lược kiểm thử hệ thống ([`strategy.md`](./strategy.md)) và bộ kịch bản kiểm thử tích hợp API ([`integration-tests.md`](./integration-tests.md)). Danh sách đầy đủ 193 test case (`TC-01` đến `TC-193`) cùng kết quả chạy được quản lý ở tab Test case trên Google Sheets theo dõi của nhóm; tài liệu này chỉ chọn ra 28 test case cốt lõi (Mục 2.1) và đặc tả chi tiết 10 test case quan trọng nhất (Mục 2.2).
+Tài liệu kiểm thử (M5) trình bày kế hoạch kiểm thử rút gọn và các test case cốt lõi của hệ thống StudySync. Kế hoạch kiểm thử được trích từ hai tài liệu kỹ thuật của nhóm là chiến lược kiểm thử hệ thống ([`strategy.md`](./strategy.md)) và bộ kịch bản kiểm thử tích hợp API ([`integration-tests.md`](./integration-tests.md)). Danh sách đầy đủ 193 test case (`TC-01` đến `TC-193`) cùng kết quả chạy được quản lý ở tab Test case trên Google Sheets theo dõi của nhóm; tài liệu này chỉ chọn ra 29 test case cốt lõi (Mục 2.1) và đặc tả chi tiết 10 test case quan trọng nhất (Mục 2.2).
 
 Quy ước trong tài liệu:
 
@@ -136,11 +136,11 @@ Cập nhật lại % đóng góp từ tab Đóng góp ngay trước khi nộp M5
 
 ### 2.1 Danh sách các test case
 
-Bảng 2.1 liệt kê 28 test case cốt lõi gồm 21 kịch bản nhãn `[Scenario]` trên Sheets (19 kịch bản `[Scenario - Unit]`, `[Scenario - API]` và 2 kịch bản End-to-End `[Scenario - Playwright]`) cùng 7 ca biên, giao diện và xử lý đồng thời cho BR-05 đến BR-08 và module TV4.
+Bảng 2.1 liệt kê 29 test case cốt lõi gồm 21 kịch bản nhãn `[Scenario]` trên Sheets (19 kịch bản `[Scenario - Unit]`, `[Scenario - API]` và 2 kịch bản End-to-End `[Scenario - Playwright]`) cùng 8 ca biên, giao diện và xử lý đồng thời cho BR-05 đến BR-08 và module TV4.
 
 *[Chỗ chèn bảng tổng hợp số liệu 193 test case theo quy định QD-S3-03, hoàn thiện ở bước tổng hợp cuối]*
 
-**Bảng 2.1: Danh sách 28 test case cốt lõi**
+**Bảng 2.1: Danh sách 29 test case cốt lõi**
 
 | **STT** | **Tên test case** | **Đối tượng test** | **Ý nghĩa** |
 | :---: | :--- | :--- | :--- |
@@ -170,8 +170,9 @@ Bảng 2.1 liệt kê 28 test case cốt lõi gồm 21 kịch bản nhãn `[Scen
 | 24 | `TC-129` Tệp `.ics` có 25 khối VEVENT lỗi | `POST /api/events/import/ics` (TV2) | Trả `422 FILE_INVALID` với đúng 20 lỗi trong `details` và `totalErrors = 25` (BR-06) |
 | 25 | `TC-30` Nhập 06:30 Thứ Hai giờ Việt Nam và hiển thị lại | `EventForm`, `WeekCalendar` (TV2) | Gửi API `23:30Z` Chủ Nhật và hiển thị lại đúng 06:30 Thứ Hai (BR-07) |
 | 26 | `TC-142` Tên đề xuất buổi họp 0, 1, 200, 201 code point | `POST /api/groups/{groupId}/meeting-proposals` (TV4) | Biên dưới và biên trên của BR-08 trên dữ liệu của TV4 |
-| 27 | `TC-139` Việc cần làm cách hạn hơn 24 giờ sinh đủ 2 mốc nhắc | `POST /api/tasks`, `GET /api/users/me/reminders` (TV4) | Mốc nhắc 24 giờ và 1 giờ trước hạn tính đúng theo UTC (BR-04, BR-07) |
-| 28 | `TC-169` Hai lượt quét nhắc việc (`ReminderJob`) chạy đồng thời | `ReminderJob`, bảng `reminders` (TV4) | Mỗi mốc nhắc chỉ được gửi đúng 1 lần nhờ khóa dòng `FOR UPDATE SKIP LOCKED` |
+| 27 | `TC-56` Hiển thị tên dài tối đa, cắt bớt kèm dấu "..." nhưng không cắt dữ liệu gốc | Giao diện thẻ nhóm, hồ sơ, sự kiện, việc cần làm, thẻ Kanban (TV1, TV2, TV5) | Tên dài đúng 100 và 200 ký tự hiển thị gọn trong khung mà dữ liệu gốc vẫn đủ (BR-08) |
+| 28 | `TC-139` Việc cần làm cách hạn hơn 24 giờ sinh đủ 2 mốc nhắc | `POST /api/tasks`, `GET /api/users/me/reminders` (TV4) | Mốc nhắc 24 giờ và 1 giờ trước hạn tính đúng theo UTC (BR-04, BR-07) |
+| 29 | `TC-169` Hai lượt quét nhắc việc (`ReminderJob`) chạy đồng thời | `ReminderJob`, bảng `reminders` (TV4) | Mỗi mốc nhắc chỉ được gửi đúng 1 lần nhờ khóa dòng `FOR UPDATE SKIP LOCKED` |
 
 ### 2.2 Đặc tả các test case
 
@@ -228,7 +229,7 @@ Mục này đặc tả 10 test case quan trọng nhất, mỗi module 2 test cas
 | Related Use case | U011 Nhập sự kiện cố định (US-08); U013 Xem lịch tuần (US-10) |
 | Context | Kiểm thử thành phần giao diện bằng Vitest và React Testing Library (jsdom). Biểu mẫu thêm sự kiện cố định và lưới Lịch tuần; lời gọi API được giả lập để đọc payload. |
 | Input Data | Ngày Thứ Hai 02/11/2026, giờ bắt đầu 06:30, giờ kết thúc 08:30 (giờ Việt Nam). |
-| Expected Output | Payload gửi API có `"startsAt": "2026-11-01T23:30:00.000Z"` và `"endsAt": "2026-11-02T01:30:00.000Z"` (Chủ Nhật theo UTC). Khi nhận lại dữ liệu từ API, lưới Lịch tuần hiển thị sự kiện lúc 06:30 đến 08:30 trên cột Thứ Hai 02/11/2026. Mức lỗi nếu không đạt: High. |
+| Expected Output | Payload gửi API có `"startsAt": "2026-11-01T23:30:00.000Z"` (Chủ Nhật theo UTC) và `"endsAt": "2026-11-02T01:30:00.000Z"`. Khi nhận lại dữ liệu từ API, lưới Lịch tuần hiển thị sự kiện lúc 06:30 đến 08:30 trên cột Thứ Hai 02/11/2026. Mức lỗi nếu không đạt: High. |
 | Test steps | 1. Render biểu mẫu thêm sự kiện cố định. 2. Chọn ngày, giờ bắt đầu, giờ kết thúc như Input Data rồi bấm "Lưu". 3. Kiểm tra payload của lời gọi API. 4. Render lưới Lịch tuần với dữ liệu API trả về và kiểm tra vị trí khối sự kiện. |
 | Actual Output | Thành viên phụ trách điền khi chạy chính thức. |
 | Result | Passed / Failed |
@@ -254,8 +255,8 @@ Mục này đặc tả 10 test case quan trọng nhất, mỗi module 2 test cas
 | **Test case** | **TC-144: Kịch bản tích hợp IT-02 (Demo 2), báo lỡ buổi học và chọn khung giờ bù 1 chạm** |
 | :--- | :--- |
 | Related Use case | U022 Báo lỡ buổi học và nhận khung giờ bù (US-19, US-20); U021 Xác nhận đề xuất (US-18) |
-| Context | Sinh viên đã có lịch như Test case 1 và đã chấp nhận đề xuất, nên có ít nhất 1 khung học `scheduled`. Giờ hệ thống được đẩy tới 5 phút sau `startsAt` của khung đầu tiên (khung đã đến giờ bắt đầu). |
-| Input Data | `slotId` của khung `scheduled` đầu tiên (khung bị lỡ). Hai sự kiện cố định "Lớp Toán", "Lớp Lý" và việc "Ôn thi CSDL" (`dueAt = 2030-01-11T10:00:00.000Z`, `durationMinutes = 120`) như Test case 1. |
+| Context | Sinh viên đã có lịch như Test case 5 (`TC-143`) và đã chấp nhận đề xuất, nên có ít nhất 1 khung học `scheduled`. Giờ hệ thống được đẩy tới 5 phút sau `startsAt` của khung đầu tiên (khung đã đến giờ bắt đầu). |
+| Input Data | `slotId` của khung `scheduled` đầu tiên (khung bị lỡ). Hai sự kiện cố định "Lớp Toán", "Lớp Lý" và việc "Ôn thi CSDL" (`dueAt = 2030-01-11T10:00:00.000Z`, `durationMinutes = 120`) như Test case 5 (`TC-143`). |
 | Expected Output | Bước 1: HTTP 200, khung cũ chuyển sang `missed`; `data.proposal.kind = "makeup"`, `status = "pending"`, có 1 hoặc 2 khung bù không giao sự kiện cố định (BR-01), bắt đầu sau thời điểm hiện tại, nằm trong 7 ngày tới và kết thúc trước hạn chót. Bước 2: HTTP 200, khung được chọn chuyển sang `scheduled`, khung bù còn lại bị xóa (BR-03). Bước 3: gọi lặp vẫn HTTP 200 và không sinh thêm khung mới. Bước 4: khung cũ giữ `missed`, khung bù hiển thị `scheduled`. Mức lỗi nếu không đạt: Blocker. |
 | Test steps | 1. `POST /api/scheduler/missed-session` với `{ "slotId": "<khung bị lỡ>" }`. 2. `POST /api/scheduler/confirm` với `{ "proposalId": "<id đề xuất bù>", "action": "accept", "slotId": "<khung bù được chọn>" }`. 3. Gửi lại đúng yêu cầu ở bước 2 (mô phỏng chạm nhiều lần). 4. `GET /api/schedule/week?weekStart=2030-01-07T00:00:00.000Z`. Luồng lỗi: báo lỡ khung chưa đến giờ hoặc khung đã `studied` phải trả `400 VALIDATION_ERROR`; khi không còn chỗ bù trả HTTP 200 kèm cảnh báo `NO_MAKEUP_SLOT`, `data.proposal = null`. |
 | Actual Output | Thành viên phụ trách điền khi chạy chính thức. Tham khảo lần chạy Integration Test ngày 30/11/2026: `API-IT-03` Pass (2/2). |
