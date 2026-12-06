@@ -33,6 +33,14 @@ export interface ListTasksQuery {
 
 export type TransactionRunner = <T>(work: (client: PoolClient) => Promise<T>) => Promise<T>;
 
+export interface TaskReminderSync {
+  syncForTask(
+    task: { id: string; userId: string; dueAt: Date; isDone: boolean },
+    now: Date,
+    db: Queryable,
+  ): Promise<void>;
+}
+
 const VALID_PRIORITIES: readonly TaskPriority[] = ['low', 'medium', 'high'];
 const VALID_DIFFICULTIES: readonly TaskDifficulty[] = ['easy', 'medium', 'hard'];
 
@@ -75,6 +83,7 @@ export class TaskService {
     private readonly repo: TaskRepository = new TaskRepository(),
     private readonly db: Queryable = pool,
     private readonly runTransaction: TransactionRunner = withTransaction,
+    private readonly reminderSync?: TaskReminderSync,
   ) {}
 
   /**
@@ -203,7 +212,13 @@ export class TaskService {
       });
     }
 
-    const saved = await this.repo.create(newTask, this.db);
+    const saved = this.reminderSync
+      ? await this.runTransaction(async (txClient) => {
+          const createdTask = await this.repo.create(newTask, txClient);
+          await this.reminderSync?.syncForTask(createdTask, now, txClient);
+          return createdTask;
+        })
+      : await this.repo.create(newTask, this.db);
 
     return {
       data: saved,
@@ -328,7 +343,15 @@ export class TaskService {
           [taskId],
         );
       }
-      return await this.repo.update(taskId, userId, updateFields, txClient);
+      const updatedTask = await this.repo.update(taskId, userId, updateFields, txClient);
+      if (
+        updatedTask &&
+        this.reminderSync &&
+        (input.dueAt !== undefined || input.isDone !== undefined)
+      ) {
+        await this.reminderSync.syncForTask(updatedTask, new Date(), txClient);
+      }
+      return updatedTask;
     });
 
     if (!updated) {

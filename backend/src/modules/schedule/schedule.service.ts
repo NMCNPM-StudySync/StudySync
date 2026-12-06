@@ -1,8 +1,24 @@
 import { pool } from '../../config/db';
 import type { Queryable } from '../../shared/base-repository';
 import { ValidationError } from '../../shared/errors';
+import { hasOverlap } from '../../utils/interval';
 import { FixedEventRepository } from '../events/events.repository';
+import { MeetingProposalRepository } from '../meetings/meeting-proposal.repository';
 import { TaskRepository } from '../tasks/tasks.repository';
+
+export interface WeekScheduleMeetingDto {
+  id: string;
+  groupId: string;
+  groupName: string;
+  organizerDisplayName: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  location: string | null;
+  notes: string | null;
+  role: 'organizer' | 'attendee';
+  hasOverlap: boolean;
+}
 
 export interface WeekScheduleData {
   weekStart: string;
@@ -10,6 +26,7 @@ export interface WeekScheduleData {
   fixedEvents: Array<Record<string, unknown>>;
   tasks: Array<Record<string, unknown>>;
   studySlots: Array<Record<string, unknown>>;
+  meetings: WeekScheduleMeetingDto[];
 }
 
 export class WeekScheduleService {
@@ -17,6 +34,7 @@ export class WeekScheduleService {
     private readonly eventRepo: FixedEventRepository = new FixedEventRepository(),
     private readonly taskRepo: TaskRepository = new TaskRepository(),
     private readonly db: Queryable = pool,
+    private readonly meetingProposalRepo: MeetingProposalRepository = new MeetingProposalRepository(),
   ) {}
 
   public async getWeekSchedule(userId: string, weekStartStr: string): Promise<WeekScheduleData> {
@@ -38,8 +56,14 @@ export class WeekScheduleService {
     // Tuần 7 ngày: [weekStart, weekEnd)
     const weekEnd = new Date(weekStart.getTime() + 7 * 86400 * 1000);
 
-    // 1. Lấy danh sách sự kiện cố định trong tuần
+    // 1. Lấy sự kiện cố định và buổi họp nhóm đã xác nhận trong tuần để tính hasOverlap 2 chiều (BR-01)
     const rawEvents = await this.eventRepo.findByUserIdAndRange(
+      userId,
+      weekStart,
+      weekEnd,
+      this.db,
+    );
+    const rawMeetings = await this.meetingProposalRepo.findCalendarMeetings(
       userId,
       weekStart,
       weekEnd,
@@ -70,10 +94,13 @@ export class WeekScheduleService {
       }
     }
 
-    // Tính toán trường động hasOverlap cho từng sự kiện (BR-01) và số buổi thuộc chuỗi lặp
+    // Tính toán trường động hasOverlap 2 chiều (trùng sự kiện cố định khác hoặc trùng buổi họp nhóm)
     const fixedEvents = rawEvents.map((e) => {
-      const hasConflict = rawEvents.some((other) => other.id !== e.id && e.overlaps(other));
-      e.hasOverlap = hasConflict;
+      const overlapsFixed = rawEvents.some((other) => other.id !== e.id && e.overlaps(other));
+      const overlapsMeeting = rawMeetings.some((m) =>
+        e.overlaps({ startsAt: m.startsAt, endsAt: m.endsAt }),
+      );
+      e.hasOverlap = overlapsFixed || overlapsMeeting;
       const dto = e.toResponseDto();
       if (e.recurringRuleId) {
         const startsList = ruleStartTimesByRule.get(e.recurringRuleId);
@@ -112,12 +139,36 @@ export class WeekScheduleService {
       status: String(row.status),
     }));
 
+    // 4. Chuẩn hóa danh sách cuộc họp nhóm kèm hasOverlap 2 chiều (BR-01, BR-02)
+    const meetings: WeekScheduleMeetingDto[] = rawMeetings.map((m) => {
+      const interval = { start: m.startsAt, end: m.endsAt };
+      const overlapsFixed = rawEvents.some((ev) => hasOverlap(interval, ev.toInterval()));
+      const overlapsOtherMeeting = rawMeetings.some(
+        (other) =>
+          other.id !== m.id && hasOverlap(interval, { start: other.startsAt, end: other.endsAt }),
+      );
+      return {
+        id: m.id,
+        groupId: m.groupId,
+        groupName: m.groupName,
+        organizerDisplayName: m.organizerDisplayName,
+        title: m.title,
+        startsAt: m.startsAt.toISOString(),
+        endsAt: m.endsAt.toISOString(),
+        location: m.location,
+        notes: m.notes,
+        role: m.organizerUserId === userId ? 'organizer' : 'attendee',
+        hasOverlap: overlapsFixed || overlapsOtherMeeting,
+      };
+    });
+
     return {
       weekStart: weekStart.toISOString(),
       weekEnd: weekEnd.toISOString(),
       fixedEvents,
       tasks,
       studySlots,
+      meetings,
     };
   }
 }

@@ -79,6 +79,12 @@ const FILTER_OPTIONS: Array<{
     idleClass: 'bg-brand-warning/70 text-brand-warningText hover:brightness-95',
   },
   {
+    key: 'meeting',
+    label: 'Họp nhóm',
+    activeClass: 'bg-brand-primary text-brand-textInverse font-bold shadow-sm',
+    idleClass: 'bg-brand-surfaceCard/80 text-brand-primary hover:bg-brand-surfaceCard',
+  },
+  {
     key: 'other',
     label: 'Khác',
     activeClass: 'bg-brand-hover text-brand-textInverse font-bold shadow-sm',
@@ -337,7 +343,11 @@ export function CalendarPage() {
               <div className="font-heading text-[17px] font-bold text-brand-hover">
                 {schedule.fixedEvents.length} sự kiện
               </div>
-              <div className="text-xs text-brand-slate">trong tuần</div>
+              <div className="text-xs text-brand-slate">
+                {(schedule.meetings?.length ?? 0) > 0
+                  ? `trong tuần · ${schedule.meetings!.length} cuộc họp nhóm`
+                  : 'trong tuần'}
+              </div>
             </div>
 
             <div className="space-y-0.5 lg:pl-5">
@@ -569,6 +579,10 @@ export function CalendarPage() {
         onClose={() => setModalState(null)}
         onChangeModalState={setModalState}
         onSaved={handleModalSaved}
+        onOpenMeetingGroup={(groupId) => {
+          setModalState(null);
+          navigate(`/groups/${groupId}/meetings`);
+        }}
       />
     </div>
   );

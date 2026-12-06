@@ -77,6 +77,13 @@ export function CalendarColorLegend() {
         />
         Làm thêm
       </span>
+      <span className="inline-flex items-center gap-1.5 text-brand-primary">
+        <span
+          className="h-3 w-3 rounded-[3px] border border-brand-primary/40 bg-brand-surface"
+          aria-hidden="true"
+        />
+        Họp nhóm
+      </span>
     </div>
   );
 }
