@@ -633,6 +633,7 @@ describe('SchedulerService.confirm (US-18, US-20, BR-03)', () => {
     store.addFixed(USER, span('2026-11-23', '10:00', '11:00')); // khung cũ thành "Cần xếp lại"
     const plan = await service('2026-11-23 06:00').autoPlan(USER);
     const proposalId = plan.data.proposal!.id;
+    expect(plan.data.proposal!.removedSlots.map((s) => s.id)).toEqual([SLOT]);
 
     const res = await service('2026-11-23 06:30').confirm(USER, { proposalId, action: 'accept' });
 
@@ -790,9 +791,22 @@ describe('SchedulerService.replan (U023, US-21, BR-01, BR-03)', () => {
     store.addFixed(USER, span('2026-11-23', '07:00', '12:00'));
     const proposal = (await service(NOW).replan(USER)).data.proposal!;
     expect(proposal.slots).toHaveLength(1);
+    // Khung mới chỉ mang một replacesSlot; removedSlots liệt kê đủ cả hai khung sẽ bị gỡ.
+    expect(proposal.removedSlots.map((s) => s.id).sort()).toEqual([SLOT, SLOT2]);
+    expect(proposal.removedSlots.find((s) => s.id === SLOT2)).toEqual({
+      id: SLOT2,
+      taskId: TASK,
+      taskTitle: expect.any(String),
+      startsAt: vn('2026-11-23 11:30').toISOString(),
+      endsAt: vn('2026-11-23 12:30').toISOString(),
+    });
 
     const res = await service(NOW).confirm(USER, { proposalId: proposal.id, action: 'accept' });
 
+    // Giao diện xem trước và confirm dùng cùng danh sách khung bị gỡ.
+    expect([...res.data.removedSlotIds].sort()).toEqual(
+      proposal.removedSlots.map((s) => s.id).sort(),
+    );
     expect([...res.data.removedSlotIds].sort()).toEqual([SLOT, SLOT2]);
     expect(store.state.slots).toHaveLength(1);
   });

@@ -2402,6 +2402,7 @@ Giá trị xếp lịch dùng trong các endpoint (Bảng 1.3 đặc tả TV3, c
       "missingMinutes": 120
     }
   ],
+  "removedSlots": [],
   "missedSlotId": null
 }
 ```
@@ -2409,6 +2410,7 @@ Giá trị xếp lịch dùng trong các endpoint (Bảng 1.3 đặc tả TV3, c
 - `kind`: `auto_plan` (US-17), `makeup` (US-20), `replan` (US-21). `status`: `pending`, `accepted`, `rejected`, `outdated`.
 - `slots[].replacesSlot`: chỉ có ở lượt `replan`, là `{ "id", "startsAt", "endsAt" }` của khung cũ sẽ bị dời; các loại khác là `null`.
 - `taskResults[].result`: `full` (xếp đủ phần còn thiếu), `partial` (chỉ xếp được một phần trước hạn chót: "Chỉ xếp được X/Y giờ trước hạn chót"), `beyond_range` (phần còn lại nằm ngoài 7 ngày: "Còn X giờ chưa xếp"), `not_enough_time` ("Không đủ thời gian trước hạn chót"), `overdue` ("Việc cần làm đã quá hạn chót"). Giao diện ghép thông báo của yêu cầu 3.6 từ `result`, `proposedMinutes`, `missingMinutes`.
+- `removedSlots`: các khung đang trên lịch tuần sẽ bị gỡ nếu chấp nhận lượt, mỗi phần tử là `{ "id", "taskId", "taskTitle", "startsAt", "endsAt" }`. Gồm khung cũ ở `replacesSlot` và khung "Cần xếp lại" của việc có khung mới (yêu cầu 3.7), kể cả khung không có khung thay thế (ví dụ việc có hai khung cũ bị giao nhưng chỉ xếp lại được một khung). Tính bằng cùng quy tắc với `removedSlotIds` của `confirm`, nên khi lịch không đổi giữa lúc xem trước và lúc xác nhận thì hai danh sách trùng nhau. Lượt `makeup`: danh sách như nhau với mọi khung giờ bù. Không có khung nào bị gỡ thì là `[]`.
 - `missedSlotId`: chỉ có ở lượt `makeup`.
 
 ### Mã cảnh báo của TV3
@@ -2486,6 +2488,7 @@ Không có (gửi `{}` hoặc bỏ trống). Mốc thời gian là thời điể
           "missingMinutes": 0
         }
       ],
+      "removedSlots": [],
       "missedSlotId": null
     },
     "freeMinutes": 390
@@ -2636,6 +2639,7 @@ Quyền: Chủ tài khoản (chủ của khung giờ học).
         { "id": "b2b2b2b2-0000-4000-8000-000000000004", "taskId": "55555555-6666-4777-8888-999999999999", "taskTitle": "Ôn chương 3 Giải tích", "startsAt": "2026-11-12T09:00:00.000Z", "endsAt": "2026-11-12T10:00:00.000Z", "replacesSlot": null }
       ],
       "taskResults": [],
+      "removedSlots": [],
       "missedSlotId": "b2b2b2b2-0000-4000-8000-000000000002"
     }
   }
