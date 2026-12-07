@@ -30,17 +30,44 @@ function createFakeUserDb() {
           email,
           password_hash: passwordHash,
           display_name: displayName,
+          phone: null as string | null,
+          avatar_url: null as string | null,
+          token_version: 0,
           created_at: new Date('2026-11-05T13:00:00.000Z'),
           updated_at: new Date('2026-11-05T13:00:00.000Z'),
         };
         users.set(row.id, row);
         return { rows: [row], rowCount: 1 };
       }
-      if (text.startsWith('UPDATE users SET display_name')) {
-        const [displayName, id] = params as string[];
+      if (
+        text.startsWith('UPDATE users SET password_hash = $1, token_version = token_version + 1')
+      ) {
+        const [passwordHash, id] = params as [string, string];
         const row = users.get(id);
         if (!row) return { rows: [], rowCount: 0 };
-        row.display_name = displayName;
+        row.password_hash = passwordHash;
+        row.token_version = Number(row.token_version ?? 0) + 1;
+        row.updated_at = new Date('2026-11-06T14:00:00.000Z');
+        return { rows: [row], rowCount: 1 };
+      }
+      if (text.startsWith('UPDATE users SET token_version = token_version + 1')) {
+        const [id] = params as [string];
+        const row = users.get(id);
+        if (!row) return { rows: [], rowCount: 0 };
+        row.token_version = Number(row.token_version ?? 0) + 1;
+        row.updated_at = new Date('2026-11-06T14:00:00.000Z');
+        return { rows: [row], rowCount: 1 };
+      }
+      if (text.startsWith('UPDATE users SET ')) {
+        const id = params?.at(-1) as string;
+        const row = users.get(id);
+        if (!row) return { rows: [], rowCount: 0 };
+        const setClause = text.slice('UPDATE users SET '.length, text.indexOf(' WHERE id ='));
+        const assignments = setClause.split(',').map((s) => s.trim());
+        assignments.forEach((assign, idx) => {
+          const col = assign.split('=')[0]!.trim();
+          row[col] = params?.[idx] ?? null;
+        });
         row.updated_at = new Date('2026-11-06T13:00:00.000Z');
         return { rows: [row], rowCount: 1 };
       }
@@ -253,6 +280,122 @@ describe('AuthService', () => {
     );
   });
 
+  it('updateProfile: chuẩn hóa NFC họ tên (BR-08), lưu phone và avatarUrl, không lộ passwordHash', async () => {
+    const an = await ctx.service.register(validInput);
+
+    const updated = await ctx.service.updateProfile(an.user.id, {
+      displayName: `  ${'Nguyễn Văn An (K24)'.normalize('NFD')}  `,
+      phone: '  0912 345 678  ',
+      avatarUrl: '  https://example.com/avatar.png  ',
+    });
+
+    expect(updated).toEqual({
+      ...an.user,
+      displayName: 'Nguyễn Văn An (K24)',
+      phone: '0912 345 678',
+      avatarUrl: 'https://example.com/avatar.png',
+    });
+    expect(JSON.stringify(updated)).not.toContain('passwordHash');
+    expect(JSON.stringify(updated)).not.toContain('tokenVersion');
+
+    const cleared = await ctx.service.updateProfile(an.user.id, {
+      displayName: 'Nguyễn Văn An (K24)',
+      phone: '   ',
+      avatarUrl: null,
+    });
+    expect(cleared.phone).toBeNull();
+    expect(cleared.avatarUrl).toBeNull();
+  });
+
+  it('updateProfile: từ chối phone/avatarUrl/displayName không hợp lệ và không ghi DB', async () => {
+    const an = await ctx.service.register(validInput);
+    const calls = (ctx.db.query as ReturnType<typeof vi.fn>).mock.calls.length;
+
+    const badPayloads = [
+      { displayName: '   ' },
+      { displayName: 'a'.repeat(101) },
+      { phone: '123' },
+      { phone: 'abc-def-ghij' },
+      { avatarUrl: 'javascript:alert(1)' },
+      { avatarUrl: 'ftp://example.com/a.png' },
+      { avatarUrl: 'khong-phai-url' },
+      { avatarUrl: `https://example.com/${'a'.repeat(500)}` },
+      {},
+    ];
+    for (const payload of badPayloads) {
+      await expect(ctx.service.updateProfile(an.user.id, payload)).rejects.toMatchObject({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+      });
+    }
+    expect((ctx.db.query as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls);
+  });
+
+  it('changePassword: kiểm tra mật khẩu cũ bằng bcrypt, đổi hash mới và thu hồi token cũ', async () => {
+    const an = await ctx.service.register(validInput);
+    expect(await ctx.service.verifyActiveToken(an.token)).toBe(an.user.id);
+
+    // Sai mật khẩu cũ -> 400 VALIDATION_ERROR, token cũ vẫn dùng được
+    await expect(
+      ctx.service.changePassword(an.user.id, {
+        currentPassword: 'SaiMatKhau1',
+        newPassword: 'MatKhauMoi2026',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      details: [expect.objectContaining({ field: 'currentPassword' })],
+    });
+    expect(await ctx.service.verifyActiveToken(an.token)).toBe(an.user.id);
+
+    // Mật khẩu mới yếu hoặc trùng mật khẩu cũ -> 400
+    for (const newPassword of ['abc12', 'abcdefgh', '12345678', validInput.password]) {
+      await expect(
+        ctx.service.changePassword(an.user.id, {
+          currentPassword: validInput.password,
+          newPassword,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        details: [expect.objectContaining({ field: 'newPassword' })],
+      });
+    }
+
+    // Đổi thành công -> token cũ bị thu hồi, đăng nhập bằng mật khẩu mới cấp token mới
+    const result = await ctx.service.changePassword(an.user.id, {
+      currentPassword: validInput.password,
+      newPassword: 'MatKhauMoi2026',
+    });
+    expect(result.message).toBeTruthy();
+
+    await expect(ctx.service.verifyActiveToken(an.token)).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(
+      ctx.service.login({ email: an.user.email, password: validInput.password }),
+    ).rejects.toBeInstanceOf(UnauthorizedError);
+
+    const nextLogin = await ctx.service.login({
+      email: an.user.email,
+      password: 'MatKhauMoi2026',
+    });
+    expect(await ctx.service.verifyActiveToken(nextLogin.token)).toBe(an.user.id);
+  });
+
+  it('logoutAll: tăng token_version để vô hiệu hóa mọi token đã cấp', async () => {
+    const an = await ctx.service.register(validInput);
+    const secondLogin = await ctx.service.login({
+      email: an.user.email,
+      password: validInput.password,
+    });
+
+    await ctx.service.logoutAll(an.user.id);
+
+    await expect(ctx.service.verifyActiveToken(an.token)).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(ctx.service.verifyActiveToken(secondLogin.token)).rejects.toBeInstanceOf(
+      UnauthorizedError,
+    );
+  });
+
   it('verifyToken: từ chối token sai chữ ký, hết hạn, không có sub', () => {
     const forged = jwt.sign({}, 'secret-khac-secret-khac-secret-khac-1', { subject: 'u1' });
     const expired = jwt.sign({}, SECRET, { subject: 'u1', expiresIn: -10 });
@@ -460,6 +603,123 @@ describe('API /api/auth, /api/users/me, /api/groups', () => {
       expect(res.body.error.details).toEqual([expect.objectContaining({ field: 'name' })]);
     }
     expect(groupCalls).toHaveLength(0);
+  });
+
+  it('PUT /api/auth/profile: cập nhật họ tên (BR-08), số điện thoại và avatarUrl, không lộ passwordHash', async () => {
+    const app = buildApp();
+    const reg = await request(app).post('/api/auth/register').send(validInput);
+    const auth = `Bearer ${reg.body.data.token}`;
+
+    expect((await request(app).put('/api/auth/profile').send({ displayName: 'X' })).status).toBe(
+      401,
+    );
+
+    const updated = await request(app)
+      .put('/api/auth/profile')
+      .set('Authorization', auth)
+      .send({
+        displayName: `  ${'Trần Thị Bình'.normalize('NFD')}  `,
+        phone: ' 0987654321 ',
+        avatarUrl: ' https://cdn.example.com/binh.png ',
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({
+      id: reg.body.data.user.id,
+      email: 'an.nguyen@example.com',
+      displayName: 'Trần Thị Bình',
+      phone: '0987654321',
+      avatarUrl: 'https://cdn.example.com/binh.png',
+    });
+    expect(updated.body.data.passwordHash).toBeUndefined();
+    expect(updated.body.data.tokenVersion).toBeUndefined();
+
+    const me = await request(app).get('/api/users/me').set('Authorization', auth);
+    expect(me.status).toBe(200);
+    expect(me.body.data.avatarUrl).toBe('https://cdn.example.com/binh.png');
+    expect(me.body.data.phone).toBe('0987654321');
+
+    const bad = await request(app)
+      .put('/api/auth/profile')
+      .set('Authorization', auth)
+      .send({ displayName: 'Hợp lệ', avatarUrl: 'javascript:alert(1)' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('POST /api/auth/change-password: xác thực mật khẩu cũ, đổi mật khẩu và thu hồi phiên cũ ngay lập tức', async () => {
+    const app = buildApp();
+    const reg = await request(app).post('/api/auth/register').send(validInput);
+    const sessionA = `Bearer ${reg.body.data.token}`;
+
+    const loginB = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'an.nguyen@example.com', password: validInput.password });
+    const sessionB = `Bearer ${loginB.body.data.token}`;
+
+    expect((await request(app).post('/api/auth/change-password').send({})).status).toBe(401);
+
+    const wrongCurrent = await request(app)
+      .post('/api/auth/change-password')
+      .set('Authorization', sessionA)
+      .send({ currentPassword: 'SaiMatKhau1', newPassword: 'MatKhauMoi2026' });
+    expect(wrongCurrent.status).toBe(400);
+    expect(wrongCurrent.body.error.code).toBe('VALIDATION_ERROR');
+
+    // Sau lỗi nhập nhầm mật khẩu cũ, token hiện tại vẫn hợp lệ
+    expect((await request(app).get('/api/users/me').set('Authorization', sessionA)).status).toBe(
+      200,
+    );
+
+    const weakNew = await request(app)
+      .post('/api/auth/change-password')
+      .set('Authorization', sessionA)
+      .send({ currentPassword: validInput.password, newPassword: 'ngan1' });
+    expect(weakNew.status).toBe(400);
+
+    const changed = await request(app)
+      .post('/api/auth/change-password')
+      .set('Authorization', sessionA)
+      .send({ currentPassword: validInput.password, newPassword: 'MatKhauMoi2026' });
+    expect(changed.status).toBe(200);
+    expect(changed.body.data.message).toBeTruthy();
+
+    // Cả hai phiên cũ đều bị vô hiệu hóa ngay lập tức
+    for (const oldAuth of [sessionA, sessionB]) {
+      const rejected = await request(app).get('/api/users/me').set('Authorization', oldAuth);
+      expect(rejected.status).toBe(401);
+      expect(rejected.body.error.code).toBe('UNAUTHORIZED');
+    }
+
+    // Mật khẩu cũ không đăng nhập được nữa; mật khẩu mới đăng nhập thành công
+    const oldLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'an.nguyen@example.com', password: validInput.password });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'an.nguyen@example.com', password: 'MatKhauMoi2026' });
+    expect(newLogin.status).toBe(200);
+    const me = await request(app)
+      .get('/api/users/me')
+      .set('Authorization', `Bearer ${newLogin.body.data.token}`);
+    expect(me.status).toBe(200);
+  });
+
+  it('POST /api/auth/logout-all: thu hồi mọi phiên đang đăng nhập trên các thiết bị', async () => {
+    const app = buildApp();
+    const reg = await request(app).post('/api/auth/register').send(validInput);
+    const token1 = `Bearer ${reg.body.data.token}`;
+    const login2 = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'an.nguyen@example.com', password: validInput.password });
+    const token2 = `Bearer ${login2.body.data.token}`;
+
+    const out = await request(app).post('/api/auth/logout-all').set('Authorization', token1);
+    expect(out.status).toBe(200);
+
+    expect((await request(app).get('/api/users/me').set('Authorization', token1)).status).toBe(401);
+    expect((await request(app).get('/api/users/me').set('Authorization', token2)).status).toBe(401);
   });
 
   it('đăng ký trùng email -> 409; body không hợp lệ -> 400', async () => {

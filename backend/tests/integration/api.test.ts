@@ -1861,6 +1861,50 @@ describe('API-IT-08: tài khoản, liên kết mời, chuyển Trưởng nhóm v
     }
   });
 
+  it('cập nhật hồ sơ PUT /api/auth/profile, đổi mật khẩu và thu hồi token cũ (Issue #202)', async () => {
+    const a = await registerActor('it202-profile');
+    const updated = await as(a).put('/api/auth/profile', {
+      displayName: '  Lê Văn Minh  ',
+      phone: '0912 345 678',
+      avatarUrl: 'https://example.com/minh.png',
+    });
+    expectStatus(updated, 200);
+    expect(updated.body.data).toMatchObject({
+      displayName: 'Lê Văn Minh',
+      phone: '0912 345 678',
+      avatarUrl: 'https://example.com/minh.png',
+    });
+    expect(updated.body.data.passwordHash).toBeUndefined();
+
+    expectError(
+      await as(a).post('/api/auth/change-password', {
+        currentPassword: 'SaiMatKhau1',
+        newPassword: 'MatKhauMoi2026',
+      }),
+      400,
+      'VALIDATION_ERROR',
+    );
+
+    const changed = await as(a).post('/api/auth/change-password', {
+      currentPassword: TEST_PASSWORD,
+      newPassword: 'MatKhauMoi2026',
+    });
+    expectStatus(changed, 200);
+
+    // Token cũ lập tức bị từ chối sau khi đổi mật khẩu
+    expectError(await as(a).get('/api/users/me'), 401, 'UNAUTHORIZED');
+
+    const reLogin = await as().post('/api/auth/login', {
+      email: a.email,
+      password: 'MatKhauMoi2026',
+    });
+    expectStatus(reLogin, 200);
+    const newActor = { token: reLogin.body.data.token as string };
+    expectStatus(await as(newActor).get('/api/users/me'), 200);
+    expectStatus(await as(newActor).post('/api/auth/logout-all'), 200);
+    expectError(await as(newActor).get('/api/users/me'), 401, 'UNAUTHORIZED');
+  });
+
   it('liên kết mời, tham gia, chuyển quyền, rời nhóm và xóa nhóm CASCADE', async () => {
     const [a, b, c, d] = await registerActors(['a', 'b', 'c', 'd']);
     const eventA = await createFixedEvent(a, 'Lịch cá nhân của A', {

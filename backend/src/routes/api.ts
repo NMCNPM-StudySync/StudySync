@@ -57,7 +57,9 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
   // nếu không có thì dựng từ AuthService. Phải dựng trước khi gắn bất kỳ route cần đăng nhập nào.
   const authenticate =
     options?.authenticate ??
-    (options?.auth ? createAuthMiddleware(options.auth.verifyToken.bind(options.auth)) : undefined);
+    (options?.auth
+      ? createAuthMiddleware(options.auth.verifyActiveToken.bind(options.auth))
+      : undefined);
   // Route TV2, TV3 luôn cần đăng nhập. Khi không có `authenticate` (test đơn vị tự gán `req.userId`),
   // dùng `requireAuthenticatedUser` để vẫn trả 401 nếu thiếu người dùng, giống Kanban và Thống kê.
   const requireUser = authenticate ?? requireAuthenticatedUser;
@@ -100,7 +102,7 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
 
   // TV1: chỉ mount khi server truyền dịch vụ tương ứng; `groups` không phụ thuộc `auth`.
   if (options?.auth && authenticate) {
-    router.use('/auth', createAuthRouter(options.auth));
+    router.use('/auth', createAuthRouter(options.auth, authenticate));
     router.use('/users', createUserRouter(authenticate, options.auth));
   }
 
