@@ -9,8 +9,8 @@
  *
  * Issue #70 — Task 17 — Người viết: Kiên (tkien-ngdinh)
  */
-import type { ReactNode } from 'react';
-import { useEffect, useCallback } from 'react';
+import type { ReactNode, RefObject } from 'react';
+import { useEffect, useRef } from 'react';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -23,7 +23,25 @@ export interface ModalProps {
   size?: ModalSize;
   closeOnBackdropClick?: boolean;
   closeOnEsc?: boolean;
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   className?: string;
+}
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) =>
+      !el.hasAttribute('disabled') && el.tabIndex !== -1 && !el.closest('[aria-hidden="true"]'),
+  );
 }
 
 const sizeClasses: Record<ModalSize, string> = {
@@ -42,30 +60,94 @@ export function Modal({
   size = 'md',
   closeOnBackdropClick = true,
   closeOnEsc = true,
+  initialFocusRef,
+  returnFocusRef,
   className = '',
 }: ModalProps) {
-  // Lắng nghe phím ESC để đóng
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (closeOnEsc && e.key === 'Escape') {
-        onClose();
-      }
-    },
-    [closeOnEsc, onClose],
-  );
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const closeOnEscRef = useRef(closeOnEsc);
+  const initialFocusRefHolder = useRef(initialFocusRef);
+  const returnFocusRefHolder = useRef(returnFocusRef);
 
   useEffect(() => {
+    onCloseRef.current = onClose;
+    closeOnEscRef.current = closeOnEsc;
+    initialFocusRefHolder.current = initialFocusRef;
+    returnFocusRefHolder.current = returnFocusRef;
+  });
+
+  // Đưa focus vào hộp thoại khi mở, giữ Tab/Shift+Tab bên trong và trả focus khi đóng.
+  useEffect(() => {
     if (!isOpen) return;
-    document.addEventListener('keydown', handleKeyDown);
+
+    const previousFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // Khóa cuộn trang khi modal mở
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) {
+      const preferred = initialFocusRefHolder.current?.current;
+      const focusables = getFocusableElements(panel);
+      const target =
+        preferred && panel.contains(preferred) && !preferred.hasAttribute('disabled')
+          ? preferred
+          : (focusables[0] ?? panel);
+      target.focus();
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (closeOnEscRef.current && e.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !panelRef.current) return;
+
+      const focusables = getFocusableElements(panelRef.current);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        panelRef.current.focus();
+        return;
+      }
+
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const active = document.activeElement;
+
+      if (!panelRef.current.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
+
+      if (e.shiftKey) {
+        if (active === first || active === panelRef.current) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = originalOverflow;
+      const explicitReturn = returnFocusRefHolder.current?.current;
+      const restoreTarget =
+        explicitReturn && explicitReturn.isConnected
+          ? explicitReturn
+          : previousFocused && previousFocused.isConnected
+            ? previousFocused
+            : null;
+      restoreTarget?.focus();
     };
-  }, [isOpen, handleKeyDown]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -85,6 +167,8 @@ export function Modal({
 
       {/* Nội dung hộp thoại (Dialog Panel) */}
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={[
           'relative w-full rounded-2xl bg-white shadow-xl transition-all duration-200 z-10',
           'border border-brand-borderDefault/70 overflow-hidden text-brand-navy flex flex-col max-h-[90vh]',
