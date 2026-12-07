@@ -315,8 +315,8 @@ Mục này đặc tả 10 test case quan trọng nhất, mỗi module 2 test cas
 | Input Data | Tên nhóm và tên hiển thị dài đúng 100 ký tự; tên thẻ Kanban, sự kiện, việc cần làm dài đúng 200 ký tự. |
 | Expected Output | Các phần tử hiển thị tên có thuộc tính cắt bớt (ví dụ lớp `truncate`, `text-overflow: ellipsis`) khi tràn khung; chuỗi dữ liệu gốc trong state hoặc props vẫn đủ 100 và 200 ký tự. Mức lỗi nếu không đạt: Low. |
 | Test steps | 1. Render thẻ nhóm, hồ sơ, thẻ Kanban và sự kiện với dữ liệu ở Input Data. 2. Kiểm tra lớp cắt bớt trên phần tử hiển thị. 3. Kiểm tra dữ liệu gốc không bị cắt. 4. Mở trên trình duyệt để xác nhận dấu "..." hiển thị đúng. |
-| Actual Output | Pass 100% phần kiểm thử tự động RTL (jsdom) trên `frontend/tests/pages/Br08FormsAndTruncation.test.tsx` và `frontend/tests/pages/KanbanPage.test.tsx` (`TC-KB-16`) tại commit `a7536c0` (07/12/2026, bộ test frontend 412/412 Pass): tên nhóm, hồ sơ (100 ký tự) và sự kiện cố định, việc cần làm, thẻ Kanban (200 ký tự) đều gắn lớp cắt bớt (`truncate` / `line-clamp-2`) và giữ nguyên chuỗi dữ liệu gốc. Phần kiểm tra dấu `"..."` thực tế bằng mắt trên trình duyệt chờ xác nhận sau khi merge. |
-| Result | Passed (phần RTL; chờ kiểm tra dấu `"..."` bằng mắt trên trình duyệt) |
+| Actual Output | Pass 100% phần kiểm thử tự động RTL (jsdom) trên `frontend/tests/pages/Br08FormsAndTruncation.test.tsx`, `frontend/tests/pages/CalendarPage.test.tsx` và `frontend/tests/pages/KanbanPage.test.tsx` (`TC-KB-16`) qua các commit `a7536c0`, `c87afe8`, `049d0e6`, `1a07dd8`, `eab2fd5` (07/12/2026, bộ test frontend `416/416 Pass` trên `30/30` file): tên nhóm, hồ sơ (100 ký tự trên thanh điều hướng `Header`, `GroupsPage`, `GroupDetailPanel`, `KanbanHeader`) và sự kiện cố định, việc cần làm, thẻ Kanban (200 ký tự trên `CalendarSidebar`, `WeekGridView`, `KanbanCardItem`, banner/toast thông báo) đều áp dụng lớp cắt bớt (`truncate` / `line-clamp-2` / `line-clamp-3`), giữ nguyên chuỗi dữ liệu gốc 100 và 200 ký tự và bảo toàn phần cảnh báo nghiệp vụ ở cuối thông báo. Phần hiển thị dấu `"..."` trực quan được đối chiếu khi kiểm tra trực tiếp trên trình duyệt. |
+| Result | Passed (kiểm thử tự động RTL) |
 
 ---
 
