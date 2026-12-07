@@ -12,6 +12,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventDetailModal } from '../../src/components/calendar/EventDetailModal';
 import { WeekGridView } from '../../src/components/calendar/WeekGridView';
+import { Header } from '../../src/components/layout/Header';
 import { AuthContext, type AuthContextType } from '../../src/contexts/authContextDef';
 import { CreateGroupModal } from '../../src/pages/groups/components/CreateGroupModal';
 import { GroupDetailPanel } from '../../src/pages/groups/components/GroupDetailPanel';
@@ -20,6 +21,7 @@ import { CardModal } from '../../src/pages/kanban/components/CardModal';
 import { KanbanCardItem } from '../../src/pages/kanban/components/KanbanCardItem';
 import { ProfilePage } from '../../src/pages/profile/ProfilePage';
 import { calendarApi, groupService, userService } from '../../src/services';
+import { notificationsApi } from '../../src/services/notificationsApi';
 import type { WeekScheduleData } from '../../src/types/calendar';
 import type { KanbanCard } from '../../src/types/kanban';
 import {
@@ -28,7 +30,11 @@ import {
   normalizeWeekScheduleItems,
 } from '../../src/utils/calendar-layout';
 
-function renderWithAuth(ui: React.ReactElement, displayName = 'Nguyễn Văn An') {
+function renderWithAuth(
+  ui: React.ReactElement,
+  displayName = 'Nguyễn Văn An',
+  initialEntries = ['/'],
+) {
   const authValue: AuthContextType = {
     user: { id: 'u1', email: 'an@example.com', displayName },
     token: 'mock-jwt',
@@ -41,7 +47,7 @@ function renderWithAuth(ui: React.ReactElement, displayName = 'Nguyễn Văn An'
   };
   return render(
     <AuthContext.Provider value={authValue}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
     </AuthContext.Provider>,
   );
 }
@@ -382,6 +388,29 @@ describe('TC-47 & TC-56 (BR-08): Kiểm tra 5 biểu mẫu và cắt bớt hiể
       const cardHeading = screen.getByRole('heading', { name: long200Card });
       expect(cardHeading).toHaveClass('truncate');
       expect(cardHeading.textContent).toBe(long200Card);
+    });
+
+    it('cắt bớt tên dài 100 ký tự trên thẻ hồ sơ thanh điều hướng và kích hoạt tab Kanban ở đường dẫn nhóm', async () => {
+      const long100Name = 'Nguyễn '.padEnd(100, 'A');
+      vi.spyOn(notificationsApi, 'listNotifications').mockResolvedValue({
+        data: { notifications: [], unreadCount: 0 },
+      });
+
+      renderWithAuth(<Header />, long100Name, ['/groups/g-1/kanban']);
+
+      const profileNames = await screen.findAllByText(long100Name);
+      expect(profileNames.length).toBeGreaterThanOrEqual(2);
+      for (const el of profileNames) {
+        expect(el).toHaveClass('truncate');
+        expect(el.textContent).toBe(long100Name);
+      }
+
+      for (const link of screen.getAllByRole('link', { name: 'Kanban' })) {
+        expect(link).toHaveAttribute('aria-current', 'page');
+      }
+      for (const link of screen.getAllByRole('link', { name: 'Nhóm' })) {
+        expect(link).not.toHaveAttribute('aria-current');
+      }
     });
   });
 });
