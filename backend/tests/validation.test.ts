@@ -171,6 +171,14 @@ describe('validateAndNormalizeName', () => {
       expect(result.length).toBe(0);
     });
 
+    it('từ chối chuỗi chỉ chứa NBSP (\\u00A0), tab và xuống dòng', () => {
+      const result = validateAndNormalizeName('\u00A0\t\n', 100);
+
+      expect(result.isValid).toBe(false);
+      expect(result.error).toBe('EMPTY_NAME');
+      expect(result.length).toBe(0);
+    });
+
     it('chấp nhận chuỗi có độ dài tối thiểu 1 ký tự sau khi cắt khoảng trắng', () => {
       const result = validateAndNormalizeName('   A   ', 200);
 
