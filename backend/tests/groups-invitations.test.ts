@@ -37,11 +37,14 @@ function makeDb(overrides: Partial<State> = {}) {
     deletedGroup: false,
     ...overrides,
   };
+  const findMemberKey = (uid: string) =>
+    [...state.members.keys()].find((k) => k.toLowerCase() === uid.toLowerCase());
   const memberRow = (uid: string) => {
-    const m = state.members.get(uid)!;
+    const key = findMemberKey(uid)!;
+    const m = state.members.get(key)!;
     return {
-      user_id: uid,
-      display_name: uid.slice(0, 4),
+      user_id: key,
+      display_name: key.slice(0, 4),
       role: m.role,
       can_organize_meetings: m.can,
       joined_at: m.joinedAt ?? new Date('2026-11-05T13:00:00Z'),
@@ -79,7 +82,7 @@ function makeDb(overrides: Partial<State> = {}) {
       }
       if (text.includes('gm.user_id = $2')) {
         const uid = String(params[1]);
-        return state.members.has(uid) ? [memberRow(uid)] : [];
+        return findMemberKey(uid) ? [memberRow(uid)] : [];
       }
       if (text.includes('FROM group_members gm') && text.includes('WHERE gm.group_id = $1')) {
         return [...state.members.keys()]
@@ -101,7 +104,8 @@ function makeDb(overrides: Partial<State> = {}) {
         return [];
       }
       if (text.includes('DELETE FROM group_members')) {
-        state.members.delete(String(params[1]));
+        const key = findMemberKey(String(params[1]));
+        if (key) state.members.delete(key);
         return [];
       }
       if (text.includes('DELETE FROM groups')) {
@@ -297,14 +301,55 @@ describe('POST /api/groups/:groupId/leave', () => {
     expect(state.members.get(MEMBER)?.role).toBe('leader');
   });
 
-  it('thành viên cuối cùng rời thì nhóm bị xóa', async () => {
+  it('thành viên cuối cùng rời thì nhóm bị xóa khi đã xác nhận (hoặc không gửi ý định trái ngược)', async () => {
     const { app, state } = appWith({
       members: new Map([[LEADER, { role: 'leader', can: false }]]),
     });
-    const res = await leave(app, LEADER);
+    const res = await leave(app, LEADER, { confirmDelete: true });
     expect(res.status).toBe(200);
     expect(res.body.data.groupDeleted).toBe(true);
     expect(state.deletedGroup).toBe(true);
+  });
+
+  it('409 CONFLICT và giữ nguyên nhóm khi người kế nhiệm vừa rời trước lúc Trưởng nhóm gửi yêu cầu', async () => {
+    const { app, state } = appWith({
+      members: new Map([[LEADER, { role: 'leader', can: false }]]),
+    });
+    const conflict = await leave(app, LEADER, { successorId: MEMBER, confirmDelete: false });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error.code).toBe('CONFLICT');
+    expect(conflict.body.error.details[0].field).toBe('confirmDelete');
+    expect(state.deletedGroup).toBe(false);
+    expect(state.members.get(LEADER)?.role).toBe('leader');
+
+    // Khi chỉ gửi successorId (không confirmDelete) lúc đã còn 1 người -> cũng phải 409, không tự xóa
+    const conflictLegacy = await leave(app, LEADER, { successorId: MEMBER });
+    expect(conflictLegacy.status).toBe(409);
+    expect(state.deletedGroup).toBe(false);
+
+    // Thành viên thường gửi confirmDelete: false nhưng thực tế đã là người cuối cùng -> 409
+    const conflictMember = await leave(app, LEADER, { confirmDelete: false });
+    expect(conflictMember.status).toBe(409);
+    expect(state.deletedGroup).toBe(false);
+
+    // Chỉ xóa khi người dùng xác nhận lại với confirmDelete: true
+    const confirmed = await leave(app, LEADER, { confirmDelete: true });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.data.groupDeleted).toBe(true);
+    expect(state.deletedGroup).toBe(true);
+  });
+
+  it('409 CONFLICT khi confirmDelete: true nhưng nhóm vừa có thêm thành viên; 400 nếu confirmDelete không phải boolean', async () => {
+    const { app, state } = appWith();
+    const conflict = await leave(app, LEADER, { confirmDelete: true });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error.code).toBe('CONFLICT');
+    expect(state.deletedGroup).toBe(false);
+    expect(state.members.size).toBe(2);
+
+    const bad = await leave(app, LEADER, { confirmDelete: 'yes' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.details[0].field).toBe('confirmDelete');
   });
 
   it('403 khi không thuộc nhóm, 404 khi nhóm không tồn tại, 400 khi groupId sai', async () => {
@@ -415,6 +460,24 @@ describe('DELETE /api/groups/:groupId/members/:userId', () => {
       .delete(`/api/groups/${seedGid}/members/${seedMember}`)
       .set(auth(LEADER));
     expect(res.status).toBe(204);
+  });
+
+  it('400 khi tự xóa chính mình kể cả khi UUID viết hoa/thường khác nhau và giữ nguyên vai trò Trưởng nhóm', async () => {
+    const hexLeader = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const { app, state, query } = appWith({
+      members: new Map([
+        [hexLeader, { role: 'leader', can: false }],
+        [MEMBER, { role: 'member', can: false }],
+      ]),
+    });
+    const selfUpper = await remove(app, hexLeader, hexLeader.toUpperCase());
+    expect(selfUpper.status).toBe(400);
+    expect(selfUpper.body.error.code).toBe('VALIDATION_ERROR');
+    expect(selfUpper.body.error.details[0].field).toBe('userId');
+    expect(state.members.get(hexLeader)?.role).toBe('leader');
+    expect(state.members.size).toBe(2);
+    const findCalls = query.mock.calls.filter(([t]) => String(t).includes('gm.user_id = $2'));
+    expect(findCalls).toHaveLength(1);
   });
 
   it('400 khi tự xóa chính mình (không truy vấn findMember thừa) hoặc UUID không hợp lệ', async () => {

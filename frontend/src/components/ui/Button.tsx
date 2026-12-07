@@ -11,7 +11,7 @@
  *
  * Issue #70 — Task 17 — Người viết: Kiên (tkien-ngdinh)
  */
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -24,6 +24,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   rightIcon?: ReactNode;
   fullWidth?: boolean;
   children: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -69,11 +70,13 @@ export function Button({
   children,
   disabled,
   className = '',
+  ref,
   ...rest
 }: ButtonProps) {
   const isDisabled = disabled || isLoading;
   return (
     <button
+      ref={ref}
       {...rest}
       disabled={isDisabled}
       aria-busy={isLoading}

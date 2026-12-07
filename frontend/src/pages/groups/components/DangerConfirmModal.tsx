@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 import { Button, Modal } from '../../../components/ui';
 
 interface DangerConfirmModalProps {
@@ -12,6 +12,7 @@ interface DangerConfirmModalProps {
   warningText?: string;
   error?: string | null;
   isLoading?: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   children?: ReactNode;
 }
 
@@ -26,8 +27,11 @@ export function DangerConfirmModal({
   warningText,
   error,
   isLoading = false,
+  returnFocusRef,
   children,
 }: DangerConfirmModalProps) {
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+
   return (
     <Modal
       isOpen={isOpen}
@@ -38,9 +42,17 @@ export function DangerConfirmModal({
       size="sm"
       closeOnBackdropClick={!isLoading}
       closeOnEsc={!isLoading}
+      initialFocusRef={cancelButtonRef}
+      returnFocusRef={returnFocusRef}
       footer={
         <>
-          <Button variant="secondary" type="button" onClick={onClose} disabled={isLoading}>
+          <Button
+            ref={cancelButtonRef}
+            variant="secondary"
+            type="button"
+            onClick={onClose}
+            disabled={isLoading}
+          >
             Hủy
           </Button>
           <Button

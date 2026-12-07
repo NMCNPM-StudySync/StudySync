@@ -61,6 +61,8 @@ export function GroupDetailPanel({
   const [actionError, setActionError] = useState<string | null>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const menuContainerRef = useRef<HTMLUListElement | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const returnFocusElRef = useRef<HTMLElement | null>(null);
 
   // Component được mount lại (key={groupId}) mỗi khi đổi nhóm; reloadKey dùng cho nút "Thử lại".
   useEffect(() => {
@@ -112,7 +114,11 @@ export function GroupDetailPanel({
 
   const isLeader = detail?.myRole === 'leader';
 
-  const openModal = (nextModal: Exclude<ActionModalState, null>) => {
+  const openModal = (
+    nextModal: Exclude<ActionModalState, null>,
+    triggerEl?: HTMLElement | null,
+  ) => {
+    returnFocusElRef.current = triggerEl ?? menuTriggerRef.current;
     setOpenMenuUserId(null);
     setActionError(null);
     setSuccessorId('');
@@ -177,6 +183,7 @@ export function GroupDetailPanel({
 
     if (actionModal.type === 'leave-group') {
       const needsSuccessor = isLeader && detail.members.length > 1;
+      const expectsDelete = isLeader && detail.members.length <= 1;
       if (needsSuccessor && !successorId) {
         setActionError('Vui lòng chọn người kế nhiệm trước khi rời nhóm');
         return;
@@ -184,11 +191,30 @@ export function GroupDetailPanel({
       setActionBusy(true);
       setActionError(null);
       try {
-        await groupService.leave(detail.id, needsSuccessor ? successorId : undefined);
+        await groupService.leave(
+          detail.id,
+          needsSuccessor ? successorId : undefined,
+          expectsDelete,
+        );
         setActionModal(null);
         onGroupRemoved?.(detail.id);
       } catch (err) {
-        setActionError(errorMessage(err, 'Không thể rời nhóm'));
+        if (err instanceof ApiError && err.isConflict) {
+          setSuccessorId('');
+          try {
+            const fresh = await groupService.getDetail(detail.id);
+            setDetail(fresh);
+            onGroupUpdated?.(detail.id, {
+              myRole: fresh.myRole,
+              memberCount: fresh.members.length,
+            });
+          } catch {
+            // Giữ nguyên thông báo xung đột nếu không tải lại được chi tiết nhóm.
+          }
+          setActionError(err.message);
+        } else {
+          setActionError(errorMessage(err, 'Không thể rời nhóm'));
+        }
       } finally {
         setActionBusy(false);
       }
@@ -393,7 +419,14 @@ export function GroupDetailPanel({
                         aria-label={`Thao tác với ${m.displayName}`}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
-                        onClick={() => setOpenMenuUserId(menuOpen ? null : m.userId)}
+                        onClick={(e) => {
+                          if (menuOpen) {
+                            setOpenMenuUserId(null);
+                          } else {
+                            menuTriggerRef.current = e.currentTarget;
+                            setOpenMenuUserId(m.userId);
+                          }
+                        }}
                         className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-muted hover:bg-brand-surface/60 hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary cursor-pointer"
                       >
                         <svg
@@ -449,14 +482,18 @@ export function GroupDetailPanel({
               : 'Bạn có thể rời khỏi nhóm bất kỳ lúc nào.'}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="danger" onClick={() => openModal({ type: 'leave-group' })}>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={(e) => openModal({ type: 'leave-group' }, e.currentTarget)}
+            >
               Rời nhóm
             </Button>
             {isLeader && (
               <Button
                 size="sm"
                 variant="danger"
-                onClick={() => openModal({ type: 'delete-group' })}
+                onClick={(e) => openModal({ type: 'delete-group' }, e.currentTarget)}
               >
                 Giải tán nhóm
               </Button>
@@ -475,6 +512,7 @@ export function GroupDetailPanel({
           confirmVariant="primary"
           isLoading={actionBusy}
           error={actionError}
+          returnFocusRef={returnFocusElRef}
           description={
             <p>
               Bạn có chắc chắn muốn chuyển quyền Trưởng nhóm cho{' '}
@@ -497,6 +535,7 @@ export function GroupDetailPanel({
           confirmLabel="Xóa thành viên"
           isLoading={actionBusy}
           error={actionError}
+          returnFocusRef={returnFocusElRef}
           description={
             <p>
               Bạn có chắc chắn muốn xóa{' '}
@@ -520,6 +559,7 @@ export function GroupDetailPanel({
           confirmLabel="Rời nhóm"
           isLoading={actionBusy}
           error={actionError}
+          returnFocusRef={returnFocusElRef}
           description={
             needsSuccessorOnLeave ? (
               <p>
@@ -583,6 +623,7 @@ export function GroupDetailPanel({
           confirmLabel="Giải tán nhóm"
           isLoading={actionBusy}
           error={actionError}
+          returnFocusRef={returnFocusElRef}
           description={
             <p>
               Bạn có chắc chắn muốn giải tán nhóm{' '}

@@ -12,7 +12,7 @@ function requireGroupId(req: Request): string {
       { field: 'groupId', issue: 'phải là UUID hợp lệ' },
     ]);
   }
-  return groupId;
+  return groupId.toLowerCase();
 }
 
 function requireToken(req: Request): string {
@@ -134,7 +134,10 @@ export class GroupController extends BaseController {
     try {
       const groupId = requireGroupId(req);
       const body = optionalBody(req);
-      this.ok(res, await this.service.leave(getAuthUserId(req), groupId, body.successorId));
+      this.ok(
+        res,
+        await this.service.leave(getAuthUserId(req), groupId, body.successorId, body.confirmDelete),
+      );
     } catch (err) {
       next(err);
     }
@@ -158,7 +161,7 @@ export class GroupController extends BaseController {
           { field: 'userId', issue: 'phải là UUID hợp lệ' },
         ]);
       }
-      await this.service.removeMember(groupId, getAuthUserId(req), userId);
+      await this.service.removeMember(groupId, getAuthUserId(req), userId.toLowerCase());
       this.noContent(res);
     } catch (err) {
       next(err);

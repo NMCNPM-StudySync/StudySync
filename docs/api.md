@@ -997,6 +997,7 @@ Quyền: thành viên của nhóm.
 | Tên | Kiểu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | successorId | uuid | Chỉ khi người rời là Trưởng nhóm và nhóm còn thành viên khác | Người kế nhiệm làm Trưởng nhóm, phải là thành viên khác của nhóm. Bỏ qua nếu người rời là Thành viên nhóm thường |
+| confirmDelete | boolean | Không | Xác nhận ý định giải tán nhóm (`true` khi đã xác nhận rời với tư cách thành viên cuối cùng; `false` khi xác nhận rời bình thường hoặc chuyển quyền). Nếu trạng thái nhóm thực tế thay đổi trái với ý định (ví dụ thành viên kế nhiệm vừa rời trước đó), API trả `409 CONFLICT` và giữ nguyên nhóm |
 
 ```json
 { "successorId": "5c1e8d27-9a4b-4e3f-b6d1-2f7a0c8e4b19" }
@@ -1025,6 +1026,7 @@ Thành viên thường rời nhóm không cần body.
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 403 | FORBIDDEN | Người gọi không thuộc nhóm |
 | 404 | NOT_FOUND | Không có nhóm với mã này, hoặc `successorId` không còn là thành viên của nhóm ("Thành viên không còn trong nhóm") |
+| 409 | CONFLICT | Trạng thái thành viên đã thay đổi so với ý định đã xác nhận (ví dụ người kế nhiệm vừa rời nên rời nhóm sẽ giải tán nhóm khi chưa xác nhận `confirmDelete`) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ lỗi 400:

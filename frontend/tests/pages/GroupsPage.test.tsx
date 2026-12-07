@@ -491,7 +491,7 @@ describe('GroupsPage', () => {
 
       fireEvent.change(select, { target: { value: 'u2' } });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Rời nhóm' }));
-      await waitFor(() => expect(svc.leave).toHaveBeenCalledWith('g1', 'u2'));
+      await waitFor(() => expect(svc.leave).toHaveBeenCalledWith('g1', 'u2', false));
       expect(await screen.findByText(/chưa tham gia nhóm nào/i)).toBeInTheDocument();
     });
 
@@ -510,7 +510,79 @@ describe('GroupsPage', () => {
       expect(within(dialog).getByText(/giải tán vĩnh viễn/i)).toBeInTheDocument();
 
       fireEvent.click(within(dialog).getByRole('button', { name: 'Rời nhóm' }));
-      await waitFor(() => expect(svc.leave).toHaveBeenCalledWith('g1', undefined));
+      await waitFor(() => expect(svc.leave).toHaveBeenCalledWith('g1', undefined, true));
+    });
+
+    it('người kế nhiệm vừa rời trước khi xác nhận: tải lại nhóm, giữ nguyên dữ liệu và hỏi xác nhận giải tán', async () => {
+      svc.list.mockResolvedValue([leaderGroup]);
+      svc.getDetail.mockResolvedValueOnce(leaderDetail).mockResolvedValueOnce({
+        ...leaderDetail,
+        members: [leaderDetail.members[0]!],
+      });
+      svc.leave
+        .mockRejectedValueOnce(
+          new ApiError(
+            'Thành viên khác đã rời nhóm. Bạn là thành viên cuối cùng, rời nhóm lúc này sẽ giải tán nhóm vĩnh viễn.',
+            409,
+            'CONFLICT',
+          ),
+        )
+        .mockResolvedValueOnce({ groupId: 'g1', groupDeleted: true });
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Rời nhóm' }));
+      const dialog = screen.getByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText('Chọn người kế nhiệm'), {
+        target: { value: 'u2' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Rời nhóm' }));
+
+      await waitFor(() => expect(svc.leave).toHaveBeenNthCalledWith(1, 'g1', 'u2', false));
+      await waitFor(() => expect(svc.getDetail).toHaveBeenCalledTimes(2));
+
+      // Sau lần gửi đầu bị xung đột, nhóm vẫn còn và hộp thoại chuyển sang hỏi xác nhận giải tán
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(within(dialog).queryByLabelText('Chọn người kế nhiệm')).not.toBeInTheDocument();
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(/thành viên cuối cùng/i);
+      expect(within(dialog).getByText(/giải tán vĩnh viễn/i)).toBeInTheDocument();
+      const groupList = screen.getByRole('list', { name: 'Danh sách nhóm' });
+      expect(within(groupList).getByText(leaderGroup.name)).toBeInTheDocument();
+
+      // Lần xác nhận thứ hai với confirmDelete = true mới rời và giải tán nhóm
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Rời nhóm' }));
+      await waitFor(() => expect(svc.leave).toHaveBeenNthCalledWith(2, 'g1', undefined, true));
+      expect(await screen.findByText(/chưa tham gia nhóm nào/i)).toBeInTheDocument();
+    });
+
+    it('bàn phím hộp thoại xác nhận: đưa focus vào Hủy, giữ Tab/Shift+Tab không thoát ra Giải tán nhóm và trả focus khi đóng', async () => {
+      svc.list.mockResolvedValue([leaderGroup]);
+      renderPage();
+
+      const leaveTrigger = await screen.findByRole('button', { name: 'Rời nhóm' });
+      const deleteTrigger = screen.getByRole('button', { name: 'Giải tán nhóm' });
+      leaveTrigger.focus();
+      fireEvent.click(leaveTrigger);
+
+      const dialog = screen.getByRole('dialog');
+      const cancelBtn = within(dialog).getByRole('button', { name: 'Hủy' });
+      const confirmLeaveBtn = within(dialog).getByRole('button', { name: 'Rời nhóm' });
+      const closeXBtn = within(dialog).getByRole('button', { name: 'Đóng hộp thoại' });
+      expect(document.activeElement).toBe(cancelBtn);
+
+      // Tab ở nút cuối trong modal quay lại nút đầu trong modal, không lọt ra nút Giải tán nhóm ở nền
+      confirmLeaveBtn.focus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(document.activeElement).toBe(closeXBtn);
+      expect(document.activeElement).not.toBe(deleteTrigger);
+
+      // Shift+Tab ở nút đầu quay lại nút cuối trong modal
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+      expect(document.activeElement).toBe(confirmLeaveBtn);
+
+      // Escape đóng hộp thoại và trả focus về nút Rời nhóm ban đầu
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(document.activeElement).toBe(leaveTrigger);
     });
 
     it('Thành viên thường rời nhóm qua Danger Confirmation Modal', async () => {
@@ -532,7 +604,7 @@ describe('GroupsPage', () => {
       const dialog = screen.getByRole('dialog');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Rời nhóm' }));
 
-      await waitFor(() => expect(svc.leave).toHaveBeenCalledWith('g2', undefined));
+      await waitFor(() => expect(svc.leave).toHaveBeenCalledWith('g2', undefined, false));
       expect(await screen.findByText(/chưa tham gia nhóm nào/i)).toBeInTheDocument();
     });
 

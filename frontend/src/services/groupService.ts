@@ -62,8 +62,14 @@ export const groupService = {
     );
   },
 
-  async leave(groupId: string, successorId?: string): Promise<LeaveGroupResult> {
-    const body = successorId ? { successorId } : {};
+  async leave(
+    groupId: string,
+    successorId?: string,
+    confirmDelete?: boolean,
+  ): Promise<LeaveGroupResult> {
+    const body: { successorId?: string; confirmDelete?: boolean } = {};
+    if (successorId) body.successorId = successorId;
+    if (confirmDelete !== undefined) body.confirmDelete = confirmDelete;
     const res = await apiClient.post<LeaveGroupResult>(
       `/groups/${encodeURIComponent(groupId)}/leave`,
       body,
