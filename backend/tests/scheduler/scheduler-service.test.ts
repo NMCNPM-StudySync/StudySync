@@ -827,6 +827,34 @@ describe('SchedulerService.replan (U023, US-21, BR-01, BR-03)', () => {
     expect(store.slot(SLOT)?.status).toBe('studied');
   });
 
+  it('TC-191: khung missed bị sự kiện mới giao không bị dời, giữ nguyên trạng thái missed', async () => {
+    addConflict();
+    const MISSED = 'b2b2b2b2-0000-4000-8000-000000000004';
+    store.addTask({ id: TASK2, userId: USER, title: 'Ôn Xác suất' });
+    store.addSlot({
+      id: MISSED,
+      userId: USER,
+      taskId: TASK2,
+      status: 'missed',
+      ...range('2026-11-24', '09:00', '10:00'),
+    });
+    const missedBefore = structuredClone(store.slot(MISSED));
+
+    const res = await service(NOW).replan(USER);
+
+    const proposal = res.data.proposal!;
+    expect(proposal.slots.map((s) => s.replacesSlot?.id)).toEqual([SLOT]);
+    expect(proposal.slots.map((s) => s.taskId)).not.toContain(TASK2);
+    expect(proposal.removedSlots.map((s) => s.id)).toEqual([SLOT]);
+
+    const accepted = await service(NOW).confirm(USER, {
+      proposalId: proposal.id,
+      action: 'accept',
+    });
+    expect(accepted.data.removedSlotIds).toEqual([SLOT]);
+    expect(store.slot(MISSED)).toEqual(missedBefore);
+  });
+
   it('việc mới: khung mới có replacesSlot null', async () => {
     store.addTask({ id: TASK, userId: USER });
     const res = await service(NOW).replan(USER, { taskId: TASK });
