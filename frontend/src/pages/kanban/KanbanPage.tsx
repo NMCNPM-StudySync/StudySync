@@ -672,16 +672,18 @@ export function KanbanPage() {
                   : 'bg-brand-alert text-brand-alertText border-brand-alertText/30'
             }`}
           >
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-base">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="shrink-0 font-bold text-base">
                 {toast.type === 'success' ? '✓' : toast.type === 'warning' ? '⚠' : '✕'}
               </span>
-              <span>{toast.message}</span>
+              <span className="min-w-0 flex-1 truncate" title={toast.message}>
+                {toast.message}
+              </span>
             </div>
             <button
               type="button"
               onClick={() => removeToast(toast.id)}
-              className="text-current opacity-70 hover:opacity-100 p-1 cursor-pointer"
+              className="shrink-0 text-current opacity-70 hover:opacity-100 p-1 cursor-pointer"
               aria-label="Đóng thông báo"
             >
               ✕

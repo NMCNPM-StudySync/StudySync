@@ -137,6 +137,25 @@ const navItems: NavItem[] = [
   },
 ];
 
+function isNavItemActive(itemTo: string, pathname: string): boolean {
+  const isGroupMeetingsPath = /^\/groups\/[^/]+\/meetings(\/|$)/.test(pathname);
+  const isGroupKanbanPath = /^\/groups\/[^/]+\/kanban(\/|$)/.test(pathname);
+
+  if (itemTo === '/calendar' && (pathname === '/' || pathname === '/calendar')) {
+    return true;
+  }
+  if (itemTo === '/meetings') {
+    return pathname === '/meetings' || pathname.startsWith('/meetings/') || isGroupMeetingsPath;
+  }
+  if (itemTo === '/kanban') {
+    return pathname === '/kanban' || pathname.startsWith('/kanban/') || isGroupKanbanPath;
+  }
+  if (itemTo === '/groups' && (isGroupMeetingsPath || isGroupKanbanPath)) {
+    return false;
+  }
+  return pathname === itemTo || pathname.startsWith(`${itemTo}/`);
+}
+
 export function Header() {
   const location = useLocation();
   const { user } = useAuth();
@@ -148,28 +167,8 @@ export function Header() {
   const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   const navRef = useRef<HTMLElement | null>(null);
 
-  const isGroupMeetingsPath = /^\/groups\/[^/]+\/meetings(\/|$)/.test(location.pathname);
-
   // Xác định tab đang active dựa trên pathname hiện tại (hỗ trợ cả route con của cả 6 tab)
-  const activeIndex = navItems.findIndex((item) => {
-    if (
-      item.to === '/calendar' &&
-      (location.pathname === '/' || location.pathname === '/calendar')
-    ) {
-      return true;
-    }
-    if (item.to === '/meetings') {
-      return (
-        location.pathname === '/meetings' ||
-        location.pathname.startsWith('/meetings/') ||
-        isGroupMeetingsPath
-      );
-    }
-    if (item.to === '/groups' && isGroupMeetingsPath) {
-      return false;
-    }
-    return location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
-  });
+  const activeIndex = navItems.findIndex((item) => isNavItemActive(item.to, location.pathname));
 
   const isHoveringOther = hoveredIndex !== null && hoveredIndex !== activeIndex;
   const targetIndex = hoveredIndex !== null ? hoveredIndex : activeIndex;
@@ -293,16 +292,7 @@ export function Header() {
         {/* Hàng 2 & 3: Lưới 6 module điều hướng (Lưới 2 hàng × 3 cột) */}
         <nav aria-label="Thanh điều hướng di động" className="my-3 grid grid-cols-3 gap-1.5">
           {navItems.map((item) => {
-            const isActive =
-              item.to === '/meetings'
-                ? location.pathname === '/meetings' ||
-                  location.pathname.startsWith('/meetings/') ||
-                  isGroupMeetingsPath
-                : item.to === '/groups' && isGroupMeetingsPath
-                  ? false
-                  : location.pathname === item.to ||
-                    (item.to === '/calendar' && location.pathname === '/') ||
-                    location.pathname.startsWith(`${item.to}/`);
+            const isActive = isNavItemActive(item.to, location.pathname);
 
             return (
               <Link
@@ -324,14 +314,19 @@ export function Header() {
           })}
         </nav>
 
-        {/* Hàng 4: Thông tin hồ sơ người dùng ở đáy card (Mock user tạm thời trước khi TV1 triển khai Auth) */}
-        <div className="flex items-center justify-between border-t border-brand-bg pt-2.5 px-0.5 text-[13px]">
-          <span className="font-sans font-medium text-brand-muted">{userName}</span>
+        {/* Hàng 4: Thông tin hồ sơ người dùng ở đáy card */}
+        <div className="flex items-center justify-between gap-2 border-t border-brand-bg pt-2.5 px-0.5 text-[13px]">
+          <span
+            title={userName}
+            className="min-w-0 flex-1 truncate font-sans font-medium text-brand-muted"
+          >
+            {userName}
+          </span>
           <Link
             to="/profile"
             aria-label="Hồ sơ cá nhân"
             title={`Hồ sơ cá nhân (${userName})`}
-            className="font-sans font-semibold text-brand-primary hover:text-brand-hover inline-flex items-center space-x-1 focus:outline-none"
+            className="shrink-0 font-sans font-semibold text-brand-primary hover:text-brand-hover inline-flex items-center space-x-1 focus:outline-none"
           >
             <span>Hồ sơ cá nhân</span>
             <span aria-hidden="true" className="text-sm font-bold">
@@ -462,16 +457,16 @@ export function Header() {
             to="/profile"
             aria-label="Hồ sơ người dùng"
             title={`Hồ sơ người dùng (${userName})`}
-            className="flex items-center space-x-2 rounded-2xl border border-brand-surface bg-white p-1 xl:py-1.5 xl:pl-2 xl:pr-3.5 shadow-sm hover:bg-brand-surface/40 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+            className="flex min-w-0 xl:max-w-[200px] items-center space-x-2 rounded-2xl border border-brand-surface bg-white p-1 xl:py-1.5 xl:pl-2 xl:pr-3.5 shadow-sm hover:bg-brand-surface/40 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
           >
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-surface font-heading text-xs font-bold text-brand-primary">
               {userInitials}
             </div>
-            <div className="hidden xl:block text-left">
-              <p className="font-sans text-[13px] font-bold leading-tight text-brand-navy">
+            <div className="hidden xl:block min-w-0 flex-1 text-left">
+              <p className="truncate font-sans text-[13px] font-bold leading-tight text-brand-navy">
                 {userName}
               </p>
-              <p className="font-sans text-[11px] font-normal leading-tight text-brand-muted">
+              <p className="truncate font-sans text-[11px] font-normal leading-tight text-brand-muted">
                 Hồ sơ cá nhân
               </p>
             </div>
