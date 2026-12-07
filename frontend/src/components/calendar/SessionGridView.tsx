@@ -187,6 +187,9 @@ export function SessionGridView({
                             {entry.item.hasOverlap && (
                               <span className={`shrink-0 ${OVERLAP_BADGE_CLASS}`}>Trùng</span>
                             )}
+                            {entry.item.needsReschedule && (
+                              <span className={`shrink-0 ${OVERLAP_BADGE_CLASS}`}>Cần xếp lại</span>
+                            )}
                           </div>
                           <div
                             className={[

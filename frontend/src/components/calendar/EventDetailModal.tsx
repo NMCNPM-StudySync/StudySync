@@ -272,6 +272,7 @@ function TaskCenteredModal({
   const [isDone, setIsDone] = useState<boolean>(item?.isDone ?? false);
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [currentTime] = useState<number>(() => Date.now());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
     title?: string;
@@ -282,6 +283,10 @@ function TaskCenteredModal({
   const normalizedTitle = normalizeTitleNfc(title);
   const titleLength = countTitleCodePoints(title);
   const parsedDuration = parseTaskDurationInputToMinutes(durationInput);
+  const parsedDraftDueIso = parseVietnamDeadlineTextToIsoUtc(deadlineText);
+  const isPastDueInput = Boolean(
+    !isDone && parsedDraftDueIso && new Date(parsedDraftDueIso).getTime() < currentTime,
+  );
 
   const handleStepDuration = (deltaMinutes: number) => {
     const baseMinutes = parsedDuration.ok ? parsedDuration.minutes : DEFAULT_TASK_DURATION_MINUTES;
@@ -525,6 +530,11 @@ function TaskCenteredModal({
             <p className="text-xs text-brand-muted">Giờ Việt Nam (UTC+7).</p>
             {fieldErrors.deadline && (
               <p className="text-xs font-semibold text-brand-alertText">{fieldErrors.deadline}</p>
+            )}
+            {isPastDueInput && !item?.isOverdue && (
+              <p className="mt-1 rounded-lg border border-brand-alertText/20 bg-brand-alert px-3 py-2 text-xs text-brand-alertText">
+                ⚠ Hạn chót đã qua thời điểm hiện tại. Hệ thống vẫn cho phép lưu và đánh dấu quá hạn.
+              </p>
             )}
           </div>
 

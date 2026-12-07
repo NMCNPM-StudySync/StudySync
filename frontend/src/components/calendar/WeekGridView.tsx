@@ -485,9 +485,11 @@ export function WeekGridView({
                             entry.isOutsideGridHours ? 'border-dashed' : '',
                             entry.item.hasOverlap
                               ? 'ring-1 ring-brand-warningText/70'
-                              : isOverlappingCluster
-                                ? 'ring-1 ring-brand-surfaceCard/90'
-                                : '',
+                              : entry.item.needsReschedule
+                                ? 'ring-1 ring-brand-alertText/70'
+                                : isOverlappingCluster
+                                  ? 'ring-1 ring-brand-surfaceCard/90'
+                                  : '',
                             entry.item.isDone ? 'opacity-70' : '',
                           ]
                             .filter(Boolean)
@@ -499,6 +501,14 @@ export function WeekGridView({
                               aria-label="Trùng giờ"
                             >
                               Trùng
+                            </span>
+                          )}
+                          {entry.item.needsReschedule && entry.totalColumns > 1 && (
+                            <span
+                              className={`mb-0.5 inline-block self-start ${OVERLAP_BADGE_CLASS}`}
+                              aria-label="Cần xếp lại"
+                            >
+                              Cần xếp lại
                             </span>
                           )}
                           <div className="flex min-w-0 w-full items-start justify-between gap-1">
@@ -519,6 +529,14 @@ export function WeekGridView({
                                 aria-label="Trùng giờ"
                               >
                                 Trùng
+                              </span>
+                            )}
+                            {entry.item.needsReschedule && entry.totalColumns === 1 && (
+                              <span
+                                className={`shrink-0 ${OVERLAP_BADGE_CLASS}`}
+                                aria-label="Cần xếp lại"
+                              >
+                                Cần xếp lại
                               </span>
                             )}
                           </div>
