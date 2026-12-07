@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   countTitleCodePoints,
+  extractSourceLineSnippet,
   formatFileSizeVietnamese,
   formatTaskDurationHours,
   MAX_IMPORT_FILE_SIZE_BYTES,
   normalizeTitleNfc,
   parseTaskDurationInputToMinutes,
   stripInternalRuleCodes,
+  validateCalendarFileBeforeUpload,
   validateIcsFileBeforeUpload,
 } from '../../src/utils/calendar-import';
 
@@ -138,5 +140,51 @@ describe('calendar-import utilities', () => {
     expect(formatFileSizeVietnamese(512)).toBe('512 B');
     expect(formatFileSizeVietnamese(248 * 1024)).toBe('248 KB');
     expect(formatFileSizeVietnamese(5 * 1024 * 1024)).toBe('5,00 MB');
+  });
+
+  it('kiểm tra hợp lệ cho cả tệp .ics và .csv kèm giới hạn biên 5 MB', () => {
+    expect(
+      validateCalendarFileBeforeUpload({
+        name: 'tkb_sample.ics',
+        size: MAX_IMPORT_FILE_SIZE_BYTES - 1,
+      }),
+    ).toEqual({ ok: true, format: 'ics' });
+
+    expect(
+      validateCalendarFileBeforeUpload({
+        name: 'TKB_SAMPLE.CSV',
+        size: MAX_IMPORT_FILE_SIZE_BYTES,
+      }),
+    ).toEqual({ ok: true, format: 'csv' });
+
+    const oversizedCsv = validateCalendarFileBeforeUpload({
+      name: 'tkb_sample.csv',
+      size: MAX_IMPORT_FILE_SIZE_BYTES + 1,
+    });
+    expect(oversizedCsv.ok).toBe(false);
+    if (!oversizedCsv.ok) {
+      expect(oversizedCsv.code).toBe('FILE_TOO_LARGE');
+      expect(oversizedCsv.message).not.toMatch(/BR-\d+/i);
+    }
+
+    for (const invalidName of ['tkb.pdf', 'tkb.xlsx', 'tkb.txt', 'khong-duoi']) {
+      const invalidExt = validateCalendarFileBeforeUpload({ name: invalidName, size: 2048 });
+      expect(invalidExt.ok).toBe(false);
+      if (!invalidExt.ok) {
+        expect(invalidExt.code).toBe('INVALID_EXTENSION');
+        expect(invalidExt.message).not.toMatch(/BR-\d+/i);
+      }
+    }
+  });
+
+  it('trích xuất đoạn nội dung dòng gốc chính xác theo chỉ số dòng 1-based', () => {
+    const lines = ['\uFEFFMã môn,Tên môn học', '   ', 'SUMMARY:Giải tích', 'X'.repeat(90)];
+    expect(extractSourceLineSnippet(lines, 1)).toBe('Mã môn,Tên môn học');
+    expect(extractSourceLineSnippet(lines, 2)).toBe('(Dòng trống)');
+    expect(extractSourceLineSnippet(lines, 3)).toBe('SUMMARY:Giải tích');
+    expect(extractSourceLineSnippet(lines, 4, 20)).toBe(`${'X'.repeat(20)}...`);
+    expect(extractSourceLineSnippet(lines, 0)).toBeNull();
+    expect(extractSourceLineSnippet(lines, 99)).toBeNull();
+    expect(extractSourceLineSnippet(lines, undefined)).toBeNull();
   });
 });
