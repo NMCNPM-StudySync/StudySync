@@ -25,6 +25,7 @@ import {
 } from '../../utils/vietnam-time';
 import { formatVnTime } from '../../utils/calendar-layout';
 import { Button } from '../ui';
+import { isSafeHttpUrl } from '../../utils/meetings-helpers';
 
 export type CalendarModalState =
   | { kind: 'item'; item: CalendarGridItem }
@@ -45,6 +46,7 @@ interface EventDetailModalProps {
   onClose: () => void;
   onChangeModalState: (next: CalendarModalState) => void;
   onSaved: (notice?: string, tone?: NoticeTone) => void;
+  onOpenMeetingGroup?: (groupId: string) => void;
 }
 
 const PRIORITY_OPTIONS: Array<{ key: TaskPriority; label: string }> = [
@@ -376,6 +378,7 @@ function TaskCenteredModal({
       await calendarApi.deleteTask(resolveRawId(item));
       onSaved(`Đã xóa việc "${item.title}".`);
     } catch (err: unknown) {
+      setConfirmDelete(false);
       setErrorMsg(extractErrorMessage(err, 'Không thể xóa việc cần làm. Vui lòng thử lại.'));
     } finally {
       setIsSubmitting(false);
@@ -895,6 +898,7 @@ function FixedEventCenteredModal({
         );
       }
     } catch (err: unknown) {
+      setConfirmAction(null);
       setErrorMsg(extractErrorMessage(err, 'Không thể lưu sự kiện. Vui lòng thử lại.'));
     } finally {
       setIsSubmitting(false);
@@ -926,6 +930,7 @@ function FixedEventCenteredModal({
           : `Đã xóa sự kiện "${item.title}".`,
       );
     } catch (err: unknown) {
+      setConfirmAction(null);
       setErrorMsg(extractErrorMessage(err, 'Không thể xóa sự kiện. Vui lòng thử lại.'));
     } finally {
       setIsSubmitting(false);
@@ -1271,8 +1276,8 @@ function FixedEventCenteredModal({
             message={
               item.isRecurring
                 ? item.recurringTotalCount !== undefined
-                  ? `Sự kiện "${item.title}" thuộc chuỗi lặp gồm ${item.recurringTotalCount} buổi. Chọn "Cả chuỗi" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
-                  : `Sự kiện "${item.title}" thuộc một chuỗi lặp hằng tuần. Chọn "Cả chuỗi" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
+                  ? `Sự kiện "${item.title}" thuộc chuỗi lặp gồm ${item.recurringTotalCount} buổi. Chọn "Xóa toàn bộ chuỗi lặp" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
+                  : `Sự kiện "${item.title}" thuộc một chuỗi lặp hằng tuần. Chọn "Xóa toàn bộ chuỗi lặp" sẽ xóa toàn bộ các buổi trong chuỗi (gồm cả các buổi đã qua).`
                 : `Bạn có chắc chắn muốn xóa sự kiện "${item.title}"? Thao tác này không thể hoàn tác.`
             }
           >
@@ -1292,7 +1297,7 @@ function FixedEventCenteredModal({
                   disabled={isSubmitting}
                   onClick={() => void executeDelete('single')}
                 >
-                  Chỉ buổi này
+                  Chỉ xóa buổi này
                 </Button>
                 <Button
                   variant="danger"
@@ -1301,8 +1306,8 @@ function FixedEventCenteredModal({
                   onClick={() => void executeDelete('all')}
                 >
                   {item.recurringTotalCount !== undefined
-                    ? `Cả chuỗi (${item.recurringTotalCount} buổi)`
-                    : 'Cả chuỗi'}
+                    ? `Xóa toàn bộ chuỗi lặp (${item.recurringTotalCount} buổi)`
+                    : 'Xóa toàn bộ chuỗi lặp'}
                 </Button>
               </>
             ) : (
@@ -1354,6 +1359,131 @@ function FixedEventCenteredModal({
   );
 }
 
+function GroupMeetingDetailModal({
+  item,
+  onClose,
+  onOpenMeetingGroup,
+}: {
+  item: CalendarGridItem;
+  onClose: () => void;
+  onOpenMeetingGroup?: (groupId: string) => void;
+}) {
+  const info = item.meetingInfo;
+  if (!info) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="event-detail-title"
+    >
+      <div
+        className="fixed inset-0 bg-brand-navy/45 backdrop-blur-[1px] transition-opacity"
+        aria-hidden="true"
+        onClick={onClose}
+      />
+
+      <div className="relative z-10 flex w-full max-w-[500px] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
+        <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-5 py-4">
+          <div>
+            <h2
+              id="event-detail-title"
+              className="font-heading text-[17px] font-bold leading-snug text-brand-navy"
+            >
+              Cuộc họp nhóm: {item.title}
+            </h2>
+            <p className="mt-0.5 text-xs text-brand-muted">
+              {info.groupName} ·{' '}
+              {info.role === 'organizer' ? 'Người tổ chức họp' : 'Đã xác nhận tham gia'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng chi tiết sự kiện"
+            className="rounded-lg p-1 text-brand-primary hover:bg-brand-bg hover:text-brand-hover transition-colors cursor-pointer shrink-0"
+          >
+            <svg
+              className="h-5 w-5"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path d="M6 6l8 8M14 6l-8 8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="space-y-3 px-5 py-4 text-sm">
+          <div className="rounded-xl bg-brand-bg/70 px-4 py-3 space-y-1">
+            <p className="text-xs font-bold uppercase tracking-wide text-brand-muted">Thời gian</p>
+            <p className="text-sm font-bold text-brand-primary">
+              {toVietnamDateString(item.startsAt)} · {formatVnTime(item.startsAt)}–
+              {formatVnTime(item.endsAt)} (UTC+7)
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-brand-navy">Người tổ chức</p>
+            <p className="text-sm text-brand-slate">{info.organizerDisplayName}</p>
+          </div>
+
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-brand-navy">Địa điểm / Đường dẫn họp trực tuyến</p>
+            {item.location && isSafeHttpUrl(item.location) ? (
+              <a
+                href={item.location.trim()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-semibold text-brand-primary underline break-all hover:text-brand-hover"
+              >
+                {item.location.trim()}
+              </a>
+            ) : (
+              <p className="text-sm text-brand-slate">
+                {item.location || 'Chưa cập nhật địa điểm hoặc đường dẫn họp'}
+              </p>
+            )}
+          </div>
+
+          {item.notes && (
+            <div className="space-y-1">
+              <p className="text-xs font-bold text-brand-navy">Ghi chú</p>
+              <p className="text-sm text-brand-slate">{item.notes}</p>
+            </div>
+          )}
+
+          {item.hasOverlap && (
+            <div
+              role="alert"
+              className="rounded-xl bg-brand-warning px-4 py-2.5 text-xs font-semibold text-brand-warningText"
+            >
+              Cuộc họp này trùng khung giờ với một sự kiện khác trên lịch cá nhân của bạn.
+            </div>
+          )}
+
+          <p className="text-xs text-brand-muted">
+            Để thay đổi phản hồi tham gia, hãy mở trang Họp nhóm của nhóm này.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-end gap-2.5 border-t border-brand-borderDefault/60 bg-brand-bg/45 px-5 py-3.5">
+          {onOpenMeetingGroup && (
+            <Button variant="primary" size="sm" onClick={() => onOpenMeetingGroup(info.groupId)}>
+              Xem trong Họp nhóm
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" onClick={onClose}>
+            Đóng
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function EventDetailModal({
   modalState,
   overlappingItems = [],
@@ -1361,6 +1491,7 @@ export function EventDetailModal({
   onClose,
   onChangeModalState,
   onSaved,
+  onOpenMeetingGroup,
 }: EventDetailModalProps) {
   useEffect(() => {
     if (!modalState) return;
@@ -1417,6 +1548,17 @@ export function EventDetailModal({
         onClose={onClose}
         onSwitchTab={() => undefined}
         onSaved={onSaved}
+      />
+    );
+  }
+
+  if (item.meetingInfo) {
+    return (
+      <GroupMeetingDetailModal
+        key={`item-meeting-${item.id}`}
+        item={item}
+        onClose={onClose}
+        onOpenMeetingGroup={onOpenMeetingGroup}
       />
     );
   }

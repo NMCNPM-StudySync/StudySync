@@ -347,7 +347,7 @@ npx playwright test
 
 Dòng không hợp lệ gồm: thiếu tên sự kiện (`SUMMARY` hoặc `Tên môn học`), thiếu giờ bắt đầu (`DTSTART` hoặc `Giờ bắt đầu`), thiếu định danh `UID` (với `.ics`), thiếu cả `DTEND` lẫn `DURATION`, giờ kết thúc không sau giờ bắt đầu (`endsAt <= startsAt`), `TZID` không nhận diện được, sai định dạng ngày giờ (như ngày `31/02`, `31/04`), thứ trong tuần không hợp lệ, ngày kết thúc trước ngày bắt đầu, tệp không đúng mã hóa UTF-8, tệp không có sự kiện nào, hoặc tên sự kiện vượt quá 200 ký tự.
 
-> **Điểm cần xác nhận thống nhất với Hưng (TV2) trước khi chạy test `TS-36g` (Sheets `TC-09`):** Với trường hợp tải tệp sai phần mở rộng (ví dụ `.txt`, `.xlsx`), Báo cáo M2 (mục 2.8, 2.13, U014 4b, U015 4b) và Google Sheets (`TC-09`) quy định trả `422 FILE_INVALID` ("Tệp không đúng định dạng hoặc tệp rỗng"), trong khi bảng lỗi `docs/api.md` (TV2) đang ghi `400 VALIDATION_ERROR` cho sai đuôi mở rộng. Cần chốt thống nhất một mã (ưu tiên `422 FILE_INVALID` theo M2 đã nộp giảng viên) để đồng bộ `api.md` và test.
+> **Đã thống nhất cho `TS-36g` (Sheets `TC-09`):** Với trường hợp tải tệp sai phần mở rộng (ví dụ `.pdf`, `.txt`, `.xlsx`), hệ thống thống nhất trả `422 FILE_INVALID` kèm mảng `details` bỏ trống trường `line`, đồng bộ giữa Báo cáo M2 (mục 2.8, 2.13, U014 4b, U015 4b), `docs/api.md`, backend và bộ kiểm thử.
 
 **Bảng 6.6: Ma trận test case cho quy định BR-06**
 
@@ -366,7 +366,7 @@ Dòng không hợp lệ gồm: thiếu tên sự kiện (`SUMMARY` hoặc `Tên 
 | TS-36d | TC-126 | Integration `[API - Supertest]` | Tệp .ics có RRULE vượt trần 150 buổi / 24 tuần | VEVENT có `RRULE` lặp 200 lần | Hệ thống áp trần an toàn, chỉ bung tối đa 150 buổi vào `fixed_events`; trả về HTTP 200 |
 | TS-36e | TC-127 | Integration `[API - Supertest]` | Tệp .ics có thuộc tính EXDATE | VEVENT có `RRULE` kèm `EXDATE` loại trừ 2 buổi nghỉ lễ | Các buổi nằm trong `EXDATE` không được tạo trong `fixed_events` |
 | TS-36f | TC-128 | Integration `[API - Supertest]` | Sự kiện cả ngày (`VALUE=DATE`) trong tệp .ics | VEVENT có `DTSTART;VALUE=DATE` | Tự mở rộng thành `[00:00:00.000, 23:59:59.999]` giờ VN, chuyển sang UTC, gán `kind = "other"` |
-| TS-36g | TC-09, TC-10 | Unit / Integration | Tệp tải lên sai định dạng cấu trúc hoặc sai phần mở rộng (`.txt`, `.xlsx`) | Tải tệp văn bản không phải chuẩn RFC 5545 / CSV | Từ chối toàn bộ tệp (HTTP 422 `FILE_INVALID` theo M2 / hoặc 400 sau khi chốt với TV2), không có trường `line` |
+| TS-36g | TC-09, TC-10 | Unit / Integration | Tệp tải lên sai định dạng cấu trúc hoặc sai phần mở rộng (`.pdf`, `.txt`, `.xlsx`) | Tải tệp văn bản không phải chuẩn RFC 5545 / CSV | Từ chối toàn bộ tệp (HTTP 422 `FILE_INVALID`), không có trường `line` |
 | TS-36h | TC-28 | Integration `[API - Supertest]` | *(Hoãn cùng US-16 - Could)* Ảnh chụp thời khóa biểu không nhận ra sự kiện nào | Tải lên tệp ảnh `.png` mờ/không chứa lịch học | HTTP 422 `FILE_INVALID`, lỗi cấp tệp không có trường `line` |
 | TS-37a | TC-14 | Unit `[Unit - Vitest]` | Tệp có đúng 20 dòng lỗi (biên trên của mảng `details`) | Gọi `CsvParser.parse` với nội dung `.csv` có 25 dòng, trong đó có đúng 20 dòng lỗi | Trả lỗi `FILE_INVALID`, `details` trả đủ 20 phần tử, `totalErrors = 20` |
 | TS-37b | TC-15 | Unit `[Unit - Vitest]` | Tệp có 21 dòng lỗi (vượt biên 1 lỗi) | Gọi `CsvParser.parse` với nội dung `.csv` có 21 dòng lỗi | Trả lỗi `FILE_INVALID`, `details` cắt đúng 20 phần tử đầu tiên, `totalErrors = 21` |

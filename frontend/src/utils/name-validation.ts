@@ -4,6 +4,7 @@
  */
 export const GROUP_NAME_MAX_LENGTH = 100;
 export const DISPLAY_NAME_MAX_LENGTH = 100;
+export const KANBAN_CARD_TITLE_MAX_LENGTH = 200;
 
 export function normalizeName(raw: string): string {
   return raw.normalize('NFC').trim();

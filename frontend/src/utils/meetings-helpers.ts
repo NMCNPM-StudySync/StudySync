@@ -247,3 +247,14 @@ export function splitUpcomingAndHistoryProposals(
   }
   return { upcoming, history };
 }
+
+/** Kiểm tra chuỗi có phải đường dẫn HTTP/HTTPS hợp lệ (dùng hiển thị link Google Meet an toàn). */
+export function isSafeHttpUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}

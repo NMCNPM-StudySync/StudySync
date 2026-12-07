@@ -1,9 +1,9 @@
 /**
  * Trang Bảng Kanban Công việc Nhóm (Kanban Board Page)
  *
- * Hiện thực hóa theo Issue #142, docs/api.md, Figma Node 16:2 và Mục 6.2.5 M3
+ * Hiện thực hóa theo Issue #142, #197, docs/api.md, Figma Node 16:2 và Mục 6.2.5 M3
  * Đường dẫn: /groups/:groupId/kanban (hoặc /kanban)
- * Issue #142 — Người viết: Kiên (tkien-ngdinh)
+ * Issue #142, #197 — Người viết: Kiên (tkien-ngdinh)
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -15,10 +15,13 @@ import type {
   KanbanCard,
   KanbanStatus,
   KanbanFilterType,
+  KanbanStatusFilter,
   GroupMemberSummary,
+  GroupSummary,
   CreateCardPayload,
   UpdateCardPayload,
 } from '../../types/kanban';
+import { normalizeName } from '../../utils/name-validation';
 import { Button } from '../../components/ui/Button';
 import { KanbanHeader } from './components/KanbanHeader';
 import { KanbanFilterBar } from './components/KanbanFilterBar';
@@ -34,6 +37,33 @@ interface ToastMessage {
   message: string;
 }
 
+const STATUS_LABELS: Record<KanbanStatus, string> = {
+  todo: 'Cần làm',
+  in_progress: 'Đang làm',
+  done: 'Đã xong',
+};
+
+/** Sắp xếp các thẻ trong từng cột theo đúng đặc tả: dueAt ASC, createdAt ASC, id ASC */
+function sortCardsDeterministically(cardsToSort: KanbanCard[]): KanbanCard[] {
+  return [...cardsToSort].sort((a, b) => {
+    const dueA = new Date(a.dueAt).getTime();
+    const dueB = new Date(b.dueAt).getTime();
+    if (dueA !== dueB) return dueA - dueB;
+
+    const createdA = new Date(a.createdAt).getTime();
+    const createdB = new Date(b.createdAt).getTime();
+    if (createdA !== createdB) return createdA - createdB;
+
+    return a.id.localeCompare(b.id);
+  });
+}
+
+function upsertCardInList(list: KanbanCard[], card: KanbanCard): KanbanCard[] {
+  const exists = list.some((c) => c.id === card.id);
+  const next = exists ? list.map((c) => (c.id === card.id ? card : c)) : [card, ...list];
+  return sortCardsDeterministically(next);
+}
+
 export function KanbanPage() {
   const { groupId: paramGroupId } = useParams<{ groupId?: string }>();
   const navigate = useNavigate();
@@ -43,27 +73,30 @@ export function KanbanPage() {
 
   // Quản lý groupId và trạng thái nhóm
   const [activeGroupId, setActiveGroupId] = useState<string | null>(paramGroupId || null);
+  const [userGroups, setUserGroups] = useState<GroupSummary[]>([]);
   const [hasNoGroups, setHasNoGroups] = useState(false);
   const [reloadCounter, setReloadCounter] = useState(0);
 
-  // Dữ liệu chính
-  const [cards, setCards] = useState<KanbanCard[]>([]);
+  // Dữ liệu chính: giữ nguyên allCards để badge tổng & bộ đếm nhanh luôn chính xác khi lọc
+  const [allCards, setAllCards] = useState<KanbanCard[]>([]);
+  const [assigneeCards, setAssigneeCards] = useState<KanbanCard[] | null>(null);
   const [members, setMembers] = useState<GroupMemberSummary[]>([]);
   const [groupName, setGroupName] = useState<string>('');
   const [isLeader, setIsLeader] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Bộ lọc
+  // Bộ lọc (U044 + Issue #197)
   const [filterType, setFilterType] = useState<KanbanFilterType>('all');
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>('');
+  const [selectedStatus, setSelectedStatus] = useState<KanbanStatusFilter>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const filterReqIdRef = useRef(0);
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedCardForEdit, setSelectedCardForEdit] = useState<KanbanCard | null>(null);
   const [cardToDelete, setCardToDelete] = useState<KanbanCard | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // Toast notifications & cleanup timeout (B4)
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -99,38 +132,36 @@ export function KanbanPage() {
     };
   }, []);
 
-  // Sắp xếp các thẻ trong từng cột theo đúng đặc tả: dueAt ASC, createdAt ASC, id ASC
-  const sortCardsDeterministically = useCallback((cardsToSort: KanbanCard[]): KanbanCard[] => {
-    return [...cardsToSort].sort((a, b) => {
-      const dueA = new Date(a.dueAt).getTime();
-      const dueB = new Date(b.dueAt).getTime();
-      if (dueA !== dueB) return dueA - dueB;
-
-      const createdA = new Date(a.createdAt).getTime();
-      const createdB = new Date(b.createdAt).getTime();
-      if (createdA !== createdB) return createdA - createdB;
-
-      return a.id.localeCompare(b.id);
-    });
-  }, []);
-
   // Xác định groupId và tải dữ liệu chính (A1, A2, A3, A4)
   useEffect(() => {
     let ignore = false;
 
     async function initializeAndLoad() {
+      filterReqIdRef.current += 1;
       setIsLoading(true);
       setErrorMessage(null);
+      setGroupName('');
+      setMembers([]);
+      setIsLeader(false);
+      setAllCards([]);
+      setFilterType('all');
+      setSelectedAssigneeId('');
+      setSelectedStatus('all');
+      setSearchQuery('');
+      setAssigneeCards(null);
+      setSelectedCardForEdit(null);
+      setCardToDelete(null);
 
       let targetGroupId = paramGroupId;
 
-      // Xử lý truy cập route /kanban không kèm groupId (A2)
+      // Xử lý truy cập route /kanban không kèm groupId (A2), tránh gọi trùng GET /groups
       if (!targetGroupId) {
         try {
           const userGroupsRes = await kanbanService.getUserGroups();
-          const userGroups = userGroupsRes.data?.groups || [];
+          const groups = userGroupsRes.data?.groups || [];
+          if (!ignore) setUserGroups(groups);
 
-          if (userGroups.length === 0) {
+          if (groups.length === 0) {
             if (!ignore) {
               setHasNoGroups(true);
               setIsLoading(false);
@@ -138,7 +169,7 @@ export function KanbanPage() {
             return;
           }
 
-          const firstGroup = userGroups[0];
+          const firstGroup = groups[0];
           if (!firstGroup) return;
           targetGroupId = firstGroup.id;
           if (!ignore) {
@@ -165,21 +196,24 @@ export function KanbanPage() {
       if (!targetGroupId) return;
 
       try {
-        const [cardsRes, groupData] = await Promise.all([
+        const [cardsRes, groupData, groupsRes] = await Promise.all([
           kanbanService.getCards(targetGroupId),
           kanbanService.getGroupDetails(targetGroupId).catch(() => null),
+          paramGroupId ? kanbanService.getUserGroups().catch(() => null) : Promise.resolve(null),
         ]);
 
         if (!ignore) {
           const sorted = sortCardsDeterministically(cardsRes.data.cards || []);
-          setCards(sorted);
+          setAllCards(sorted);
+
+          if (groupsRes?.data?.groups) {
+            setUserGroups(groupsRes.data.groups);
+          }
 
           if (groupData) {
             if (groupData.name) setGroupName(groupData.name);
             setIsLeader(Boolean(groupData.myRole === 'leader' || groupData.role === 'leader'));
-            if (groupData.members && groupData.members.length > 0) {
-              setMembers(groupData.members);
-            }
+            setMembers(groupData.members || []);
           } else {
             showToast(
               'Không thể tải đầy đủ thông tin nhóm học tập và danh sách thành viên',
@@ -208,12 +242,13 @@ export function KanbanPage() {
 
     return () => {
       ignore = true;
+      filterReqIdRef.current += 1;
     };
-  }, [paramGroupId, reloadCounter, navigate, sortCardsDeterministically, showToast]);
+  }, [paramGroupId, reloadCounter, navigate, showToast]);
 
   const effectiveGroupId = activeGroupId || paramGroupId || '';
 
-  // Tổng hợp danh sách thành viên từ thẻ nếu API group chưa có
+  // Tổng hợp danh sách thành viên từ thẻ nếu API group chưa trả đủ members
   const displayMembers = useMemo(() => {
     if (members.length > 0) return members;
     const memberMap = new Map<string, GroupMemberSummary>();
@@ -226,7 +261,7 @@ export function KanbanPage() {
       });
     }
 
-    cards.forEach((c) => {
+    allCards.forEach((c) => {
       if (c.assignedToUserId && c.assignedToDisplayName && !memberMap.has(c.assignedToUserId)) {
         memberMap.set(c.assignedToUserId, {
           userId: c.assignedToUserId,
@@ -244,19 +279,60 @@ export function KanbanPage() {
     });
 
     return Array.from(memberMap.values());
-  }, [members, cards, currentUserId, user, isLeader]);
+  }, [members, allCards, currentUserId, user, isLeader]);
 
-  // Xử lý bộ lọc thẻ tránh race condition (B2)
+  // Làm mới toàn bộ dữ liệu bảng từ server (dùng khi gặp 404 hoặc bỏ lọc)
+  const refreshCards = useCallback(
+    async (assigneeOverride?: string) => {
+      if (!effectiveGroupId) return;
+      const targetAssignee = assigneeOverride !== undefined ? assigneeOverride : selectedAssigneeId;
+      const reqId = ++filterReqIdRef.current;
+      try {
+        const [allRes, filteredRes] = await Promise.all([
+          kanbanService.getCards(effectiveGroupId),
+          targetAssignee
+            ? kanbanService.getCards(effectiveGroupId, targetAssignee)
+            : Promise.resolve(null),
+        ]);
+        if (reqId === filterReqIdRef.current) {
+          setAllCards(sortCardsDeterministically(allRes.data.cards || []));
+          setAssigneeCards(
+            filteredRes ? sortCardsDeterministically(filteredRes.data.cards || []) : null,
+          );
+        }
+      } catch {
+        // Giữ nguyên dữ liệu hiện có nếu không thể đồng bộ lại
+      }
+    },
+    [effectiveGroupId, selectedAssigneeId],
+  );
+
+  // Xử lý lỗi 404 NOT_FOUND khi thẻ đã bị xóa bởi thành viên khác (U042 3c, U043 4a, U046 5a)
+  const handleNotFoundCard = useCallback(async () => {
+    setSelectedCardForEdit(null);
+    setCardToDelete(null);
+    showToast('Thẻ không còn tồn tại', 'error');
+    await refreshCards();
+  }, [refreshCards, showToast]);
+
+  // Xử lý bộ lọc theo thành viên tránh race condition (B2)
   const handleAssigneeFilterChange = async (newAssigneeId: string) => {
     setSelectedAssigneeId(newAssigneeId);
     setFilterType('all');
+    // Xóa ngay mảng assigneeCards cũ để fallback sang allCards khi đang tải hoặc khi lỗi API
+    setAssigneeCards(null);
     if (!effectiveGroupId) return;
+
+    if (!newAssigneeId) {
+      await refreshCards('');
+      return;
+    }
 
     const reqId = ++filterReqIdRef.current;
     try {
-      const res = await kanbanService.getCards(effectiveGroupId, newAssigneeId || undefined);
+      const res = await kanbanService.getCards(effectiveGroupId, newAssigneeId);
       if (reqId === filterReqIdRef.current) {
-        setCards(sortCardsDeterministically(res.data.cards || []));
+        setAssigneeCards(sortCardsDeterministically(res.data.cards || []));
       }
     } catch (err: unknown) {
       if (reqId === filterReqIdRef.current) {
@@ -268,29 +344,49 @@ export function KanbanPage() {
 
   const handleQuickFilterChange = async (newFilter: KanbanFilterType) => {
     setFilterType(newFilter);
-    if (selectedAssigneeId && effectiveGroupId) {
+    if (selectedAssigneeId) {
       setSelectedAssigneeId('');
-      const reqId = ++filterReqIdRef.current;
-      try {
-        const res = await kanbanService.getCards(effectiveGroupId);
-        if (reqId === filterReqIdRef.current) {
-          setCards(sortCardsDeterministically(res.data.cards || []));
-        }
-      } catch (err: unknown) {
-        if (reqId === filterReqIdRef.current) {
-          const message =
-            err instanceof ApiError ? err.message : 'Không thể tải danh sách thẻ việc';
-          showToast(message, 'error');
-        }
-      }
+      setAssigneeCards(null);
+      await refreshCards('');
+    }
+  };
+
+  const handleClearFilters = async () => {
+    setFilterType('all');
+    setSelectedStatus('all');
+    setSearchQuery('');
+    if (selectedAssigneeId) {
+      setSelectedAssigneeId('');
+      setAssigneeCards(null);
+      await refreshCards('');
     }
   };
 
   const [currentTime] = useState(() => Date.now());
 
-  // Danh sách thẻ sau khi áp dụng filter hiển thị
+  const hasActiveFilters = Boolean(
+    filterType !== 'all' ||
+    selectedAssigneeId !== '' ||
+    selectedStatus !== 'all' ||
+    searchQuery.trim() !== '',
+  );
+
+  // Tập thẻ thuộc phạm vi thành viên đang chọn (trước khi lọc nhanh, trạng thái cột, từ khóa)
+  const assigneeScopedCards = useMemo(() => {
+    const base = selectedAssigneeId && assigneeCards !== null ? assigneeCards : allCards;
+
+    if (selectedAssigneeId === 'unassigned') {
+      return base.filter((c) => c.assignedToUserId === null);
+    }
+    if (selectedAssigneeId) {
+      return base.filter((c) => c.assignedToUserId === selectedAssigneeId);
+    }
+    return base;
+  }, [allCards, assigneeCards, selectedAssigneeId]);
+
+  // Danh sách thẻ sau khi áp dụng toàn bộ bộ lọc (thành viên, nhanh, trạng thái cột, từ khóa tiêu đề)
   const filteredCards = useMemo(() => {
-    let result = cards;
+    let result = assigneeScopedCards;
 
     if (filterType === 'my_cards' && currentUserId) {
       result = result.filter((c) => c.assignedToUserId === currentUserId);
@@ -300,25 +396,97 @@ export function KanbanPage() {
       );
     }
 
-    return result;
-  }, [cards, filterType, currentUserId, currentTime]);
+    if (selectedStatus !== 'all') {
+      result = result.filter((c) => c.status === selectedStatus);
+    }
 
-  // Thống kê số lượng cho filter bar
+    const normalizedQuery = normalizeName(searchQuery).toLocaleLowerCase('vi-VN');
+    if (normalizedQuery) {
+      result = result.filter((c) =>
+        normalizeName(c.title).toLocaleLowerCase('vi-VN').includes(normalizedQuery),
+      );
+    }
+
+    return result;
+  }, [assigneeScopedCards, filterType, selectedStatus, searchQuery, currentUserId, currentTime]);
+
+  // Thông báo trạng thái trống khi lọc không có thẻ (U044 2a, 2b & lọc kết hợp)
+  const emptyFilterMessage = useMemo(() => {
+    if (!hasActiveFilters || filteredCards.length > 0) return null;
+
+    if (selectedAssigneeId && assigneeScopedCards.length === 0) {
+      if (selectedAssigneeId === 'unassigned') {
+        return 'Không có thẻ nào chưa giao';
+      }
+      const targetMember = displayMembers.find((m) => m.userId === selectedAssigneeId);
+      return targetMember
+        ? `Chưa có thẻ nào được giao cho ${targetMember.displayName}`
+        : 'Chưa có thẻ nào được giao cho thành viên này';
+    }
+    if (searchQuery.trim()) {
+      return `Không tìm thấy thẻ nào khớp với "${searchQuery.trim()}"`;
+    }
+    if (filterType === 'my_cards' && selectedStatus === 'all') {
+      return 'Bạn chưa được giao thẻ công việc nào';
+    }
+    if (filterType === 'overdue' && selectedStatus === 'all') {
+      return 'Không có thẻ công việc nào quá hạn';
+    }
+    return 'Không có thẻ công việc nào phù hợp với bộ lọc hiện tại';
+  }, [
+    hasActiveFilters,
+    filteredCards.length,
+    selectedAssigneeId,
+    assigneeScopedCards.length,
+    displayMembers,
+    searchQuery,
+    filterType,
+    selectedStatus,
+  ]);
+
+  // Thống kê số lượng cho filter bar (luôn tính trên allCards của nhóm)
   const myCardsCount = useMemo(
-    () => (currentUserId ? cards.filter((c) => c.assignedToUserId === currentUserId).length : 0),
-    [cards, currentUserId],
+    () => (currentUserId ? allCards.filter((c) => c.assignedToUserId === currentUserId).length : 0),
+    [allCards, currentUserId],
+  );
+  const unassignedCount = useMemo(
+    () => allCards.filter((c) => c.assignedToUserId === null).length,
+    [allCards],
   );
   const overdueCount = useMemo(
     () =>
-      cards.filter((c) => c.status !== 'done' && new Date(c.dueAt).getTime() < currentTime).length,
-    [cards, currentTime],
+      allCards.filter((c) => c.status !== 'done' && new Date(c.dueAt).getTime() < currentTime)
+        .length,
+    [allCards, currentTime],
   );
 
-  // Thẻ đang được chọn chỉnh sửa lấy dữ liệu mới nhất từ mảng cards (tránh stale state)
+  // Thẻ đang được chọn chỉnh sửa lấy dữ liệu mới nhất từ mảng allCards (tránh stale state)
   const activeCardForEdit = useMemo(() => {
     if (!selectedCardForEdit) return null;
-    return cards.find((c) => c.id === selectedCardForEdit.id) ?? selectedCardForEdit;
-  }, [cards, selectedCardForEdit]);
+    return allCards.find((c) => c.id === selectedCardForEdit.id) ?? selectedCardForEdit;
+  }, [allCards, selectedCardForEdit]);
+
+  // Helper đồng bộ một thẻ sau mutation lên cả allCards, assigneeCards và selectedCardForEdit
+  const syncCardAcrossLists = useCallback(
+    (card: KanbanCard) => {
+      setAllCards((prev) => upsertCardInList(prev, card));
+      setAssigneeCards((prev) => {
+        if (prev === null) return null;
+        const matchesFilter =
+          selectedAssigneeId === 'unassigned'
+            ? card.assignedToUserId === null
+            : selectedAssigneeId
+              ? card.assignedToUserId === selectedAssigneeId
+              : true;
+        if (matchesFilter) {
+          return upsertCardInList(prev, card);
+        }
+        return prev.filter((c) => c.id !== card.id);
+      });
+      setSelectedCardForEdit((prev) => (prev && prev.id === card.id ? card : prev));
+    },
+    [selectedAssigneeId],
+  );
 
   // Tạo thẻ mới (US-29, U041)
   const handleCreateCard = async (payload: CreateCardPayload) => {
@@ -327,7 +495,10 @@ export function KanbanPage() {
       const res = await kanbanService.createCard(effectiveGroupId, payload);
       const newCard = res.data;
 
-      setCards((prev) => sortCardsDeterministically([newCard, ...prev]));
+      setAllCards((prev) => upsertCardInList(prev, newCard));
+      if (selectedAssigneeId === 'unassigned') {
+        setAssigneeCards((prev) => (prev ? upsertCardInList(prev, newCard) : prev));
+      }
 
       const hasOverdueWarning = res.warnings?.some((w) => w.code === 'DEADLINE_PASSED');
       if (hasOverdueWarning) {
@@ -345,17 +516,25 @@ export function KanbanPage() {
     }
   };
 
-  // Cập nhật tên và hạn chót thẻ (US-34, U046)
+  // Cập nhật tên và hạn chót thẻ với Optimistic UI & Rollback (US-34, U046)
   const handleUpdateCard = async (cardId: string, payload: UpdateCardPayload) => {
     if (!effectiveGroupId) return;
+    const previousCard = allCards.find((c) => c.id === cardId);
+
+    if (previousCard) {
+      const optimisticCard: KanbanCard = {
+        ...previousCard,
+        ...(payload.title !== undefined ? { title: payload.title } : {}),
+        ...(payload.dueAt !== undefined ? { dueAt: payload.dueAt } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      syncCardAcrossLists(optimisticCard);
+    }
+
     try {
       const res = await kanbanService.updateCard(effectiveGroupId, cardId, payload);
       const updatedCard = res.data;
-
-      setCards((prev) =>
-        sortCardsDeterministically(prev.map((c) => (c.id === cardId ? updatedCard : c))),
-      );
-      setSelectedCardForEdit((prev) => (prev && prev.id === cardId ? updatedCard : prev));
+      syncCardAcrossLists(updatedCard);
 
       const hasOverdueWarning = res.warnings?.some((w) => w.code === 'DEADLINE_PASSED');
       if (hasOverdueWarning) {
@@ -364,110 +543,123 @@ export function KanbanPage() {
         showToast('Đã cập nhật thông tin thẻ thành công', 'success');
       }
     } catch (err: unknown) {
-      const message = err instanceof ApiError ? err.message : 'Không thể cập nhật thông tin thẻ';
-      showToast(message, 'error');
+      if (previousCard) {
+        syncCardAcrossLists(previousCard);
+      }
+      if (err instanceof ApiError && err.isNotFound) {
+        await handleNotFoundCard();
+      } else {
+        const message = err instanceof ApiError ? err.message : 'Không thể cập nhật thông tin thẻ';
+        showToast(message, 'error');
+      }
       throw err;
     }
   };
 
-  // Chuyển cột trạng thái thẻ với OPTIMISTIC UI và Rollback riêng thẻ lỗi (B1)
+  // Chuyển cột trạng thái thẻ với Optimistic UI và Rollback riêng thẻ lỗi (B1)
   const handleStatusChange = async (cardId: string, targetStatus: KanbanStatus) => {
     if (!effectiveGroupId) return;
-    const targetCard = cards.find((c) => c.id === cardId);
+    const targetCard = allCards.find((c) => c.id === cardId);
     if (!targetCard || targetCard.status === targetStatus) return;
 
-    const previousStatus = targetCard.status;
+    const previousCard = targetCard;
 
     // Cập nhật ngay lập tức giao diện (Optimistic Update)
-    setCards((prev) =>
-      sortCardsDeterministically(
-        prev.map((c) =>
-          c.id === cardId ? { ...c, status: targetStatus, updatedAt: new Date().toISOString() } : c,
-        ),
-      ),
-    );
-    setSelectedCardForEdit((prev) =>
-      prev && prev.id === cardId
-        ? { ...prev, status: targetStatus, updatedAt: new Date().toISOString() }
-        : prev,
-    );
+    syncCardAcrossLists({
+      ...targetCard,
+      status: targetStatus,
+      updatedAt: new Date().toISOString(),
+    });
 
     try {
       const res = await kanbanService.updateStatus(effectiveGroupId, cardId, targetStatus);
-      // Đồng bộ lại với dữ liệu chính thức từ server
-      setCards((prev) =>
-        sortCardsDeterministically(prev.map((c) => (c.id === cardId ? res.data : c))),
-      );
-      setSelectedCardForEdit((prev) => (prev && prev.id === cardId ? res.data : prev));
-      showToast(
-        `Đã chuyển thẻ sang cột "${
-          targetStatus === 'todo'
-            ? 'Cần làm'
-            : targetStatus === 'in_progress'
-              ? 'Đang làm'
-              : 'Đã xong'
-        }"`,
-        'success',
-      );
+      syncCardAcrossLists(res.data);
+      showToast(`Đã chuyển thẻ sang cột "${STATUS_LABELS[targetStatus]}"`, 'success');
     } catch (err: unknown) {
       // Hoàn tác cục bộ đúng thẻ bị lỗi mà không làm ảnh hưởng các thẻ khác (B1)
-      setCards((prev) =>
-        sortCardsDeterministically(
-          prev.map((c) => (c.id === cardId ? { ...c, status: previousStatus } : c)),
-        ),
-      );
-      setSelectedCardForEdit((prev) =>
-        prev && prev.id === cardId ? { ...prev, status: previousStatus } : prev,
-      );
-      const message =
-        err instanceof ApiError ? err.message : 'Không thể chuyển trạng thái thẻ. Vui lòng thử lại';
-      showToast(message, 'error');
+      syncCardAcrossLists(previousCard);
+      if (err instanceof ApiError && err.isNotFound) {
+        await handleNotFoundCard();
+      } else {
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : 'Không thể chuyển trạng thái thẻ. Vui lòng thử lại';
+        showToast(message, 'error');
+      }
       throw err;
     }
   };
 
-  // Phân công thẻ (US-31, U043)
+  // Phân công thẻ với Optimistic UI & Rollback (US-31, U043)
   const handleAssignCard = async (cardId: string, targetUserId: string | null) => {
     if (!effectiveGroupId) return;
+    const previousCard = allCards.find((c) => c.id === cardId);
+
+    if (previousCard) {
+      const targetMember = targetUserId
+        ? displayMembers.find((m) => m.userId === targetUserId)
+        : null;
+      syncCardAcrossLists({
+        ...previousCard,
+        assignedToUserId: targetUserId,
+        assignedToDisplayName: targetUserId ? (targetMember?.displayName ?? 'Thành viên') : null,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
     try {
       const res = await kanbanService.assignCard(effectiveGroupId, cardId, targetUserId);
       const updatedCard = res.data;
-
-      setCards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
-      setSelectedCardForEdit((prev) => (prev && prev.id === cardId ? updatedCard : prev));
+      syncCardAcrossLists(updatedCard);
       showToast(
         targetUserId ? `Đã giao thẻ cho ${updatedCard.assignedToDisplayName}` : 'Đã bỏ giao thẻ',
         'success',
       );
     } catch (err: unknown) {
-      const message = err instanceof ApiError ? err.message : 'Không thể phân công thẻ';
-      showToast(message, 'error');
+      if (previousCard) {
+        syncCardAcrossLists(previousCard);
+      }
+      if (err instanceof ApiError && err.isNotFound) {
+        await handleNotFoundCard();
+      } else {
+        const message = err instanceof ApiError ? err.message : 'Không thể phân công thẻ';
+        showToast(message, 'error');
+      }
       throw err;
     }
   };
 
-  // Xóa thẻ (US-34, U046)
+  // Xóa thẻ với Optimistic UI & Rollback khi lỗi (US-34, U046)
   const handleConfirmDelete = async () => {
     if (!cardToDelete || !effectiveGroupId) return;
+    const targetCard = cardToDelete;
+
+    // Optimistic remove trên UI ngay sau khi người dùng xác nhận
+    setAllCards((prev) => prev.filter((c) => c.id !== targetCard.id));
+    setAssigneeCards((prev) => (prev ? prev.filter((c) => c.id !== targetCard.id) : null));
+    setCardToDelete(null);
+    setSelectedCardForEdit(null);
+
     try {
-      setIsDeleting(true);
-      await kanbanService.deleteCard(effectiveGroupId, cardToDelete.id);
-      setCards((prev) => prev.filter((c) => c.id !== cardToDelete.id));
-      showToast(`Đã xóa vĩnh viễn thẻ "${cardToDelete.title}"`, 'success');
-      setCardToDelete(null);
-      setSelectedCardForEdit(null);
+      await kanbanService.deleteCard(effectiveGroupId, targetCard.id);
+      showToast(`Đã xóa vĩnh viễn thẻ "${targetCard.title}"`, 'success');
     } catch (err: unknown) {
-      const message = err instanceof ApiError ? err.message : 'Không thể xóa thẻ';
-      showToast(message, 'error');
-    } finally {
-      setIsDeleting(false);
+      if (err instanceof ApiError && err.isNotFound) {
+        await handleNotFoundCard();
+      } else {
+        // Khôi phục thẻ đúng với bộ lọc hiện tại nếu API xóa thất bại
+        syncCardAcrossLists(targetCard);
+        const message = err instanceof ApiError ? err.message : 'Không thể xóa thẻ';
+        showToast(message, 'error');
+      }
     }
   };
 
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto px-4 sm:px-6 py-4">
       {/* Toast thông báo */}
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none">
+      <div className="fixed top-4 left-4 right-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-md sm:w-full pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -501,8 +693,15 @@ export function KanbanPage() {
       {/* Header Bảng Kanban */}
       <KanbanHeader
         groupName={groupName || 'Nhóm học tập'}
+        groups={userGroups}
+        activeGroupId={effectiveGroupId}
+        onSelectGroup={(nextGroupId) => {
+          if (nextGroupId && nextGroupId !== effectiveGroupId) {
+            navigate(`/groups/${nextGroupId}/kanban`);
+          }
+        }}
         memberCount={displayMembers.length}
-        totalCards={cards.length}
+        totalCards={allCards.length}
         onOpenCreateModal={() => setIsCreateModalOpen(true)}
       />
 
@@ -541,11 +740,18 @@ export function KanbanPage() {
           {/* Thanh lọc thẻ */}
           <KanbanFilterBar
             currentFilter={filterType}
-            onFilterChange={handleQuickFilterChange}
+            onFilterChange={(f) => void handleQuickFilterChange(f)}
             selectedAssigneeId={selectedAssigneeId}
-            onAssigneeFilterChange={handleAssigneeFilterChange}
-            totalCards={cards.length}
+            onAssigneeFilterChange={(id) => void handleAssigneeFilterChange(id)}
+            selectedStatus={selectedStatus}
+            onStatusFilterChange={setSelectedStatus}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onClearFilters={() => void handleClearFilters()}
+            hasActiveFilters={hasActiveFilters}
+            totalCards={allCards.length}
             myCardsCount={myCardsCount}
+            unassignedCount={unassignedCount}
             overdueCount={overdueCount}
             members={displayMembers}
           />
@@ -554,6 +760,9 @@ export function KanbanPage() {
           <KanbanBoard
             cards={filteredCards}
             currentUserId={currentUserId}
+            hasActiveFilters={hasActiveFilters}
+            emptyFilterMessage={emptyFilterMessage}
+            onClearFilters={() => void handleClearFilters()}
             onCardClick={(c) => setSelectedCardForEdit(c)}
             onStatusChange={handleStatusChange}
             onDropCard={handleStatusChange}
@@ -604,7 +813,6 @@ export function KanbanPage() {
         onClose={() => setCardToDelete(null)}
         onConfirm={handleConfirmDelete}
         cardTitle={cardToDelete?.title || ''}
-        isLoading={isDeleting}
       />
     </div>
   );

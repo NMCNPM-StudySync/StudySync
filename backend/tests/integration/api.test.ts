@@ -12,11 +12,13 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { closePool } from '../../src/config/db';
 import {
+  TEST_EMAIL_DOMAIN,
   cleanupTestData,
   closeTestPool,
   countFixedEventsOfUser,
   countGroupRows,
   expireInvitationLink,
+  getTestPool,
 } from './helpers/db';
 import {
   RUN_ID,
@@ -30,6 +32,7 @@ import {
   getInviteToken,
   getWeek,
   importFile,
+  joinGroup,
   planAndAccept,
   registerActor,
   registerActors,
@@ -314,6 +317,21 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
       expect(slot.endsAt <= task.dueAt).toBe(true); // trước hạn chót
     }
 
+    const range = { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN };
+    const plannedMinutes = saved.reduce(
+      (total, slot) => total + minutesBetween(slot.startsAt, slot.endsAt),
+      0,
+    );
+    const statsBefore = await as(u).get(withQuery('/api/statistics/weekly', range));
+    expectStatus(statsBefore, 200);
+    expect(statsBefore.body.data.totalMinutes).toBe(0);
+    expect(
+      statsBefore.body.data.days.reduce(
+        (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
+        0,
+      ),
+    ).toBe(plannedMinutes);
+
     const chosen = proposal.slots[0];
     const confirm = await as(u).post('/api/scheduler/confirm', {
       proposalId: proposal.id,
@@ -352,6 +370,17 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     // khung đã "Đã học" không báo lỡ được
     freezeAt(addMinutes(chosen.startsAt, 5));
     expectStatus(await as(u).post('/api/scheduler/completed-session', { slotId: chosen.id }), 200);
+    const statsAfter = await as(u).get(withQuery('/api/statistics/weekly', range));
+    expectStatus(statsAfter, 200);
+    const missedMinutes = minutesBetween(missed.startsAt, missed.endsAt);
+    const makeupMinutes = minutesBetween(chosen.startsAt, chosen.endsAt);
+    expect(statsAfter.body.data.totalMinutes).toBe(makeupMinutes);
+    expect(
+      statsAfter.body.data.days.reduce(
+        (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
+        0,
+      ),
+    ).toBe(plannedMinutes - missedMinutes + makeupMinutes);
     expectError(
       await as(u).post('/api/scheduler/missed-session', { slotId: chosen.id }),
       400,
@@ -539,6 +568,131 @@ describe('API-IT-04: nhóm 5 người tìm giờ họp chung, gửi lời mời,
     expect(own.body.data.members).toHaveLength(1);
     expect(own.body.data.members[0].userId).toBe(m4.id);
     expectAllTimesIsoUtcMs(detail.body);
+  });
+
+  it('đồng bộ cuộc họp nhóm lên GET /api/schedule/week (chấp nhận, từ chối, trùng giờ 2 chiều, đề xuất mới, rời/vào lại nhóm)', async () => {
+    freezeAt(T.MON_0000_VN);
+    const [leader, m1, m2] = await registerActors(['wk-leader', 'wk-m1', 'wk-m2']);
+    const group = await createGroupWithMembers(leader, [m1, m2], 'Nhóm lịch tuần họp');
+
+    // M1 có lớp học cố định Thứ Ba 09:00-11:00 giờ VN (02:00Z-04:00Z) để kiểm tra hasOverlap 2 chiều (B3)
+    const m1Class = await createFixedEvent(m1, 'Lớp riêng của M1', {
+      startsAt: '2030-01-08T02:00:00.000Z',
+      endsAt: '2030-01-08T04:00:00.000Z',
+    });
+
+    const getInvId = async (actor: typeof m1, proposalId: string): Promise<string> => {
+      const res = await as(actor).get('/api/users/me/meeting-invitations');
+      expectStatus(res, 200);
+      const found = (
+        res.body.data.invitations as Array<{ invitationId: string; proposalId: string }>
+      ).find((i) => i.proposalId === proposalId);
+      expect(found, `không thấy lời mời của ${actor.displayName} cho ${proposalId}`).toBeDefined();
+      return found!.invitationId;
+    };
+
+    const respondTo = (
+      actor: typeof m1,
+      proposalId: string,
+      invitationId: string,
+      response: 'accepted' | 'declined',
+    ) =>
+      as(actor).post(
+        `/api/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${invitationId}/respond`,
+        { response },
+      );
+
+    // 1. Tạo đề xuất P1 trùng khung với lớp học của M1
+    const p1Res = await as(leader).post(`/api/groups/${group.id}/meeting-proposals`, {
+      title: 'Họp đợt 1',
+      startsAt: '2030-01-08T03:00:00.000Z',
+      endsAt: '2030-01-08T04:00:00.000Z',
+      location: 'https://meet.google.com/it-sync',
+    });
+    expectStatus(p1Res, 201);
+    const p1Id = p1Res.body.data.id as string;
+
+    // Người tổ chức thấy ngay P1; M1 chưa chấp nhận nên chưa thấy và lớp học chưa báo trùng
+    const leaderWeek1 = await getWeek(leader, T.MON_0000_VN);
+    expect(leaderWeek1.meetings).toHaveLength(1);
+    expect(leaderWeek1.meetings[0]).toMatchObject({
+      id: p1Id,
+      groupId: group.id,
+      role: 'organizer',
+      location: 'https://meet.google.com/it-sync',
+    });
+    expect(JSON.stringify(leaderWeek1)).not.toContain('Lớp riêng của M1'); // BR-02
+
+    const m1WeekBefore = await getWeek(m1, T.MON_0000_VN);
+    expect(m1WeekBefore.meetings).toEqual([]);
+    expect(m1WeekBefore.fixedEvents.find((e) => e.id === m1Class.id)?.hasOverlap).toBe(false);
+
+    // 2. M1 bấm Chấp nhận -> P1 hiện trên lịch tuần M1 và hasOverlap = true ở cả 2 chiều
+    const m1P1Inv = await getInvId(m1, p1Id);
+    expectStatus(await respondTo(m1, p1Id, m1P1Inv, 'accepted'), 200);
+
+    const m1WeekRaw = await as(m1).get(
+      withQuery('/api/schedule/week', { weekStart: T.MON_0000_VN }),
+    );
+    expectStatus(m1WeekRaw, 200);
+    expectAllTimesIsoUtcMs(m1WeekRaw.body); // BR-07
+    const m1WeekAccepted = m1WeekRaw.body.data as Awaited<ReturnType<typeof getWeek>>;
+    expect(m1WeekAccepted.meetings).toHaveLength(1);
+    expect(m1WeekAccepted.meetings[0]).toMatchObject({
+      id: p1Id,
+      role: 'attendee',
+      location: 'https://meet.google.com/it-sync',
+      hasOverlap: true,
+    });
+    expect(m1WeekAccepted.fixedEvents.find((e) => e.id === m1Class.id)?.hasOverlap).toBe(true);
+
+    // 3. M1 đổi sang Từ chối -> P1 biến mất khỏi lịch tuần và lớp học hết trùng
+    expectStatus(await respondTo(m1, p1Id, m1P1Inv, 'declined'), 200);
+    const m1WeekDeclined = await getWeek(m1, T.MON_0000_VN);
+    expect(m1WeekDeclined.meetings).toEqual([]);
+    expect(m1WeekDeclined.fixedEvents.find((e) => e.id === m1Class.id)?.hasOverlap).toBe(false);
+
+    // 4. M1 chấp nhận lại P1 (M2 vẫn pending => P1 chưa đủ người), Trưởng nhóm gửi P2 -> P1 bị ẩn
+    expectStatus(await respondTo(m1, p1Id, m1P1Inv, 'accepted'), 200);
+    const p2Res = await as(leader).post(`/api/groups/${group.id}/meeting-proposals`, {
+      title: 'Họp đợt 2',
+      startsAt: '2030-01-09T02:00:00.000Z',
+      endsAt: '2030-01-09T03:00:00.000Z',
+    });
+    expectStatus(p2Res, 201);
+    const p2Id = p2Res.body.data.id as string;
+
+    expect((await getWeek(leader, T.MON_0000_VN)).meetings.map((m) => m.id)).toEqual([p2Id]);
+    expect((await getWeek(m1, T.MON_0000_VN)).meetings).toEqual([]);
+
+    // 5. Cả M1 và M2 chấp nhận P2 (đủ người), Trưởng nhóm gửi P3 -> P2 vẫn hiển thị
+    const m1P2Inv = await getInvId(m1, p2Id);
+    const m2P2Inv = await getInvId(m2, p2Id);
+    expectStatus(await respondTo(m1, p2Id, m1P2Inv, 'accepted'), 200);
+    expectStatus(await respondTo(m2, p2Id, m2P2Inv, 'accepted'), 200);
+
+    const p3Res = await as(leader).post(`/api/groups/${group.id}/meeting-proposals`, {
+      title: 'Họp đợt 3',
+      startsAt: '2030-01-10T02:00:00.000Z',
+      endsAt: '2030-01-10T03:00:00.000Z',
+    });
+    expectStatus(p3Res, 201);
+    const p3Id = p3Res.body.data.id as string;
+
+    expect((await getWeek(leader, T.MON_0000_VN)).meetings.map((m) => m.id)).toEqual([p2Id, p3Id]);
+    const m1WeekFull = await getWeek(m1, T.MON_0000_VN);
+    expect(m1WeekFull.meetings.map((m) => m.id)).toEqual([p2Id]);
+    expect(m1WeekFull.meetings[0]?.location).toBeNull();
+    expect((await getWeek(m2, T.MON_0000_VN)).meetings.map((m) => m.id)).toEqual([p2Id]);
+
+    // 6. M1 rời nhóm rồi vào lại bằng liên kết mời -> không thấy lại P2 (mp.created_at < gm.joined_at)
+    expectStatus(await as(m1).post(`/api/groups/${group.id}/leave`), 200);
+    expect((await getWeek(m1, T.MON_0000_VN)).meetings).toEqual([]);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const inviteToken = await getInviteToken(leader, group.id);
+    await joinGroup(inviteToken, m1);
+    expect((await getWeek(m1, T.MON_0000_VN)).meetings).toEqual([]);
   });
 });
 
@@ -740,7 +894,9 @@ describe('API-IT-06: Kanban, phân quyền thẻ và thống kê tuần (TV1 + T
     expectStatus(await as(b).post('/api/scheduler/completed-session', { slotId: slot.id }), 200);
 
     const range = { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN };
-    const statsB = await as(b).get(withQuery('/api/statistics/weekly', range));
+    await make(leader, 'Ngoài tuần đang xem', T.NEXT_MON_0000_VN);
+    const scopedRange = { ...range, groupId: group.id };
+    const statsB = await as(b).get(withQuery('/api/statistics/weekly', scopedRange));
     expectStatus(statsB, 200);
     const minutes = minutesBetween(slot.startsAt, slot.endsAt);
     expect(statsB.body.data.totalMinutes).toBe(minutes);
@@ -748,9 +904,28 @@ describe('API-IT-06: Kanban, phân quyền thẻ và thống kê tuần (TV1 + T
     expect(
       statsB.body.data.days.find((d: { date: string }) => d.date === vnDate(slot.startsAt)).minutes,
     ).toBe(minutes);
-    const statsA = await as(a).get(withQuery('/api/statistics/weekly', range));
+    expect(statsB.body.data.topics).toEqual([
+      expect.objectContaining({ title: 'Ôn tập cá nhân của B', minutes }),
+    ]);
+    expect(
+      statsB.body.data.days.find((day: { plannedMinutes: number }) => day.plannedMinutes > 0),
+    ).toMatchObject({ plannedMinutes: minutes, minutes });
+    expect(statsB.body.data.kanban).toEqual({
+      groupId: group.id,
+      personal: { done: 0, total: 0 },
+      group: { done: 1, total: 3 },
+    });
+
+    const statsA = await as(a).get(withQuery('/api/statistics/weekly', scopedRange));
     expectStatus(statsA, 200);
     expect(statsA.body.data.totalMinutes).toBe(0);
+    expect(statsA.body.data.topics).toEqual([]);
+    expect(statsA.body.data.kanban.personal).toEqual({ done: 1, total: 1 });
+    expectError(
+      await as(outsider).get(withQuery('/api/statistics/weekly', scopedRange)),
+      403,
+      'FORBIDDEN',
+    );
 
     // tuần hoàn toàn ở tương lai -> 400
     expectError(
@@ -885,12 +1060,19 @@ describe('API-IT-07: nạp tệp lịch, biên 5 MB, dừng ngắt nguyên tử,
     expect(invalid.body.error.details.some((d: { line: number }) => d.line === badLine)).toBe(true);
     expect(await countFixedEventsOfUser(u.id)).toBe(countBefore);
 
-    // BR-06: tệp có >= 25 lỗi -> chỉ trả đúng 20 lỗi đầu tiên, totalErrors >= 25
+    // BR-06: tệp có 25 lỗi -> chỉ trả đúng 20 lỗi đầu tiên, totalErrors = 25
     const many = fs.readFileSync(path.join(SAMPLES, 'ics/err_F5_over_20_errors.ics'));
     const tooMany = await importFile(u, 'ics', many, 'err_F5_over_20_errors.ics');
     expectError(tooMany, 422, 'FILE_INVALID');
-    expect(tooMany.body.error.totalErrors).toBeGreaterThanOrEqual(25);
+    expect(tooMany.body.error.totalErrors).toBe(25);
     expect(tooMany.body.error.details).toHaveLength(20);
+    expect(await countFixedEventsOfUser(u.id)).toBe(countBefore);
+
+    // BR-06 (TC-09): tệp sai phần mở rộng (.pdf) -> 422 FILE_INVALID và bỏ trống trường line
+    const wrongExt = await importFile(u, 'ics', Buffer.alloc(50 * 1024, 'P'), 'lich_hoc.pdf');
+    expectError(wrongExt, 422, 'FILE_INVALID');
+    expect(wrongExt.body.error.details).toHaveLength(1);
+    expect('line' in wrongExt.body.error.details[0]).toBe(false);
     expect(await countFixedEventsOfUser(u.id)).toBe(countBefore);
 
     // .csv thiếu cột bắt buộc -> 422; .csv hợp lệ -> 200
@@ -1224,6 +1406,108 @@ describe('API-IT-09: xác thực JWT, cô lập dữ liệu cá nhân, BR-07 và
       'VALIDATION_ERROR',
     );
   });
+
+  it.each([
+    { entity: 'users', table: 'users', column: 'display_name' },
+    { entity: 'groups', table: 'groups', column: 'name' },
+    { entity: 'fixed_events', table: 'fixed_events', column: 'title' },
+    { entity: 'tasks', table: 'tasks', column: 'title' },
+    { entity: 'kanban_cards', table: 'kanban_cards', column: 'title' },
+  ])(
+    'TC-53 (BR-08): lưu NFD qua API vào PostgreSQL rồi đọc lại phải trả về NFC cho $entity',
+    async ({ entity, table, column }) => {
+      const nfdTitle = 'O\u0302n ta\u0323\u0302p CSDL';
+      const nfcTitle = nfdTitle.normalize('NFC');
+      expect(nfdTitle).not.toBe(nfcTitle);
+      expect(nfcTitle).toBe('Ôn tập CSDL');
+
+      let recordId: string;
+      let apiValue: string;
+
+      if (entity === 'users') {
+        const email = `it-${RUN_ID}-tc53-user@${TEST_EMAIL_DOMAIN}`;
+        const created = await as().post('/api/auth/register', {
+          displayName: nfdTitle,
+          email,
+          password: TEST_PASSWORD,
+        });
+        expectStatus(created, 201);
+        recordId = created.body.data.user.id as string;
+        const token = created.body.data.token as string;
+        const readBack = await as({ token }).get('/api/users/me');
+        expectStatus(readBack, 200);
+        apiValue = readBack.body.data.displayName as string;
+      } else if (entity === 'groups') {
+        const u = await registerActor('tc53-grp');
+        const created = await as(u).post('/api/groups', { name: nfdTitle });
+        expectStatus(created, 201);
+        recordId = created.body.data.id as string;
+        const readBack = await as(u).get('/api/groups');
+        expectStatus(readBack, 200);
+        const found = (readBack.body.data.groups as Array<{ id: string; name: string }>).find(
+          (g) => g.id === recordId,
+        );
+        apiValue = found?.name ?? '';
+      } else if (entity === 'fixed_events') {
+        const u = await registerActor('tc53-ev');
+        const created = await as(u).post('/api/events', {
+          title: nfdTitle,
+          kind: 'class',
+          startsAt: '2030-01-14T01:00:00.000Z',
+          endsAt: '2030-01-14T02:00:00.000Z',
+        });
+        expectStatus(created, 201);
+        recordId = created.body.data.id as string;
+        const readBack = await as(u).get(
+          withQuery('/api/events', {
+            from: '2030-01-14T00:00:00.000Z',
+            to: '2030-01-15T00:00:00.000Z',
+          }),
+        );
+        expectStatus(readBack, 200);
+        const found = (readBack.body.data.events as Array<{ id: string; title: string }>).find(
+          (ev) => ev.id === recordId,
+        );
+        apiValue = found?.title ?? '';
+      } else if (entity === 'tasks') {
+        const u = await registerActor('tc53-task');
+        const created = await as(u).post('/api/tasks', {
+          title: nfdTitle,
+          dueAt: '2099-01-01T10:00:00.000Z',
+        });
+        expectStatus(created, 201);
+        recordId = created.body.data.id as string;
+        const readBack = await as(u).get(`/api/tasks/${recordId}`);
+        expectStatus(readBack, 200);
+        apiValue = readBack.body.data.title as string;
+      } else {
+        const u = await registerActor('tc53-card');
+        const group = await createGroup(u, 'Nhóm TC-53');
+        const created = await as(u).post(`/api/groups/${group.id}/cards`, {
+          title: nfdTitle,
+          dueAt: '2099-01-01T10:00:00.000Z',
+        });
+        expectStatus(created, 201);
+        recordId = created.body.data.id as string;
+        const readBack = await as(u).get(`/api/groups/${group.id}/cards`);
+        expectStatus(readBack, 200);
+        const found = (readBack.body.data.cards as Array<{ id: string; title: string }>).find(
+          (c) => c.id === recordId,
+        );
+        apiValue = found?.title ?? '';
+      }
+
+      expect(apiValue).toBe(nfcTitle);
+      expect(apiValue).not.toBe(nfdTitle);
+
+      const dbRes = await getTestPool().query<{ val: string }>(
+        `SELECT ${column} AS val FROM ${table} WHERE id = $1`,
+        [recordId],
+      );
+      expect(dbRes.rows[0]?.val).toBe(nfcTitle);
+      expect(dbRes.rows[0]?.val).not.toBe(nfdTitle);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -1266,6 +1550,8 @@ describe('API-IT-10: xóa việc cần làm xuyên module (TV2 + TV3 + TV5)', ()
       withQuery('/api/statistics/weekly', { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN }),
     );
     expectStatus(stats, 200);
-    expect(stats.body.data.totalMinutes).toBe(minutesBetween(studied.startsAt, studied.endsAt));
+    const minutes = minutesBetween(studied.startsAt, studied.endsAt);
+    expect(stats.body.data.totalMinutes).toBe(minutes);
+    expect(stats.body.data.topics).toEqual([{ taskId: null, title: 'Việc đã xóa', minutes }]);
   });
 });

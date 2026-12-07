@@ -742,4 +742,182 @@ describe('MeetingsPage (TV4)', () => {
       within(table).getByRole('button', { name: /18\/11 lúc 09:00, 3\/3 thành viên rảnh/i }),
     ).toBeInTheDocument();
   });
+
+  it('hiển thị tab Cuộc họp sắp tới và tab Lời mời chờ phản hồi, phản hồi Chấp nhận / Từ chối 1 chạm cập nhật tức thì', async () => {
+    const pendingInvitation = {
+      invitationId: 'inv-pending-1',
+      proposalId: 'p-upcoming-1',
+      groupId: GROUP_ID,
+      groupName: sampleGroupDetail.name,
+      organizerDisplayName: 'Trung Kiên',
+      title: 'Họp review Sprint 3',
+      startsAt: futureIso(2, 12),
+      endsAt: futureIso(2, 13),
+      location: 'https://meet.google.com/xyz-uvwx-rst',
+      status: 'pending' as const,
+      respondedAt: null,
+    };
+
+    const upcomingItem: ProposalListItem = {
+      id: 'p-upcoming-1',
+      organizerUserId: LEADER_ID,
+      organizerDisplayName: 'Trung Kiên',
+      title: 'Họp review Sprint 3',
+      startsAt: futureIso(2, 12),
+      endsAt: futureIso(2, 13),
+      location: 'https://meet.google.com/xyz-uvwx-rst',
+      status: 'open',
+      createdAt: new Date().toISOString(),
+      replacedByProposalId: null,
+      viewScope: 'all',
+      summary: {
+        confirmedCount: 1,
+        pendingCount: 2,
+        declinedCount: 0,
+        supersededCount: 0,
+        totalCount: 3,
+        state: 'waiting',
+      },
+      declinedMembers: [],
+    };
+
+    mockedApi.getGroupDetail.mockResolvedValueOnce({
+      data: { ...sampleGroupDetail, myRole: 'member' },
+      warnings: [],
+    });
+    mockedApi.listMeetingProposals
+      .mockResolvedValueOnce({ data: { proposals: [upcomingItem] }, warnings: [] })
+      .mockResolvedValueOnce({
+        data: {
+          proposals: [
+            {
+              ...upcomingItem,
+              summary: {
+                confirmedCount: 2,
+                pendingCount: 1,
+                declinedCount: 0,
+                supersededCount: 0,
+                totalCount: 3,
+                state: 'waiting',
+              },
+            },
+          ],
+        },
+        warnings: [],
+      });
+    mockedApi.listMyMeetingInvitations
+      .mockResolvedValueOnce({ data: { invitations: [pendingInvitation] }, warnings: [] })
+      .mockResolvedValueOnce({
+        data: {
+          invitations: [
+            {
+              ...pendingInvitation,
+              status: 'accepted',
+              respondedAt: new Date().toISOString(),
+            },
+          ],
+        },
+        warnings: [],
+      });
+    mockedApi.respondMeetingInvitation.mockResolvedValueOnce({
+      data: {
+        invitationId: 'inv-pending-1',
+        proposalId: 'p-upcoming-1',
+        status: 'accepted',
+        respondedAt: new Date().toISOString(),
+      },
+      warnings: [],
+    });
+
+    renderMeetingsPage(`/groups/${GROUP_ID}/meetings`, MEMBER_ID);
+
+    // Kiểm tra 2 tab chuẩn theo Issue #205 và badge trạng thái trên thẻ Cuộc họp sắp tới
+    expect(await screen.findByRole('tab', { name: /Cuộc họp sắp tới \(1\)/i })).toBeInTheDocument();
+    const inviteTab = screen.getByRole('tab', { name: /Lời mời chờ phản hồi \(1\)/i });
+    expect(inviteTab).toBeInTheDocument();
+    expect(screen.getByText('Đã xác nhận: 1')).toBeInTheDocument();
+    expect(screen.getByText('Chờ phản hồi: 2')).toBeInTheDocument();
+
+    // Chuyển sang tab Lời mời chờ phản hồi -> thấy link Meet an toàn và bấm Chấp nhận 1 chạm
+    fireEvent.click(inviteTab);
+    const meetLink = await screen.findByRole('link', {
+      name: 'https://meet.google.com/xyz-uvwx-rst',
+    });
+    expect(meetLink).toHaveAttribute('href', 'https://meet.google.com/xyz-uvwx-rst');
+    expect(meetLink).toHaveAttribute('target', '_blank');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận' }));
+
+    await waitFor(() => {
+      expect(mockedApi.respondMeetingInvitation).toHaveBeenCalledWith(
+        GROUP_ID,
+        'p-upcoming-1',
+        'inv-pending-1',
+        'accepted',
+      );
+    });
+
+    // Bộ đếm lời mời chờ phản hồi cập nhật tức thì về 0 và chuyển lời mời sang nhóm đã phản hồi
+    expect(
+      await screen.findByRole('tab', { name: /Lời mời chờ phản hồi \(0\)/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Đã xác nhận tham gia buổi họp và tự động hiển thị trên lịch tuần cá nhân/i),
+    ).toBeInTheDocument();
+  });
+
+  it('hiển thị nút Từ chối trực tiếp trong tab Lời mời chờ phản hồi và cập nhật badge Đã từ chối', async () => {
+    const pendingInvitation = {
+      invitationId: 'inv-decline-1',
+      proposalId: 'p-decline-1',
+      groupId: GROUP_ID,
+      groupName: sampleGroupDetail.name,
+      organizerDisplayName: 'Trung Kiên',
+      title: 'Họp khẩn tối thứ 6',
+      startsAt: futureIso(2, 13),
+      endsAt: futureIso(2, 14),
+      location: 'Phòng C42',
+      status: 'pending' as const,
+      respondedAt: null,
+    };
+
+    mockedApi.getGroupDetail.mockResolvedValueOnce({
+      data: { ...sampleGroupDetail, myRole: 'member' },
+      warnings: [],
+    });
+    mockedApi.listMyMeetingInvitations
+      .mockResolvedValueOnce({ data: { invitations: [pendingInvitation] }, warnings: [] })
+      .mockResolvedValueOnce({
+        data: {
+          invitations: [
+            { ...pendingInvitation, status: 'declined', respondedAt: new Date().toISOString() },
+          ],
+        },
+        warnings: [],
+      });
+    mockedApi.respondMeetingInvitation.mockResolvedValueOnce({
+      data: {
+        invitationId: 'inv-decline-1',
+        proposalId: 'p-decline-1',
+        status: 'declined',
+        respondedAt: new Date().toISOString(),
+      },
+      warnings: [],
+    });
+
+    renderMeetingsPage(`/groups/${GROUP_ID}/meetings`, MEMBER_ID);
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Lời mời chờ phản hồi \(1\)/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Từ chối' }));
+
+    await waitFor(() => {
+      expect(mockedApi.respondMeetingInvitation).toHaveBeenCalledWith(
+        GROUP_ID,
+        'p-decline-1',
+        'inv-decline-1',
+        'declined',
+      );
+    });
+    expect(await screen.findByText('Đã từ chối lời mời họp.')).toBeInTheDocument();
+  });
 });

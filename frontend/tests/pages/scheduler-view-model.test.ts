@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildChangeRows,
   buildSlotReason,
   buildWeekTimeline,
+  describeAcceptResult,
   describeTaskResult,
   difficultyLabel,
   displayTaskTitle,
@@ -14,16 +16,29 @@ import {
   formatSlotRange,
   formatSlotTimeLabel,
   formatWeekdayDate,
+  formatTimeRange,
   formatWeekdayShortDate,
+  markNeedsReschedule,
+  makeupCandidates,
+  missableSlots,
   priorityLabel,
   resultCodeLabel,
   slotMinutes,
+  splitTaskResults,
+  summarizeChanges,
   tasksWithoutSlot,
   totalSlotMinutes,
   vietnamIsoWeek,
+  validateBusyForm,
   vietnamWeekStartIso,
 } from '../../src/pages/scheduler/scheduler-view-model';
-import type { ProposalSlot, SchedulerTask, StudySlot, TaskResult } from '../../src/types/scheduler';
+import type {
+  Proposal,
+  ProposalSlot,
+  SchedulerTask,
+  StudySlot,
+  TaskResult,
+} from '../../src/types/scheduler';
 
 function makeResult(overrides: Partial<TaskResult>): TaskResult {
   return {
@@ -88,6 +103,12 @@ describe('scheduler-view-model', () => {
 
     it('formatWeekdayShortDate cho thẻ "Buổi đã lỡ"', () => {
       expect(formatWeekdayShortDate('2026-11-04T13:00:00.000Z')).toBe('Thứ Tư 04/11');
+    });
+
+    it('formatTimeRange chỉ có giờ, không lặp thứ', () => {
+      expect(formatTimeRange('2026-11-04T12:00:00.000Z', '2026-11-04T14:00:00.000Z')).toBe(
+        '19:00-21:00',
+      );
     });
 
     it('formatSlotTimeLabel viết tắt Chủ nhật thành CN', () => {
@@ -289,6 +310,366 @@ describe('scheduler-view-model', () => {
         makeStudySlot({ id: `s-${i}`, startsAt: `2026-11-0${(i % 7) + 2}T02:00:00.000Z` }),
       );
       expect(buildWeekTimeline(slots, [], 5)).toHaveLength(5);
+    });
+  });
+});
+
+describe('luồng tái xếp lịch (Issue #200)', () => {
+  describe('validateBusyForm', () => {
+    it('đổi giờ Việt Nam sang ISO UTC và chuẩn hóa tên (BR-07, BR-08)', () => {
+      expect(validateBusyForm('  Họp lớp  ', '2026-11-05', '20:00', '22:00')).toEqual({
+        ok: true,
+        title: 'Họp lớp',
+        startsAt: '2026-11-05T13:00:00.000Z',
+        endsAt: '2026-11-05T15:00:00.000Z',
+      });
+      // 00:30 giờ Việt Nam là 17:30 UTC hôm trước
+      expect(validateBusyForm('Bận', '2026-11-05', '00:30', '01:00')).toMatchObject({
+        ok: true,
+        startsAt: '2026-11-04T17:30:00.000Z',
+      });
+    });
+
+    it('tên đúng 200 ký tự hợp lệ, 201 ký tự bị từ chối, đếm theo code point', () => {
+      expect(validateBusyForm('a'.repeat(200), '2026-11-05', '08:00', '09:00').ok).toBe(true);
+      expect(validateBusyForm('a'.repeat(201), '2026-11-05', '08:00', '09:00')).toEqual({
+        ok: false,
+        errors: { title: 'Tên khoảng bận tối đa 200 ký tự' },
+      });
+      // Emoji ngoài BMP: 200 code point nhưng .length là 400
+      expect(validateBusyForm('😀'.repeat(200), '2026-11-05', '08:00', '09:00').ok).toBe(true);
+      expect(validateBusyForm('   ', '2026-11-05', '08:00', '09:00')).toEqual({
+        ok: false,
+        errors: { title: 'Tên khoảng bận không được để trống' },
+      });
+    });
+
+    it('giờ kết thúc phải sau giờ bắt đầu; khoảng nối tiếp 1 phút vẫn hợp lệ', () => {
+      expect(validateBusyForm('Bận', '2026-11-05', '20:00', '20:00')).toEqual({
+        ok: false,
+        errors: { endTime: 'Giờ kết thúc phải sau giờ bắt đầu' },
+      });
+      expect(validateBusyForm('Bận', '2026-11-05', '21:00', '20:00').ok).toBe(false);
+      expect(validateBusyForm('Bận', '2026-11-05', '20:00', '20:01').ok).toBe(true);
+    });
+
+    it('thiếu ngày hoặc giờ thì báo lỗi tại trường', () => {
+      expect(validateBusyForm('Bận', '', '20:00', '21:00')).toEqual({
+        ok: false,
+        errors: { date: 'Vui lòng chọn ngày' },
+      });
+      expect(validateBusyForm('Bận', '2026-11-05', '', '25:00')).toEqual({
+        ok: false,
+        errors: {
+          startTime: 'Giờ bắt đầu không hợp lệ',
+          endTime: 'Giờ kết thúc không hợp lệ',
+        },
+      });
+    });
+  });
+
+  describe('makeupCandidates', () => {
+    const slot = (id: string, taskId: string | null, status: StudySlot['status']): StudySlot => ({
+      id,
+      taskId,
+      taskTitle: 'Ôn tập',
+      startsAt: '2026-11-03T13:00:00.000Z',
+      endsAt: '2026-11-03T14:00:00.000Z',
+      status,
+    });
+    const slots = [
+      slot('open', 't-1', 'missed'),
+      slot('done-task', 't-2', 'missed'),
+      slot('deleted-task', null, 'missed'),
+      slot('scheduled', 't-1', 'scheduled'),
+    ];
+
+    it('chỉ giữ buổi "Bỏ lỡ" của việc còn mở', () => {
+      expect(makeupCandidates(slots, new Set(['t-1'])).map((s) => s.id)).toEqual(['open']);
+    });
+
+    it('chưa tải được danh sách việc thì không lọc theo việc, vẫn bỏ việc đã xóa', () => {
+      expect(makeupCandidates(slots, null).map((s) => s.id)).toEqual(['open', 'done-task']);
+    });
+  });
+
+  describe('missableSlots', () => {
+    const base = { taskId: 't-1', taskTitle: 'Ôn tập' };
+    const slots: StudySlot[] = [
+      {
+        ...base,
+        id: 'future',
+        startsAt: '2026-11-05T14:00:00.000Z',
+        endsAt: '2026-11-05T15:00:00.000Z',
+        status: 'scheduled',
+      },
+      {
+        ...base,
+        id: 'started',
+        startsAt: '2026-11-05T03:00:00.000Z',
+        endsAt: '2026-11-05T04:00:00.000Z',
+        status: 'scheduled',
+      },
+      {
+        ...base,
+        id: 'past',
+        startsAt: '2026-11-04T13:00:00.000Z',
+        endsAt: '2026-11-04T14:00:00.000Z',
+        status: 'scheduled',
+      },
+      {
+        ...base,
+        id: 'missed',
+        startsAt: '2026-11-03T13:00:00.000Z',
+        endsAt: '2026-11-03T14:00:00.000Z',
+        status: 'missed',
+      },
+      {
+        ...base,
+        id: 'studied',
+        startsAt: '2026-11-02T13:00:00.000Z',
+        endsAt: '2026-11-02T14:00:00.000Z',
+        status: 'studied',
+      },
+      {
+        ...base,
+        id: 'needs',
+        startsAt: '2026-11-02T03:00:00.000Z',
+        endsAt: '2026-11-02T04:00:00.000Z',
+        status: 'scheduled',
+        needsReschedule: true,
+      },
+    ];
+
+    it('chỉ lấy khung "Đã xếp" đã đến giờ (tính cả đúng lúc bắt đầu) và khung "Bỏ lỡ", mới nhất trước', () => {
+      expect(missableSlots(slots, '2026-11-05T03:00:00.000Z').map((s) => s.id)).toEqual([
+        'started',
+        'past',
+        'missed',
+      ]);
+    });
+
+    it('bỏ khung của việc đã hoàn thành, đã xóa (backend trả 400 task_unavailable)', () => {
+      const withDeleted: StudySlot[] = [
+        ...slots,
+        {
+          id: 'deleted',
+          taskId: null,
+          taskTitle: null,
+          startsAt: '2026-11-04T01:00:00.000Z',
+          endsAt: '2026-11-04T02:00:00.000Z',
+          status: 'missed',
+        },
+        {
+          id: 'done-task',
+          taskId: 't-done',
+          taskTitle: 'Đã xong',
+          startsAt: '2026-11-04T03:00:00.000Z',
+          endsAt: '2026-11-04T04:00:00.000Z',
+          status: 'scheduled',
+        },
+      ];
+      expect(
+        missableSlots(withDeleted, '2026-11-05T03:00:00.000Z', new Set(['t-1'])).map((s) => s.id),
+      ).toEqual(['started', 'past', 'missed']);
+      // Chưa tải được danh sách việc thì chỉ bỏ khung không còn việc
+      expect(missableSlots(withDeleted, '2026-11-05T03:00:00.000Z').map((s) => s.id)).toContain(
+        'done-task',
+      );
+    });
+  });
+
+  describe('markNeedsReschedule (yêu cầu 3.18)', () => {
+    const slot = (id: string, startsAt: string, endsAt: string, status: StudySlot['status']) => ({
+      id,
+      taskId: 't-1',
+      taskTitle: 'Ôn tập',
+      startsAt,
+      endsAt,
+      status,
+    });
+    // Sự kiện cố định 05/11 09:00–10:00 giờ Việt Nam
+    const fixed = [
+      { id: 'f-1', startsAt: '2026-11-05T02:00:00.000Z', endsAt: '2026-11-05T03:00:00.000Z' },
+    ];
+
+    it('khung "Đã xếp" giao sự kiện cố định thì cần xếp lại; nối tiếp không tính (nửa mở)', () => {
+      const result = markNeedsReschedule(
+        [
+          slot('overlap', '2026-11-05T02:30:00.000Z', '2026-11-05T03:30:00.000Z', 'scheduled'),
+          slot('adjacent', '2026-11-05T03:00:00.000Z', '2026-11-05T04:00:00.000Z', 'scheduled'),
+          slot('before', '2026-11-05T01:00:00.000Z', '2026-11-05T02:00:00.000Z', 'scheduled'),
+          slot('missed', '2026-11-05T02:00:00.000Z', '2026-11-05T03:00:00.000Z', 'missed'),
+        ],
+        fixed,
+        new Map(),
+      );
+      expect(result.map((s) => [s.id, s.needsReschedule])).toEqual([
+        ['overlap', true],
+        ['adjacent', false],
+        ['before', false],
+        ['missed', false],
+      ]);
+    });
+
+    it('khung kết thúc sau hạn chót hiện tại thì cần xếp lại; kết thúc đúng hạn thì không', () => {
+      const due = new Map([['t-1', '2026-11-06T04:00:00.000Z']]);
+      const result = markNeedsReschedule(
+        [
+          slot('late', '2026-11-06T03:30:00.000Z', '2026-11-06T04:30:00.000Z', 'scheduled'),
+          slot('on-time', '2026-11-06T03:00:00.000Z', '2026-11-06T04:00:00.000Z', 'scheduled'),
+        ],
+        [],
+        due,
+      );
+      expect(result.map((s) => s.needsReschedule)).toEqual([true, false]);
+    });
+
+    it('từ payload lịch tuần thật (không có needsReschedule): khung trùng sự kiện không được báo lỡ', () => {
+      // GET /api/schedule/week trả studySlots không kèm needsReschedule
+      const week: StudySlot[] = [
+        slot('overlap', '2026-11-05T02:00:00.000Z', '2026-11-05T03:00:00.000Z', 'scheduled'),
+        slot('ok', '2026-11-05T00:00:00.000Z', '2026-11-05T01:00:00.000Z', 'scheduled'),
+      ];
+      const marked = markNeedsReschedule(week, fixed, new Map());
+      expect(missableSlots(marked, '2026-11-05T04:00:00.000Z').map((s) => s.id)).toEqual(['ok']);
+    });
+  });
+
+  describe('splitTaskResults', () => {
+    it('beyond_range là thông tin, partial/not_enough_time/overdue là cảnh báo hạn chót', () => {
+      const notes = splitTaskResults([
+        { taskId: 'a', taskTitle: 'A', result: 'full', proposedMinutes: 60, missingMinutes: 0 },
+        {
+          taskId: 'b',
+          taskTitle: 'B',
+          result: 'beyond_range',
+          proposedMinutes: 60,
+          missingMinutes: 90,
+        },
+        {
+          taskId: 'c',
+          taskTitle: 'C',
+          result: 'not_enough_time',
+          proposedMinutes: 0,
+          missingMinutes: 60,
+        },
+      ]);
+      expect(notes).toEqual({
+        deadline: ['C: Không đủ thời gian trước hạn chót'],
+        beyondRange: ['B: Còn 1,5 giờ chưa xếp'],
+      });
+    });
+  });
+
+  describe('buildChangeRows và summarizeChanges', () => {
+    const proposal: Proposal = {
+      id: 'p-1',
+      kind: 'replan',
+      status: 'pending',
+      createdAt: '2026-11-05T03:00:00.000Z',
+      slots: [
+        {
+          id: 'b',
+          taskId: 't-2',
+          taskTitle: 'B',
+          startsAt: '2026-11-07T02:00:00.000Z',
+          endsAt: '2026-11-07T03:00:00.000Z',
+          replacesSlot: null,
+        },
+        {
+          id: 'a',
+          taskId: 't-1',
+          taskTitle: 'A',
+          startsAt: '2026-11-06T12:00:00.000Z',
+          endsAt: '2026-11-06T13:00:00.000Z',
+          replacesSlot: {
+            id: 'old',
+            startsAt: '2026-11-05T14:00:00.000Z',
+            endsAt: '2026-11-05T15:00:00.000Z',
+          },
+        },
+      ],
+      taskResults: [],
+      removedSlots: [
+        {
+          id: 'old',
+          taskId: 't-3',
+          taskTitle: 'Việc ưu tiên thấp',
+          startsAt: '2026-11-05T14:00:00.000Z',
+          endsAt: '2026-11-05T15:00:00.000Z',
+        },
+      ],
+      missedSlotId: null,
+    };
+
+    it('sắp theo giờ khung mới, ghép khung cũ bị dời kèm tên việc của khung cũ', () => {
+      const rows = buildChangeRows(proposal);
+      expect(rows.map((r) => r.slot?.id)).toEqual(['a', 'b']);
+      expect(rows[0]).toMatchObject({
+        kind: 'move',
+        replaced: {
+          id: 'old',
+          taskTitle: 'Việc ưu tiên thấp',
+          startsAt: '2026-11-05T14:00:00.000Z',
+        },
+      });
+      expect(rows[1]).toMatchObject({ kind: 'add', replaced: null });
+    });
+
+    it('hiện cả khung bị gỡ không có khung thay thế (hai khung cũ, chỉ xếp lại được một)', () => {
+      const rows = buildChangeRows({
+        ...proposal,
+        removedSlots: [
+          ...proposal.removedSlots,
+          {
+            id: 'old-2',
+            taskId: 't-1',
+            taskTitle: 'A',
+            startsAt: '2026-11-05T16:00:00.000Z',
+            endsAt: '2026-11-05T17:00:00.000Z',
+          },
+        ],
+      });
+      expect(rows.map((r) => [r.kind, r.slot?.id ?? r.replaced?.id])).toEqual([
+        ['remove', 'old-2'],
+        ['move', 'a'],
+        ['add', 'b'],
+      ]);
+      // Mọi khung confirm sẽ gỡ đều có trong bảng so sánh
+      const shownOld = rows.flatMap((r) => (r.replaced ? [r.replaced.id] : []));
+      expect(shownOld.sort()).toEqual(['old', 'old-2']);
+      expect(summarizeChanges(rows)).toBe('Dời 1 khung, thêm 1 khung mới, gỡ 1 khung');
+    });
+
+    it('tóm tắt số khung bị dời và thêm mới', () => {
+      const rows = buildChangeRows(proposal);
+      expect(summarizeChanges(rows)).toBe('Dời 1 khung, thêm 1 khung mới');
+      expect(summarizeChanges(rows.slice(0, 1))).toBe('Dời 1 khung');
+      expect(summarizeChanges(rows.slice(1))).toBe('Thêm 1 khung mới');
+    });
+  });
+
+  describe('describeAcceptResult', () => {
+    const previewed = {
+      removedSlots: [{ id: 'old', taskId: 't', taskTitle: 'A', startsAt: 'x', endsAt: 'y' }],
+    };
+
+    it('nêu số khung lưu và gỡ', () => {
+      expect(describeAcceptResult(previewed, { savedSlots: [1, 2], removedSlotIds: ['old'] })).toBe(
+        'Đã áp dụng lịch mới: lưu 2 khung giờ học vào lịch tuần, gỡ 1 khung cũ.',
+      );
+      expect(
+        describeAcceptResult({ removedSlots: [] }, { savedSlots: [1], removedSlotIds: [] }),
+      ).toBe('Đã áp dụng lịch mới: lưu 1 khung giờ học vào lịch tuần.');
+    });
+
+    it('confirm gỡ khung chưa có trong xem trước thì nói rõ', () => {
+      expect(
+        describeAcceptResult(previewed, { savedSlots: [1], removedSlotIds: ['old', 'surprise'] }),
+      ).toBe(
+        'Đã áp dụng lịch mới: lưu 1 khung giờ học vào lịch tuần, gỡ 2 khung cũ. Lịch đã thay đổi trong lúc xem trước nên có thêm 1 khung bị gỡ.',
+      );
     });
   });
 });

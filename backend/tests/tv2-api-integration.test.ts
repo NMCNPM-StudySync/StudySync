@@ -791,14 +791,31 @@ describe('TV2 End-to-End API Integration', () => {
       expect(overlapRes.body.warnings[0]?.code).toBe('FIXED_EVENT_OVERLAP');
     });
 
-    it('từ chối tệp không có đuôi .csv với mã lỗi 400 VALIDATION_ERROR theo bảng lỗi API', async () => {
-      const res = await request(app)
+    it('BR-06 (TC-09): từ chối tệp sai phần mở rộng (.pdf, .txt) với mã lỗi 422 FILE_INVALID và bỏ trống trường line', async () => {
+      const pdf50Kb = Buffer.alloc(50 * 1024, 'P');
+      const resIcs = await request(app)
+        .post('/api/events/import/ics')
+        .set('x-user-id', testUserId)
+        .attach('file', pdf50Kb, 'lich_hoc.pdf');
+
+      expect(resIcs.status).toBe(422);
+      expect(resIcs.body.error.code).toBe('FILE_INVALID');
+      expect(resIcs.body.error.totalErrors).toBe(1);
+      expect(resIcs.body.error.details).toHaveLength(1);
+      expect(resIcs.body.error.details[0]?.issue).toContain('.ics');
+      expect('line' in resIcs.body.error.details[0]).toBe(false);
+
+      const resCsv = await request(app)
         .post('/api/events/import/csv')
         .set('x-user-id', testUserId)
         .attach('file', Buffer.from('not a csv', 'utf-8'), 'schedule.txt');
 
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(resCsv.status).toBe(422);
+      expect(resCsv.body.error.code).toBe('FILE_INVALID');
+      expect(resCsv.body.error.totalErrors).toBe(1);
+      expect(resCsv.body.error.details).toHaveLength(1);
+      expect(resCsv.body.error.details[0]?.issue).toContain('.csv');
+      expect('line' in resCsv.body.error.details[0]).toBe(false);
       expect(eventsMap.size).toBe(0);
       expect(importedFilesMap.size).toBe(0);
     });
@@ -1010,6 +1027,72 @@ describe('TV2 End-to-End API Integration', () => {
         );
       expect(studySlotQueryCall).toBeDefined();
       expect(studySlotQueryCall?.[0]).toContain("s.status IN ('scheduled', 'studied', 'missed')");
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // 5. BR-08 (TC-53): Chuẩn hóa NFD -> NFC qua API và khi đọc lại
+  // -------------------------------------------------------------------------
+  describe('TC-53 (BR-08): chuẩn hóa NFD sang NFC khi lưu và đọc lại qua API', () => {
+    it('chuẩn hóa NFD sang NFC cho sự kiện cố định (POST /api/events -> GET /api/events)', async () => {
+      const nfdTitle = 'O\u0302n ta\u0323\u0302p CSDL';
+      const nfcTitle = nfdTitle.normalize('NFC');
+      expect(nfdTitle).not.toBe(nfcTitle);
+      expect(nfcTitle).toBe('Ôn tập CSDL');
+
+      const created = await request(app).post('/api/events').set('x-user-id', testUserId).send({
+        title: nfdTitle,
+        kind: 'class',
+        startsAt: '2026-11-16T08:00:00.000Z',
+        endsAt: '2026-11-16T10:00:00.000Z',
+      });
+
+      expect(created.status).toBe(201);
+      const eventId = created.body.data.id as string;
+      expect(created.body.data.title).toBe(nfcTitle);
+      expect(created.body.data.title).not.toBe(nfdTitle);
+
+      const stored = eventsMap.get(eventId);
+      expect(stored?.title).toBe(nfcTitle);
+      expect(stored?.title).not.toBe(nfdTitle);
+
+      const listed = await request(app)
+        .get('/api/events?from=2026-11-16T00:00:00.000Z&to=2026-11-17T00:00:00.000Z')
+        .set('x-user-id', testUserId);
+
+      expect(listed.status).toBe(200);
+      const fetched = (listed.body.data.events as Array<{ id: string; title: string }>).find(
+        (ev) => ev.id === eventId,
+      );
+      expect(fetched?.title).toBe(nfcTitle);
+      expect(fetched?.title).not.toBe(nfdTitle);
+    });
+
+    it('chuẩn hóa NFD sang NFC cho việc cần làm (POST /api/tasks -> GET /api/tasks/:id)', async () => {
+      const nfdTitle = 'O\u0302n ta\u0323\u0302p CSDL';
+      const nfcTitle = nfdTitle.normalize('NFC');
+      expect(nfdTitle).not.toBe(nfcTitle);
+      expect(nfcTitle).toBe('Ôn tập CSDL');
+
+      const created = await request(app).post('/api/tasks').set('x-user-id', testUserId).send({
+        title: nfdTitle,
+        dueAt: '2099-01-01T10:00:00.000Z',
+      });
+
+      expect(created.status).toBe(201);
+      const taskId = created.body.data.id as string;
+      expect(created.body.data.title).toBe(nfcTitle);
+      expect(created.body.data.title).not.toBe(nfdTitle);
+
+      const stored = tasksMap.get(taskId);
+      expect(stored?.title).toBe(nfcTitle);
+      expect(stored?.title).not.toBe(nfdTitle);
+
+      const fetched = await request(app).get(`/api/tasks/${taskId}`).set('x-user-id', testUserId);
+
+      expect(fetched.status).toBe(200);
+      expect(fetched.body.data.title).toBe(nfcTitle);
+      expect(fetched.body.data.title).not.toBe(nfdTitle);
     });
   });
 });

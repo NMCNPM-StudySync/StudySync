@@ -40,6 +40,18 @@ export interface ProposalSlotDto {
   replacesSlot: { id: string; startsAt: string; endsAt: string } | null;
 }
 
+/**
+ * Khung đang trên lịch tuần sẽ bị gỡ nếu chấp nhận lượt (khung cũ bị dời và khung "Cần xếp lại"
+ * của việc có khung mới, yêu cầu 3.7). Tính bằng cùng quy tắc với `removedSlotIds` của confirm.
+ */
+export interface RemovedSlotDto {
+  id: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  startsAt: string;
+  endsAt: string;
+}
+
 export interface TaskResultDto extends TaskResult {
   taskTitle: string | null;
 }
@@ -52,6 +64,8 @@ export interface ProposalDto {
   createdAt: string;
   slots: ProposalSlotDto[];
   taskResults: TaskResultDto[];
+  /** Khung sẽ bị gỡ khỏi lịch tuần khi chấp nhận; lượt makeup giống nhau với mọi khung giờ bù. */
+  removedSlots: RemovedSlotDto[];
   missedSlotId: string | null;
 }
 
@@ -173,7 +187,7 @@ export class SchedulerService {
       const titles = new Map(ctx.tasks.map((t) => [t.id, t.title]));
       return {
         data: {
-          proposal: toProposalDto(proposal, slots, result.taskResults, titles),
+          proposal: toProposalDto(proposal, slots, result.taskResults, titles, ctx),
           freeMinutes,
         },
       };
@@ -221,14 +235,13 @@ export class SchedulerService {
       await slotRepo.insertMany(slots, tx);
 
       const titles = new Map(ctx.tasks.map((t) => [t.id, t.title]));
-      const current = new Map(ctx.slots.map((slot) => [slot.id, slot.interval]));
       // beyond_range: hạn chót ngoài 7 ngày, phần còn lại vẫn xếp được ở lần sau nên không cảnh báo.
       const cannotFit = result.taskResults.some(
         (r) => r.result !== 'full' && r.result !== 'beyond_range',
       );
       return {
         data: {
-          proposal: toProposalDto(proposal, slots, result.taskResults, titles, current),
+          proposal: toProposalDto(proposal, slots, result.taskResults, titles, ctx),
           freeMinutes,
         },
         ...(cannotFit ? { warnings: [CANNOT_FIT_DEADLINE] } : {}),
@@ -453,8 +466,8 @@ export class SchedulerService {
       );
       await slotRepo.insertMany(slots, tx);
 
-      const titles = new Map([[task.id, task.title]]);
-      return { data: { missedSlot, proposal: toProposalDto(proposal, slots, [], titles) } };
+      const titles = new Map(ctx.tasks.map((t) => [t.id, t.title]));
+      return { data: { missedSlot, proposal: toProposalDto(proposal, slots, [], titles, ctx) } };
     });
   }
 
@@ -663,10 +676,11 @@ function toProposalDto(
   slots: readonly StudySlot[],
   taskResults: readonly TaskResult[],
   titles: Map<string, string>,
-  currentSlots: ReadonlyMap<string, TimeInterval> = new Map(),
+  ctx: PlanContext,
 ): ProposalDto {
+  const currentSlots = new Map(ctx.slots.map((slot) => [slot.id, slot]));
   const replacesSlot = (id: string | null): ProposalSlotDto['replacesSlot'] => {
-    const old = id === null ? undefined : currentSlots.get(id);
+    const old = id === null ? undefined : currentSlots.get(id)?.interval;
     return id !== null && old
       ? { id, startsAt: old.start.toISOString(), endsAt: old.end.toISOString() }
       : null;
@@ -691,6 +705,20 @@ function toProposalDto(
       proposedMinutes: r.proposedMinutes,
       missingMinutes: r.missingMinutes,
     })),
+    // Cùng hàm với confirm để giao diện xem trước đúng các khung sẽ bị gỡ.
+    removedSlots: slotIdsToRemove(slots, ctx).flatMap((id) => {
+      const old = currentSlots.get(id);
+      if (!old) return [];
+      return [
+        {
+          id,
+          taskId: old.taskId,
+          taskTitle: old.taskId ? (titles.get(old.taskId) ?? null) : null,
+          startsAt: old.interval.start.toISOString(),
+          endsAt: old.interval.end.toISOString(),
+        },
+      ];
+    }),
     missedSlotId: proposal.missedSlotId,
   };
 }

@@ -17,6 +17,19 @@ export interface NewProposal {
   notes: string | null;
 }
 
+export interface CalendarMeetingRecord {
+  id: string;
+  groupId: string;
+  groupName: string;
+  organizerDisplayName: string;
+  organizerUserId: string;
+  title: string;
+  startsAt: Date;
+  endsAt: Date;
+  location: string | null;
+  notes: string | null;
+}
+
 function toDate(value: unknown): Date {
   return value instanceof Date ? value : new Date(String(value));
 }
@@ -126,5 +139,76 @@ export class MeetingProposalRepository extends BaseRepository<MeetingProposal> {
       proposal.id,
       proposal.status,
     ]);
+  }
+
+  /**
+   * Các buổi họp nhóm giao `[from, to)` mà `userId` hiện là thành viên, là người tổ chức
+   * hoặc đã chấp nhận (`status = 'accepted'`), chưa bị hủy và chưa bị thay thế (trừ buổi họp
+   * đã đạt trạng thái "Đủ người"). Dùng cho `GET /api/schedule/week` và tái sử dụng cho khoảng
+   * bận của TV3/TV4 ở Sprint 4.
+   */
+  public async findCalendarMeetings(
+    userId: string,
+    from: Date,
+    to: Date,
+    db: Queryable,
+  ): Promise<CalendarMeetingRecord[]> {
+    const res = await db.query(
+      `SELECT mp.id, mp.group_id, g.name AS group_name, u.display_name AS organizer_display_name,
+              mp.organizer_user_id, mp.title, mp.starts_at, mp.ends_at, mp.location, mp.notes
+         FROM meeting_proposals mp
+         JOIN groups g ON g.id = mp.group_id
+         JOIN users u ON u.id = mp.organizer_user_id
+         JOIN group_members gm ON gm.group_id = mp.group_id AND gm.user_id = $1
+        WHERE mp.starts_at < $3
+          AND mp.ends_at > $2
+          AND mp.status IN ('open', 'confirmed')
+          AND mp.created_at >= gm.joined_at
+          AND (
+            mp.organizer_user_id = $1
+            OR EXISTS (
+              SELECT 1
+                FROM meeting_invitations mi
+               WHERE mi.meeting_proposal_id = mp.id
+                 AND mi.user_id = $1
+                 AND mi.status = 'accepted'
+            )
+          )
+          AND (
+            NOT EXISTS (
+              SELECT 1
+                FROM meeting_proposals mp_newer
+               WHERE mp_newer.group_id = mp.group_id
+                 AND mp_newer.created_at > mp.created_at
+            )
+            OR NOT EXISTS (
+              SELECT 1
+                FROM meeting_invitations mi_check
+                JOIN group_members gm_check
+                  ON gm_check.group_id = mp.group_id AND gm_check.user_id = mi_check.user_id
+               WHERE mi_check.meeting_proposal_id = mp.id
+                 AND mp.created_at >= gm_check.joined_at
+                 AND mi_check.status <> 'accepted'
+            )
+          )
+        ORDER BY mp.starts_at ASC, mp.ends_at ASC, mp.id ASC`,
+      [userId, from.toISOString(), to.toISOString()],
+    );
+
+    return (res?.rows ?? []).map((row) => {
+      const r = row as Record<string, unknown>;
+      return {
+        id: String(r.id),
+        groupId: String(r.group_id),
+        groupName: String(r.group_name),
+        organizerDisplayName: String(r.organizer_display_name),
+        organizerUserId: String(r.organizer_user_id),
+        title: String(r.title),
+        startsAt: toDate(r.starts_at),
+        endsAt: toDate(r.ends_at),
+        location: r.location === null || r.location === undefined ? null : String(r.location),
+        notes: r.notes === null || r.notes === undefined ? null : String(r.notes),
+      };
+    });
   }
 }
