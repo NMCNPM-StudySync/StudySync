@@ -100,11 +100,14 @@ Hoạt động kiểm thử cho một bản phát hành được coi là hoàn t
 
 Lỗi phát hiện khi kiểm thử được tạo GitHub Issue nhãn `bug`, ghi rõ môi trường, các bước tái hiện, kết quả mong đợi, kết quả thực tế, mức độ lỗi (Blocker, High, Normal, Low), mã test case và mã quy định nghiệp vụ liên quan.
 
-### Tình trạng thực hiện tại thời điểm dựng khung
+### Tình trạng thực hiện (chốt đợt kiểm thử TV4 & E2E Demo ngày 07/12/2026)
 
-- Tab Test case: 193 test case (`TC-01` đến `TC-193`), gồm 144 Đạt, 0 Không đạt, 49 Chưa chạy (bản cập nhật mới nhất trên Google Sheets).
-- Integration Test: lần chạy ngày 30/11/2026 trên commit `7ba7d6e` đạt 19/20 ca Pass; ca còn lại thuộc `API-IT-08` trả `404` do chưa có `PATCH /api/users/me`. Endpoint này đã được bổ sung ở PR #229 (03/12/2026), cần chạy lại `API-IT-08` để cập nhật kết quả.
-- Unit Test backend tại mốc nghiệm thu Release v0.1 (`9a39ae8`, 02/12/2026): 598/598 test Pass.
+- **Tab Test case (Google Sheets):** 193 test case (`TC-01` đến `TC-193`), gồm **167 Đạt (86,5%)**, **0 Không đạt**, **3 Hoãn** (`TC-06`, `TC-28`, `TC-83` – *Hoãn theo phạm vi US-16 (Could)*) và **23 Chưa chạy** ngoài phạm vi chốt `#214` (19 ca chi tiết TV2, 3 ca chi tiết TV3, 1 ca kiểm tra mắt trình duyệt `TC-56` TV5 đã đạt 100% RTL; **0 ca mức Blocker**). Riêng TV4 đạt **24/24 (100%)**, TV1 đạt **13/13 (100%)**, 29 ca cốt lõi Mục 2.1 đạt **28/29** (`TC-56` đã đạt toàn bộ RTL).
+- **Unit Test backend (`npm test`):** **31/31 tệp — 719/719 test Pass** (gồm bộ TV4 101/101 test Pass và ca kiểm tra khóa đồng thời `ReminderJob` / `FOR UPDATE OF r SKIP LOCKED`).
+- **Frontend UI Test (`npm test`):** **28/28 tệp — 412/412 test Pass** (gồm `MeetingsPage.test.tsx` 16/16 test Pass và ca kiểm tra bảo mật giao diện `TC-106` BR-02).
+- **Integration Test backend (`npm run test:integration`, PostgreSQL 16 `studysync_test`):** **2/2 tệp — 38/38 test Pass (100%)**, gồm `api.test.ts` (27/27 Pass, trọn bộ `API-IT-01` đến `API-IT-10`, `PATCH /api/users/me` ở `API-IT-08` và `POST /api/scheduler/replan` đã đạt) và `tv4-core.test.ts` (11/11 Pass cho `TC-13`, `TC-64`, `TC-65`, `TC-81`, `TC-169`).
+- **End-to-End Test (`e2e/`, Playwright trên Google Chrome + bản dựng production-like cục bộ):** **2/2 kịch bản Pass (100%)** (`E2E-01` / `TC-159` đạt trong 12,8 giây; `E2E-02` / `TC-160` đạt trong 2,0 giây), kế thừa kết quả biên bản nghiệm thu Release v0.1 (`#149`).
+- **Số lỗi đang mở theo mức độ:** `0 Blocker`, `0 High`, `0 Normal`, `0 Low` (các lỗi phát hiện trước đó gồm `#185` / PR `#186`, `#189` / PR `#190`, PR `#229` và PR `#231` đều đã được sửa và kiểm thử hồi quy đạt).
 
 ---
 
@@ -138,7 +141,28 @@ Cập nhật lại % đóng góp từ tab Đóng góp ngay trước khi nộp M5
 
 Bảng 2.1 liệt kê 29 test case cốt lõi gồm 21 kịch bản nhãn `[Scenario]` trên Sheets (19 kịch bản `[Scenario - Unit]`, `[Scenario - API]` và 2 kịch bản End-to-End `[Scenario - Playwright]`) cùng 8 ca biên, giao diện và xử lý đồng thời cho BR-05 đến BR-08 và module TV4.
 
-*[Chỗ chèn bảng tổng hợp số liệu 193 test case theo quy định QD-S3-03, hoàn thiện ở bước tổng hợp cuối]*
+**Bảng 2.1a: Thống kê tổng hợp 193 test case trên tab Test case (chốt ngày 07/12/2026)**
+
+| **Module** | **Tổng số ca** | **Đạt** | **Không đạt** | **Hoãn (US-16 Could)** | **Chưa chạy ngoài phạm vi #214** | **Tỉ lệ Đạt** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| TV1 (Xác thực, Nhóm, Hồ sơ) | 13 | 13 | 0 | 0 | 0 | 100,0% |
+| TV2 (Lịch cố định, Việc cần làm, Nạp tệp) | 89 | 67 | 0 | 3 | 19 | 75,3% |
+| TV3 (Xếp lịch tự động, Bù & Tái xếp lịch) | 56 | 53 | 0 | 0 | 3 | 94,6% |
+| TV4 (Họp nhóm, Lời mời, Nhắc việc, E2E-01) | 24 | 24 | 0 | 0 | 0 | 100,0% |
+| TV5 (Kanban 3 cột, Thống kê tuần) | 11 | 10 | 0 | 0 | 1 | 90,9% |
+| **Tổng cộng** | **193** | **167** | **0** | **3** | **23** | **86,5%** |
+
+*Ghi chú phạm vi:* 3 ca `TC-06`, `TC-28`, `TC-83` được đánh dấu **Hoãn** (*Hoãn theo phạm vi US-16 (Could)*). Trong 23 ca chưa chạy ngoài phạm vi chốt `#214` không có ca mức Blocker nào (19 ca mức High, 3 ca mức Normal, 1 ca mức Low là `TC-56` đã đạt 100% RTL, chỉ chờ soát hiển thị dấu `...` bằng mắt trên trình duyệt).
+
+**Bảng 2.1b: Thống kê lỗi phát hiện và trạng thái xử lý theo mức độ**
+
+| **Mức độ lỗi** | **Đã phát hiện** | **Đã sửa & đóng** | **Đang mở** | **Tham chiếu Issue / PR** |
+| :--- | :---: | :---: | :---: | :--- |
+| Blocker | 2 | 2 | 0 | `#185` (PR `#186`, hồi quy cuối tuần `TC-106`), `#189` (PR `#190`, thiếu middleware `authenticate` trên TV2/TV3) |
+| High | 2 | 2 | 0 | PR `#229` (bổ sung `PATCH /api/users/me` mở khóa `API-IT-08`), PR `#231` (sửa mã lỗi sai đuôi tệp sang `422 FILE_INVALID` cho `TC-09`) |
+| Normal | 0 | 0 | 0 | — |
+| Low | 0 | 0 | 0 | — |
+| **Tổng cộng** | **4** | **4** | **0** | **Không còn lỗi Blocker/High đang mở** |
 
 **Bảng 2.1: Danh sách 29 test case cốt lõi**
 
@@ -266,15 +290,15 @@ Mục này đặc tả 10 test case quan trọng nhất, mỗi module 2 test cas
 
 **Bảng 2.8: Đặc tả test case TC-159**
 
-| **Test case** | **TC-159: Kịch bản End-to-End E2E-01 (Demo 1), tìm giờ họp nhóm** |
+| **Test case** | **TC-159: Kịch bản End-to-End E2E-01 (Demo 1), tìm giờ họp nhóm 5 người** |
 | :--- | :--- |
 | Related Use case | U014 Nạp lịch từ tệp `.ics` (US-11); U031 Tìm giờ họp chung (US-23); U032 Gửi lời mời họp (US-24); U033 Xác nhận lời mời họp (US-25) |
-| Context | Chạy bằng Playwright trên trình duyệt thật, với bản dựng giống môi trường chạy thật và dữ liệu giả. Nhóm 5 thành viên đã đăng ký và cùng tham gia một nhóm. |
-| Input Data | 5 tài khoản giả, mỗi tài khoản 1 tệp `.ics` thời khóa biểu giả có tên sự kiện riêng tư; tên buổi họp và khung giờ chọn từ danh sách gợi ý. |
-| Expected Output | Sau khi cả 5 người nạp lịch, Trưởng nhóm bấm "Tìm giờ họp" và màn hình hiển thị các khung cả nhóm cùng rảnh, chỉ ghi trạng thái Bận hoặc Rảnh và tên hiển thị, không hiện tên sự kiện riêng tư (BR-02), giờ hiển thị theo giờ Việt Nam (BR-07). Gửi lời mời thành công; thành viên thấy lời mời và xác nhận; Trưởng nhóm thấy trạng thái phản hồi cập nhật. Mức lỗi nếu không đạt: Blocker. |
-| Test steps | 1. Từng thành viên đăng nhập và nạp tệp `.ics` ở màn hình Nạp lịch. 2. Trưởng nhóm mở trang họp nhóm và bấm "Tìm giờ họp". 3. Chọn một khung giờ, nhập tên buổi họp và gửi lời mời. 4. Thành viên đăng nhập, mở lời mời và bấm xác nhận. 5. Trưởng nhóm mở lại buổi họp để xem trạng thái phản hồi. |
-| Actual Output | Thành viên phụ trách điền khi chạy chính thức. |
-| Result | Passed / Failed |
+| Context | Chạy tự động bằng Playwright (`e2e/tests/e2e-01-group-meeting.spec.ts`) trên trình duyệt Google Chrome thật, kết nối bản dựng production-like cục bộ (`backend` cổng `3100`, `frontend` `vite preview` cổng `4173`) và CSDL PostgreSQL 16 kiểm thử riêng (`studysync_test`, dọn dữ liệu giả trước và sau khi chạy). Nhóm gồm 5 tài khoản giả (`Trưởng nhóm` và 4 thành viên) đã tham gia cùng nhóm "Nhóm Đồ Án 04 E2E" qua liên kết mời. |
+| Input Data | 5 tài khoản giả (`e2e-...@e2e.studysync-test.example.com`), mỗi tài khoản 1 tệp `.ics` hợp lệ cho tuần kế tiếp (giờ Việt Nam) chứa sự kiện cố định mang tên, địa điểm và ghi chú riêng tư (ví dụ `"Khám nha sĩ riêng tư của Kiên"` tại `"Phòng khám Q1"`, `"Ca làm thêm bí mật của Nhi"` tại `"Quán cà phê Quận 3"`, `"Học gia sư riêng của QAThư"`, `"Lịch phỏng vấn kín của HAThư"`, `"Lịch tập gym cá nhân của Hưng"`), bố trí bận rải rác Thứ Hai – Thứ Ba để giữ chung nhiều khung rảnh hoàn toàn 5/5. Tiêu đề buổi họp: `"Họp chốt báo cáo kiểm thử M5"`, thời lượng 60 phút. |
+| Expected Output | 1. Cả 5 thành viên nạp tệp `.ics` thành công tại `/calendar/import`, hiển thị thông báo `"Nạp thành công 1 sự kiện vào lịch cá nhân"`. 2. Khi Trưởng nhóm mở `/groups/{groupId}/meetings` và chuyển sang tuần mục tiêu, API `POST /api/groups/{groupId}/meeting-slots/search` trả HTTP `200`, `allFreeSlots[]` có `availableCount = 5`, `totalMembers = 5`, mọi mốc thời gian chuẩn ISO 8601 UTC `.000Z` (BR-07). 3. Cả phản hồi mạng lẫn toàn bộ nội dung DOM bản đồ nhiệt chỉ hiện trạng thái rảnh/bận (`5/5`, `"Cả 5 người rảnh"`) và tên hiển thị, tuyệt đối không xuất hiện bất kỳ tên sự kiện, địa điểm hay ghi chú riêng tư nào (BR-02). 4. Bấm `"Gửi lời mời họp"` -> `"Xác nhận gửi lời mời"` trả HTTP `201`, `invitationsSent = 4`, thẻ cuộc họp hiện `"Đã xác nhận: 1"`, `"Chờ phản hồi: 4"`. 5. Thành viên A đăng nhập, mở tab `"Lời mời chờ phản hồi (1)"`, bấm `"Chấp nhận"` 1 chạm trả HTTP `200` (`status = "accepted"`), tab cập nhật về `(0)`. 6. Trưởng nhóm tải lại trang thấy `"Đã xác nhận: 2"`, `"Chờ phản hồi: 3"`; bấm `"Xem phản hồi"` hiển thị Thành viên A `"Đã xác nhận"` và phản hồi API chi tiết không chứa `email` hay dữ liệu lịch cá nhân (BR-02). Mức lỗi nếu không đạt: Blocker. |
+| Test steps | 1. Từng thành viên trong 5 tài khoản đăng nhập qua `/login`, mở `/calendar/import`, chọn tệp `.ics` cá nhân và bấm `"Tải lên và nạp thời khóa biểu"`. 2. Trưởng nhóm đăng nhập, mở `/groups/{groupId}/meetings`, bấm nút `"Tuần sau"` để kích hoạt tìm giờ họp chung và kiểm tra payload mạng lẫn DOM trang. 3. Bấm `"Gửi lời mời họp"`, nhập tiêu đề `"Họp chốt báo cáo kiểm thử M5"`, bấm `"Xác nhận gửi lời mời"`. 4. Đăng xuất và đăng nhập tài khoản Thành viên A, mở `/groups/{groupId}/meetings`, chọn tab `"Lời mời chờ phản hồi (1)"` và bấm `"Chấp nhận"`. 5. Đăng nhập lại Trưởng nhóm, mở `/groups/{groupId}/meetings`, kiểm tra bộ đếm phản hồi và bấm `"Xem phản hồi"` để soát chi tiết thành viên và kiểm tra không rò rỉ dữ liệu BR-02. |
+| Actual Output | Đạt 100% khi chạy Playwright ngày 07/12/2026 (`e2e/tests/e2e-01-group-meeting.spec.ts`, 12,8 giây trên Google Chrome + PostgreSQL 16 `studysync_test`): cả 5 thành viên nạp `.ics` thành công; API `search` trả HTTP `200` với khung 5/5 chuẩn UTC `.000Z`, 0 chuỗi sự kiện/địa điểm/ghi chú riêng tư rò rỉ trên network và DOM (BR-02); gửi lời mời trả HTTP `201` (`invitationsSent = 4`); Thành viên A xác nhận 1 chạm trả HTTP `200`; Trưởng nhóm thấy cập nhật tức thì `"Đã xác nhận: 2"`, `"Chờ phản hồi: 3"`, chi tiết không lộ email/sự kiện cá nhân. Đồng nhất với kết quả Integration Test `API-IT-04` (Pass) và biên bản nghiệm thu Release v0.1 (`#149`). |
+| Result | Passed |
 
 #### 2.2.8 Test case 8
 
@@ -283,12 +307,12 @@ Mục này đặc tả 10 test case quan trọng nhất, mỗi module 2 test cas
 | **Test case** | **TC-160: Kịch bản End-to-End E2E-02 (Demo 2), tái xếp lịch khi bỏ lỡ buổi học** |
 | :--- | :--- |
 | Related Use case | U022 Báo lỡ buổi học và nhận khung giờ bù (US-19, US-20); U021 Xác nhận đề xuất (US-18); U013 Xem lịch tuần (US-10) |
-| Context | Chạy bằng Playwright trên trình duyệt thật, với bản dựng giống môi trường chạy thật và dữ liệu giả. Sinh viên đã có sự kiện cố định, việc cần làm và một buổi học đã xếp, đã đến giờ bắt đầu. |
-| Input Data | 1 tài khoản giả có sự kiện cố định trong tuần, 1 việc cần làm có hạn chót trong tuần và 1 khung giờ học ở trạng thái đã xếp. |
-| Expected Output | Sau khi báo lỡ, buổi học cũ hiển thị trạng thái đã lỡ; hệ thống đề xuất tối đa 2 khung giờ bù không đè lịch cố định, nằm trong 7 ngày tới và trước hạn chót (BR-01). Lịch tuần chỉ thay đổi sau khi sinh viên chạm chọn khung bù (BR-03); chạm nhiều lần không tạo thêm khung. Mức lỗi nếu không đạt: Blocker. |
-| Test steps | 1. Đăng nhập và mở Lịch tuần. 2. Chọn buổi học đã đến giờ và bấm báo lỡ. 3. Kiểm tra danh sách khung giờ bù đề xuất và lưới lịch chưa đổi. 4. Chạm chọn 1 khung giờ bù. 5. Kiểm tra lịch tuần hiển thị khung bù mới và buổi cũ ở trạng thái đã lỡ. |
-| Actual Output | Thành viên phụ trách điền khi chạy chính thức. |
-| Result | Passed / Failed |
+| Context | Chạy tự động bằng Playwright (`e2e/tests/e2e-02-missed-session.spec.ts`) trên trình duyệt Google Chrome thật, kết nối bản dựng production-like cục bộ (`backend` cổng `3100`, `frontend` `vite preview` cổng `4173`) và CSDL PostgreSQL 16 kiểm thử riêng (`studysync_test`). Tài khoản sinh viên giả đã có 2 sự kiện cố định, 1 việc cần làm và 1 khung giờ học `"Đã xếp"` đã đến giờ bắt đầu trong tuần hiện tại (mô phỏng qua cập nhật `starts_at`/`ends_at` trong CSDL kiểm thử về trước thời điểm hiện tại 90 phút). |
+| Input Data | Tài khoản sinh viên giả (`e2e-...@e2e.studysync-test.example.com`). Sự kiện cố định ngày kế tiếp: `"Lớp Toán cố định"` (07:00–09:00 giờ VN) và `"Ca làm thêm tối"` (18:00–21:00 giờ VN). Việc cần làm: `"Ôn thi CSDL"`, `durationMinutes = 60`, `priority = "high"`, hạn chót 17:00 giờ VN sau 4 ngày. Một khung `study_slots` trạng thái `scheduled` của việc `"Ôn thi CSDL"` đã qua giờ bắt đầu. |
+| Expected Output | 1. Sau khi đăng nhập, `/calendar` hiển thị buổi học `"Ôn thi CSDL"`. 2. Tại `/scheduler`, chọn `"Báo việc phát sinh"` -> `"Bỏ lỡ buổi học"` -> chọn khung `"Ôn thi CSDL"` -> bấm `"Ghi nhận bỏ lỡ và xem khung bù"`: API `POST /api/scheduler/missed-session` trả HTTP `200`, khung cũ chuyển `status = "missed"`, `proposal.kind = "makeup"`, `status = "pending"`, trả về 1–2 khung giờ bù chuẩn UTC `.000Z` (BR-07), không giao với `"Lớp Toán cố định"` và `"Ca làm thêm tối"` (BR-01), nằm trong 7 ngày tới và kết thúc trước hạn chót. 3. Hộp thoại `"Xem trước thay đổi"` hiển thị `"Buổi đã lỡ"` và nhóm chọn `"Chọn khung giờ bù"`; gọi `GET /api/schedule/week` trước khi xác nhận cho thấy lịch tuần chưa có khung giờ bù nào (BR-03). 4. Chạm chọn 1 khung giờ bù và bấm `"Chấp nhận thay đổi"`: API `POST /api/scheduler/confirm` trả HTTP `200` (`status = "accepted"`), trình duyệt tự chuyển về `/calendar` kèm thông báo `"Đã áp dụng lịch mới: lưu 1 khung giờ học vào lịch tuần."`, buổi cũ giữ trạng thái `missed`, khung bù ở trạng thái `scheduled`. 5. Gửi lặp lại yêu cầu `confirm` với cùng `proposalId` và `slotId` vẫn trả HTTP `200`, không tạo thêm khung trùng (BR-03). Mức lỗi nếu không đạt: Blocker. |
+| Test steps | 1. Khởi tạo sinh viên giả, 2 sự kiện cố định, việc `"Ôn thi CSDL"` và khung học đã đến giờ bắt đầu trên `studysync_test`. 2. Đăng nhập qua `/login`, xác nhận `/calendar` hiển thị `"Ôn thi CSDL"`. 3. Mở `/scheduler`, bấm `"Báo việc phát sinh"`, chọn radio `"Bỏ lỡ buổi học"`, chọn buổi `"Ôn thi CSDL"` và bấm `"Ghi nhận bỏ lỡ và xem khung bù"`. 4. Kiểm tra phản hồi `missed-session`, kiểm tra hộp thoại `"Xem trước thay đổi"` và xác minh `GET /api/schedule/week` chưa chứa khung bù (BR-03). 5. Chạm chọn khung giờ bù đề xuất và bấm `"Chấp nhận thay đổi"`. 6. Kiểm tra điều hướng về `/calendar`, thông báo thành công, trạng thái `missed`/`scheduled` trên lịch tuần và kiểm tra tính idempotent khi gửi lặp `confirm`. |
+| Actual Output | Đạt 100% khi chạy Playwright ngày 07/12/2026 (`e2e/tests/e2e-02-missed-session.spec.ts`, 2,0 giây trên Google Chrome + PostgreSQL 16 `studysync_test`): báo lỡ trả HTTP `200` với 2 khung giờ bù không giao lịch cố định (BR-01) và chuẩn UTC `.000Z` (BR-07); lịch tuần chưa thêm khung bù trước khi bấm xác nhận (BR-03); chạm chọn khung bù và bấm `"Chấp nhận thay đổi"` trả HTTP `200`, chuyển về `/calendar` kèm thông báo thành công, buổi cũ giữ `missed`, khung bù ở trạng thái `scheduled`; gọi lặp `confirm` trả HTTP `200` không sinh khung trùng. Đồng nhất với `API-IT-03` (Pass) và biên bản nghiệm thu Release v0.1 (`#149`). |
+| Result | Passed |
 
 #### 2.2.9 Test case 9
 

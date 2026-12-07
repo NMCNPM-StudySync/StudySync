@@ -66,7 +66,7 @@ CSDL Supabase là tài nguyên **dùng chung của cả nhóm**. Integration tes
 | 1 | `TEST_DATABASE_URL` bắt buộc; thiếu thì dừng, không fallback sang `DATABASE_URL` | `helpers/safety.ts` |
 | 2 | Host chỉ được là `localhost`, `127.0.0.1`, `::1`; chứa "supabase" là từ chối; tên CSDL phải kết thúc `_test`; không được trùng host/cổng/tên CSDL với `DATABASE_URL` hoặc `DIRECT_URL` | `helpers/safety.ts` |
 | 3 | Guard chạy ngay khi nạp `vitest.integration.config.mts`, trước mọi test; cấu hình ép `DATABASE_URL`/`DIRECT_URL` của app trỏ vào CSDL test và ép `PGSSLMODE=disable` cho Postgres cục bộ | `vitest.integration.config.mts` |
-| 4 | Trước khi chạy: kết nối thật (`ssl: false`) và kiểm tra `current_database()` kết thúc `_test`, đủ toàn bộ 14 bảng đã migrate | `global-setup.ts` |
+| 4 | Trước khi chạy: kết nối thật (`ssl: false`) và kiểm tra `current_database()` kết thúc `_test`, đủ toàn bộ 15 bảng đã migrate (gồm `notifications`) | `global-setup.ts` |
 | 5 | Dọn dữ liệu **chỉ theo phạm vi tài khoản test** (`email ILIKE 'it-%@it.studysync-test.example.com'`), trong một transaction (xóa `study_slots` trạng thái `proposed` trước `schedule_proposals` để tôn trọng `ck_study_slots_proposal_required`); **không dùng `TRUNCATE`/`DROP`** | `helpers/db.ts` |
 
 `npm test` (unit test, chạy trên CI hiện tại) **không** chạy integration test: `vitest.config.mts` đã loại `tests/integration/**`. Muốn chạy phải gọi rõ `npm run test:integration`.
@@ -218,29 +218,28 @@ Không đưa chuỗi kết nối Supabase vào job này.
 
 ## 8. Kết quả chạy kiểm thử
 
-> **Kết quả chạy mới nhất ngày 30/11/2026 (PostgreSQL 16 cục bộ `studysync_test`, commit `7ba7d6e`, Vitest v5.0.5; mã nguồn tích hợp không thay đổi trên commit nghiệm thu Release v0.1 `9a39ae8`):**
-> - **Chạy toàn bộ 10 kịch bản (`npm run test:integration`):** **19/20 Pass (95,0%)**, **1/20 Blocked (`404 NOT_FOUND`)** (thời gian chạy `3.90s`), tăng **+11 ca đạt** so với lần chạy đầu ngày 25/11/2026 (8/19 Pass trên commit `b4583cc`). Dọn dữ liệu sau test (`afterAll` + `globalSetup`) sạch hoàn toàn, không còn dữ liệu rác.
-> - **Các điểm chặn trước đây đã được tháo gỡ hoàn toàn:**
->   1. **Lỗi thiếu middleware `authenticate` trên TV2 & TV3 (`#189`):** Đã sửa tại PR `#190`; `helpers/http.ts` đã gỡ `createBearerHydrator` và `authMiddleware`, `getApp()` lắp giống `src/server.ts` và đi qua xác thực JWT thật. Không còn ca lỗi `401` ngoài dự kiến.
->   2. **TV3 `POST /api/scheduler/confirm`:** Đã tích hợp vào `main`, mở khóa trọn vẹn `API-IT-01`, `API-IT-02`, `API-IT-03` và `API-IT-10`.
->   3. **TV1 nhóm & liên kết mời (7 endpoint):** Đã tích hợp đầy đủ (hoàn tất tại PR `#196` đóng `#194`), mở khóa trọn vẹn `API-IT-04`, `API-IT-05`, `API-IT-06` và nhánh vòng đời nhóm của `API-IT-08`.
-> - **Điểm chặn duy nhất còn lại (1/20 ca):** `API-IT-08` nhánh cập nhật hồ sơ cá nhân trả `HTTP 404 NOT_FOUND` do `PATCH /api/users/me` (US-06) chưa cài đặt ở backend (thuộc kế hoạch Release v0.2, chuyển Sprint 3).
-> - **Kiểm tra nền đi kèm (`npm test` – backend unit & route test):**
->   - Tại mốc chạy integration test `7ba7d6e` (30/11/2026): **28/28 file — 583/583 test Pass** (`2.75s`).
->   - Tại mốc nghiệm thu Release v0.1 `9a39ae8` (02/12/2026, sau PR `#222` bổ sung `cors.test.ts` và mở rộng `env.test.ts`): **29/29 file — 598/598 test Pass** (+1 file, +15 test).
+> **Kết quả chạy mới nhất ngày 07/12/2026 (PostgreSQL 16 cục bộ `studysync_test`, nhánh `test/tv4-and-e2e-demo` từ `2c89d41`, Vitest v5.0.5):**
+> - **Chạy toàn bộ Integration Test (`npm run test:integration`):** **2/2 tệp — 38/38 Pass (100%)**, **0 Failed / 0 Blocked** (thời gian chạy `5.50s`), dọn dữ liệu sau test sạch hoàn toàn:
+>   - `tests/integration/api.test.ts`: **27/27 Pass (100%)** — trọn bộ 10 kịch bản `API-IT-01` đến `API-IT-10` (đã mở khóa hoàn toàn `API-IT-08` nhánh `PATCH /api/users/me` sau PR `#229` và `TC-95` nhánh `POST /api/scheduler/replan` sau PR `#235`).
+>   - `tests/integration/tv4-core.test.ts`: **11/11 Pass (100%)** — kiểm chứng trực tiếp trên PostgreSQL 16 cho `TC-13` (từ chối nguyên tử 99+1 trên `.ics` và `.csv`), `TC-81` (`.csv` 5.242.881 byte -> `413`), `TC-64` (BR-03 đề xuất/giờ bù/tái xếp trạng thái chờ không đổi lịch tuần), `TC-65` (BR-03 xác nhận lặp/song song chỉ lưu 1 lần, chặn 409 `schedule_changed` & `proposal_expired`), và `TC-169` (khóa đồng thời `ReminderJob` / `FOR UPDATE OF r SKIP LOCKED` qua 2 và 4 lượt song song; kiểm chứng đột biến bỏ `SKIP LOCKED` khiến test fail `expected 36 to be 12`).
+> - **Kiểm tra nền đi kèm (ngày 07/12/2026):**
+>   - Backend unit & route test (`npm test`): **31/31 tệp — 719/719 test Pass** (`2.32s`).
+>   - Frontend UI test (`npm test`): **28/28 tệp — 412/412 test Pass** (`8.82s`, gồm `MeetingsPage.test.tsx` 16/16 Pass với `TC-106`).
+>   - End-to-End Playwright (`e2e/`, Google Chrome + bản dựng production-like): **2/2 kịch bản Pass** (`E2E-01`/`TC-159` `12.8s`, `E2E-02`/`TC-160` `2.0s`).
 
 | Mã | Phụ thuộc module | Kết quả | Ngày chạy | Commit | Người chạy | Ghi chú / Điểm chặn |
 | --- | --- | --- | --- | --- | --- | --- |
-| API-IT-01 | TV1, TV2, TV3 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt trọn luồng `events` + `tasks` -> `auto-plan` -> `confirm` -> `schedule/week` (`246ms`) |
-| API-IT-02 | TV1, TV2, TV3 | **Pass (5/5)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt đủ cả 5 nhánh biên và lỗi xếp lịch, gồm `confirm` 400/404/`reject` và 409 `CONFLICT` |
-| API-IT-03 | TV1, TV2, TV3 | **Pass (2/2)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt trọn Demo 2 (`missed-session` -> khung bù -> `confirm` 1 chạm idempotent) và `NO_MAKEUP_SLOT` |
-| API-IT-04 | TV1, TV2, TV4 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt trọn Demo 1 nhóm 5 thành viên nạp `.ics`, tìm giờ họp bảo vệ BR-02, gửi & phản hồi lời mời (`236ms`) |
-| API-IT-05 | TV1, TV4 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt phân quyền tổ chức họp và toàn bộ nhánh lỗi 400/403/409 (`129ms`) |
-| API-IT-06 | TV1, TV3, TV5 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt trọn luồng Kanban 3 cột, phân quyền giao/sửa/xóa thẻ và thống kê giờ học tuần (`165ms`) |
-| API-IT-07 | TV1, TV2 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt đủ BR-05 (đúng 5 MiB / +1 byte 413), BR-06 (422 nguyên tử, 20 lỗi), BR-01 trùng lịch, `.csv` (`373ms`) |
-| API-IT-08 | TV1, TV2, TV4, TV5 | Partial (2/3 Pass) | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đăng ký/đăng nhập (`86ms`) và vòng đời nhóm/chuyển quyền/rời nhóm CASCADE (`206ms`) **Pass**; 1 ca 404 tại `PATCH /api/users/me` (TV1, v0.2) |
-| API-IT-09 | TV1-TV5 | **Pass (4/4)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt đủ JWT 401/hạn 7 ngày xuyên 5 module, xác minh `authenticate` thật trên TV2/TV3 (`#189`, `53ms`), cô lập BR-02, chuẩn BR-07 và BR-08 |
-| API-IT-10 | TV1, TV2, TV3, TV5 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt xóa việc cần làm giữ khung `studied` (`taskId = null`), gỡ khung chưa học, thống kê cộng đủ phút (`66ms`) |
+| API-IT-01 | TV1, TV2, TV3 | **Pass (1/1)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt trọn luồng `events` + `tasks` -> `auto-plan` -> `confirm` -> `schedule/week` |
+| API-IT-02 | TV1, TV2, TV3 | **Pass (6/6)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt đủ cả 6 nhánh biên và lỗi xếp lịch, gồm `confirm` 400/404/`reject`, 409 `CONFLICT` và `TC-95` `replan` |
+| API-IT-03 | TV1, TV2, TV3 | **Pass (2/2)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt trọn Demo 2 (`missed-session` -> khung bù -> `confirm` 1 chạm idempotent) và `NO_MAKEUP_SLOT` |
+| API-IT-04 | TV1, TV2, TV4 | **Pass (2/2)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt trọn Demo 1 nhóm 5 thành viên nạp `.ics`, tìm giờ họp bảo vệ BR-02, gửi & phản hồi lời mời và đồng bộ lịch tuần |
+| API-IT-05 | TV1, TV4 | **Pass (1/1)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt phân quyền tổ chức họp và toàn bộ nhánh lỗi 400/403/409 |
+| API-IT-06 | TV1, TV3, TV5 | **Pass (1/1)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt trọn luồng Kanban 3 cột, phân quyền giao/sửa/xóa thẻ và thống kê giờ học tuần |
+| API-IT-07 | TV1, TV2 | **Pass (1/1)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt đủ BR-05 (đúng 5 MiB / +1 byte 413), BR-06 (422 nguyên tử, 20 lỗi, sai đuôi `.pdf`), BR-01 trùng lịch, `.csv` |
+| API-IT-08 | TV1, TV2, TV4, TV5 | **Pass (3/3)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt đủ đăng ký/đăng nhập, cập nhật hồ sơ `PATCH /api/users/me` (PR `#229`) và vòng đời nhóm CASCADE |
+| API-IT-09 | TV1-TV5 | **Pass (9/9)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt đủ JWT 401/hạn 7 ngày xuyên 5 module, `authenticate` thật trên TV2/TV3 (`#189`), cô lập BR-02, BR-07 và BR-08 (`TC-53` NFD->NFC 5 bảng) |
+| API-IT-10 | TV1, TV2, TV3, TV5 | **Pass (1/1)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | Đạt xóa việc cần làm giữ khung `studied` (`taskId = null`), gỡ khung chưa học, thống kê cộng đủ phút |
+| TV4-CORE | TV2, TV3, TV4 | **Pass (11/11)** | 07/12/2026 | `2c89d41`+ | Thư Q.A. | `tv4-core.test.ts`: `TC-13` (99+1 `.ics`/`.csv`), `TC-81` (`.csv` 5 MB+1 -> 413), `TC-64`, `TC-65` (BR-03), `TC-169` (`ReminderJob` `SKIP LOCKED`) |
 
 ## 9. Điểm cần thống nhất và tháo gỡ khi tích hợp đủ 5 module
 
@@ -249,11 +248,8 @@ Các điểm đã đối chiếu trực tiếp giữa `docs/api.md`, `backend/sr
 1. **[Đã sửa – PR #190, đóng #189] Gắn middleware `authenticate` trong `backend/src/routes/api.ts`:** Trước đây `createApiRouter()` chỉ gắn `authenticate` cho TV1, TV4 và TV5, bỏ sót TV2 (`/api/events`, `/api/tasks`, `/api/schedule`) và TV3 (`/api/scheduler`). Sau PR `#190`, `const authenticate` được khởi tạo chung và gắn cho toàn bộ các route bảo vệ của TV1–TV5; `tests/integration/helpers/http.ts` đã bỏ `createBearerHydrator` và `authMiddleware`, lắp `getApp()` giống `src/server.ts` và kiểm chứng trực tiếp bằng ca test mới trong `API-IT-09` (JWT hợp lệ trả `200`, thiếu hoặc sai chữ ký trả `401`).
 2. **Tiến độ hoàn thiện các endpoint TV1 và TV3:**
    - **Đã hoàn thành trên `main`:**
-     - TV1 (7 endpoint nhóm và liên kết mời, hoàn tất tại PR `#196` đóng `#194`): `GET /api/groups/{groupId}`, `POST /api/groups/{groupId}/invite-link`, `POST .../invite-link/regenerate`, `GET /api/invitations/{token}`, `POST /api/invitations/{token}/join`, `PUT /api/groups/{groupId}/leader`, `POST /api/groups/{groupId}/leave`.
-     - TV3: `POST /api/scheduler/confirm` (hỗ trợ đủ `409 CONFLICT` cho `proposal_closed`, `schedule_changed`, `proposal_expired` và idempotent khi accept lặp).
-   - **Còn lại (chuyển kế hoạch Sprint 3 / Release v0.2):**
-     - TV1: `PATCH /api/users/me` (US-06, cập nhật tên hiển thị hồ sơ cá nhân — hiện là ca `404` duy nhất còn lại trong `API-IT-08`).
-     - TV3: `POST /api/scheduler/replan` (US-21, tái xếp lịch khi thêm sự kiện cố định hoặc việc ưu tiên cao).
+     - TV1 (8 endpoint nhóm, liên kết mời và hồ sơ): `GET /api/groups/{groupId}`, `POST /api/groups/{groupId}/invite-link`, `POST .../invite-link/regenerate`, `GET /api/invitations/{token}`, `POST /api/invitations/{token}/join`, `PUT /api/groups/{groupId}/leader`, `POST /api/groups/{groupId}/leave` (PR `#196`), và `PATCH /api/users/me` (PR `#229`, mở khóa trọn vẹn `API-IT-08`).
+     - TV3: `POST /api/scheduler/confirm` (hỗ trợ đủ `409 CONFLICT` cho `proposal_closed`, `schedule_changed`, `proposal_expired` và idempotent khi accept lặp) và `POST /api/scheduler/replan` (PR `#235`, mở khóa `TC-95` trong `API-IT-02`).
 3. **Quy ước biên tuần giữa TV2 (`weekStart`) và TV5 (`from`/`to`):** `GET /api/schedule/week` (TV2) ví dụ `weekStart` là Thứ Hai 00:00 **UTC** (`2030-01-07T00:00:00.000Z`); `GET /api/statistics/weekly` (TV5) yêu cầu Thứ Hai 00:00 **giờ Việt Nam** (Chủ Nhật 17:00Z). Cần chốt thống nhất vì khung sáng sớm Thứ Hai (06:30 VN = 23:30Z Chủ Nhật) nằm khác biên.
 4. **Dùng `now()` của PostgreSQL trong `TaskService.deleteTask` / `updateTask` (`tasks.service.ts`):** Hiện TV2 dùng `starts_at > now()` của PostgreSQL thay vì tham số thời gian từ Node.js (như TV3/TV4). Bộ test đã dùng tuần mẫu năm 2030 để tránh lệch với đồng hồ DB, nhưng về lâu dài TV2 nên truyền `new Date()` qua tham số SQL để dễ kiểm thử với fake timer.
 5. **Kịch bản `NO_MAKEUP_SLOT` (`API-IT-03`):** Giả định bộ xếp lịch đặt khung 120 phút vào đúng khoảng trống 09:00–11:00 giờ VN (khoảng duy nhất đủ dài); nếu thuật toán thêm khoảng đệm với sự kiện cố định, cần điều chỉnh khoảng chặn.

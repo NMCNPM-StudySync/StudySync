@@ -50,6 +50,8 @@ export async function cleanupTestData(): Promise<void> {
       p,
     );
     await client.query(`DELETE FROM reminders WHERE user_id IN ${ids}`, p);
+    // notifications.user_id là ON DELETE RESTRICT: phải xóa trước khi xóa users (TC-169).
+    await client.query(`DELETE FROM notifications WHERE user_id IN ${ids}`, p);
     // TV3: xóa study_slots 'proposed' trước -> xóa schedule_proposals -> xóa các study_slots còn lại.
     await client.query(
       `DELETE FROM study_slots WHERE user_id IN ${ids} AND status = 'proposed'`,
