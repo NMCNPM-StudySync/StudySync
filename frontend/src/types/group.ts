@@ -29,3 +29,14 @@ export interface InviteLink {
   inviteUrl: string;
   expiresAt: string;
 }
+
+export interface TransferLeaderResult {
+  groupId: string;
+  leaderUserId: string;
+  myRole: GroupRole;
+}
+
+export interface LeaveGroupResult {
+  groupId: string;
+  groupDeleted: boolean;
+}
