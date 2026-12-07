@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { ValidationError } from '../shared/errors';
+import { FileInvalidError, ValidationError } from '../shared/errors';
 
 export interface UploadedFile {
   buffer: Buffer;
@@ -125,9 +125,11 @@ export function extractUploadedFile(req: Request, expectedExtension: 'ics' | 'cs
           : 'schedule.csv';
 
     if (!fileName.toLowerCase().endsWith(`.${expectedExtension}`)) {
-      throw new ValidationError(`Tệp không có đuôi mở rộng .${expectedExtension}`, [
-        { field: 'file', issue: `phải có đuôi mở rộng .${expectedExtension}` },
-      ]);
+      throw new FileInvalidError(
+        `Tệp không đúng định dạng, vui lòng chọn tệp có đuôi mở rộng .${expectedExtension}`,
+        [{ issue: `Tệp không có đuôi mở rộng .${expectedExtension}` }],
+        1,
+      );
     }
 
     if (fileName.length > 255) {
@@ -143,9 +145,11 @@ export function extractUploadedFile(req: Request, expectedExtension: 'ics' | 'cs
   if (Buffer.isBuffer(req.body)) {
     const headerFileName = (req.headers['x-filename'] as string | undefined)?.trim();
     if (headerFileName && !headerFileName.toLowerCase().endsWith(`.${expectedExtension}`)) {
-      throw new ValidationError(`Tệp không có đuôi mở rộng .${expectedExtension}`, [
-        { field: 'file', issue: `phải có đuôi mở rộng .${expectedExtension}` },
-      ]);
+      throw new FileInvalidError(
+        `Tệp không đúng định dạng, vui lòng chọn tệp có đuôi mở rộng .${expectedExtension}`,
+        [{ issue: `Tệp không có đuôi mở rộng .${expectedExtension}` }],
+        1,
+      );
     }
 
     const fileName =
@@ -164,9 +168,11 @@ export function extractUploadedFile(req: Request, expectedExtension: 'ics' | 'cs
   if (typeof req.body === 'string') {
     const headerFileName = (req.headers['x-filename'] as string | undefined)?.trim();
     if (headerFileName && !headerFileName.toLowerCase().endsWith(`.${expectedExtension}`)) {
-      throw new ValidationError(`Tệp không có đuôi mở rộng .${expectedExtension}`, [
-        { field: 'file', issue: `phải có đuôi mở rộng .${expectedExtension}` },
-      ]);
+      throw new FileInvalidError(
+        `Tệp không đúng định dạng, vui lòng chọn tệp có đuôi mở rộng .${expectedExtension}`,
+        [{ issue: `Tệp không có đuôi mở rộng .${expectedExtension}` }],
+        1,
+      );
     }
 
     const fileName =

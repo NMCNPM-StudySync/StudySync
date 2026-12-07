@@ -1506,8 +1506,11 @@ API->>API: Xác thực JWT và kiểm tra tệp đầu vào
 alt Chưa đăng nhập hoặc token hết hạn
 API-->>FE: 401 UNAUTHORIZED
 FE-->>ND: Yêu cầu đăng nhập lại
-else Không đính kèm tệp hoặc sai phần mở rộng tệp
+else Không đính kèm tệp, multipart hỏng hoặc tên tệp vượt 255 ký tự
 API-->>FE: 400 VALIDATION_ERROR
+FE-->>ND: Báo lỗi thiếu tệp hoặc yêu cầu tải lên không hợp lệ
+else Sai phần mở rộng tệp
+API-->>FE: 422 FILE_INVALID (bỏ trống trường line)
 FE-->>ND: Yêu cầu chọn đúng tệp có định dạng .ics
 else Content-Length vượt quá 5.242.880 byte (BR-05)
 API-->>FE: 413 FILE_TOO_LARGE

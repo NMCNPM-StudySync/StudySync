@@ -37,6 +37,7 @@ const TASKS: SchedulerTask[] = [
 const WEEK: WeekScheduleResult = {
   weekStart: '2026-11-01T17:00:00.000Z',
   weekEnd: '2026-11-08T17:00:00.000Z',
+  fixedEvents: [],
   tasks: [
     {
       id: 'task-3',
@@ -108,6 +109,7 @@ function makeProposal(overrides: Partial<Proposal> = {}): Proposal {
         missingMinutes: 0,
       },
     ],
+    removedSlots: [],
     missedSlotId: null,
     ...overrides,
   };
@@ -215,10 +217,7 @@ describe('SchedulerPage (TV3, Issue #146)', () => {
 
     const missed = screen.getByRole('region', { name: 'Buổi đã lỡ' });
     expect(within(missed).getByText('Ôn thi Giải tích · Thứ Ba 03/11')).toBeInTheDocument();
-    expect(within(missed).getByRole('link', { name: /Chọn giờ bù/ })).toHaveAttribute(
-      'href',
-      '/calendar',
-    );
+    expect(within(missed).getByRole('button', { name: /Chọn giờ bù/ })).toBeInTheDocument();
 
     // Tuần bắt đầu Thứ Hai 02/11/2026 00:00 giờ Việt Nam
     expect(getWeek).toHaveBeenCalledWith('2026-11-01T17:00:00.000Z');
@@ -245,6 +244,26 @@ describe('SchedulerPage (TV3, Issue #146)', () => {
       within(scheduled).getByText('Đã xếp Thứ Năm 21:00-22:00 · không đè lịch cố định'),
     ).toBeInTheDocument();
     expect(within(scheduled).getByText('Khó (3/3)')).toBeInTheDocument();
+  });
+
+  it('tab "Đã xếp": khung giao sự kiện cố định có nhãn "Cần xếp lại", không ghi "không đè lịch cố định"', async () => {
+    getWeek.mockResolvedValue({
+      ...WEEK,
+      // Khoảng bận 21:30-22:30 giờ Việt Nam đè lên khung 21:00-22:00
+      fixedEvents: [
+        { id: 'fe-1', startsAt: '2026-11-05T14:30:00.000Z', endsAt: '2026-11-05T15:30:00.000Z' },
+      ],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Đã xếp · 1' }));
+
+    const scheduled = screen.getByRole('region', { name: 'Khung giờ đã xếp trong tuần' });
+    expect(within(scheduled).getByText('Cần xếp lại')).toBeInTheDocument();
+    expect(
+      within(scheduled).getByText(
+        'Đã xếp Thứ Năm 21:00-22:00 · trùng lịch cố định hoặc kết thúc sau hạn chót',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('bấm đề xuất: hiện bảng xem trước, thời gian trống, nhãn "Chưa nhận", chưa gọi confirm (BR-03)', async () => {

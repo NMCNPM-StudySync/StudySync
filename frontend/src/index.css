@@ -40,3 +40,25 @@ h5,
 h6 {
   font-family: 'Zalando Sans Expanded', 'Josefin Sans', system-ui, sans-serif;
 }
+
+@keyframes studysync-progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.studysync-progress-indeterminate {
+  animation: studysync-progress-indeterminate 1.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studysync-progress-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.75;
+  }
+}

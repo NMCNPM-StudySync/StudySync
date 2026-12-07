@@ -110,9 +110,9 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | --- | --- | --- | --- |
 | TV1 | POST /api/auth/register | Đăng ký tài khoản mới | Nháp |
 | TV1 | POST /api/auth/login | Đăng nhập hệ thống | Nháp |
-| TV1 | POST /api/auth/refresh | Làm mới token | Nháp |
-| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Nháp |
-| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Nháp |
+| TV1 | POST /api/auth/refresh | Làm mới token | Chưa hỗ trợ (v0.1) |
+| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Chưa hỗ trợ (v0.1) |
+| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Chưa hỗ trợ (v0.1) |
 | TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Nháp |
 | TV1 | PATCH /api/users/me | Cập nhật tên hiển thị | Nháp |
 | TV1 | POST /api/groups | Tạo nhóm đồ án mới | Nháp |
@@ -148,7 +148,10 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV4 | `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` | Xem chi tiết đề xuất buổi họp và trạng thái phản hồi của từng thành viên | Nháp |
 | TV4 | `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond` | Phản hồi lời mời tham dự buổi họp | Nháp |
 | TV4 | `GET /api/users/me/meeting-invitations` | Lấy danh sách lời mời họp của tôi | Nháp |
-| TV4 | `GET /api/users/me/reminders` | Lấy danh sách nhắc việc sắp đến hạn và đã gửi | Nháp |
+| TV4 | `GET /api/users/me/reminders` | Lấy danh sách nhắc việc sắp đến hạn và đã gửi | Đã làm |
+| TV4 | `GET /api/notifications` | Lấy danh sách thông báo nhắc việc và số thông báo chưa đọc | Đã làm |
+| TV4 | `PATCH /api/notifications/{id}/read` | Đánh dấu một thông báo là đã đọc | Đã làm |
+| TV4 | `PATCH /api/notifications/read-all` | Đánh dấu toàn bộ thông báo của người dùng hiện tại là đã đọc | Đã làm |
 | TV4 | `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission` | Bật hoặc tắt quyền tổ chức họp của một thành viên | Nháp |
 | TV5 | `GET /api/groups/{groupId}/cards` | Danh sách và lọc thẻ Kanban | Nháp |
 | TV5 | `POST /api/groups/{groupId}/cards` | Tạo thẻ Kanban mới | Nháp |
@@ -213,7 +216,7 @@ Phạm vi: US-01 đến US-07. Use case: U001 đến U007. Mọi endpoint theo q
 | Mục | Quy định |
 | --- | --- |
 | Mật khẩu | Từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số (US-01, yêu cầu 1.2; dùng thuật toán bcrypt qua thư viện bcryptjs cost 10, kiểm tra Buffer.byteLength(password, 'utf8') <= 72) |
-| Phiên đăng nhập | JWT trong header `Authorization: Bearer <token>`, hiệu lực 7 ngày (`JWT_EXPIRES_IN=7d`). Token gồm các claim `sub` (id người dùng), `iat`, `exp`. Hết hạn thì trả 401 UNAUTHORIZED và người dùng đăng nhập lại, hệ thống không có cơ chế làm mới token |
+| Phiên đăng nhập | JWT trong header `Authorization: Bearer <token>`, hiệu lực 7 ngày (`JWT_EXPIRES_IN=7d`). Token gồm các claim `sub` (id người dùng), `iat`, `exp`. Hết hạn thì trả 401 UNAUTHORIZED và người dùng đăng nhập lại, hệ thống không có cơ chế làm mới token. Frontend kết thúc phiên (xóa token, chuyển về `/login`) khi token quá hạn theo `expiresAt`, kể cả lúc tab đang mở, hoặc khi API trả 401 cho token đang dùng; 403, lỗi mạng và 5xx không làm mất phiên |
 | Đăng xuất | Không có endpoint. Frontend xóa token đã lưu. Phiên chấm dứt về phía người dùng, còn token cũ hết hạn tự nhiên sau 7 ngày (yêu cầu 1.4, U002) |
 | Liên kết mời | Có hiệu lực 7 ngày. Mỗi nhóm chỉ có một liên kết còn hiệu lực. Tạo lại thì liên kết cũ vô hiệu ngay (U004, yêu cầu 1.6) |
 | Tên nhóm, tên hiển thị (BR-08) | Backend chuẩn hóa NFC, cắt khoảng trắng hai đầu rồi đếm theo code point. Tối đa 100 ký tự, tối thiểu 1 ký tự. Giá trị lưu và giá trị trả về là chuỗi đã chuẩn hóa. Không tự cắt tên quá dài, chỉ báo lỗi |
@@ -266,9 +269,9 @@ Member:
 | --- | --- | --- | --- | --- |
 | POST /api/auth/register | Đăng ký | US-01 | Công khai | Nháp |
 | POST /api/auth/login | Đăng nhập | US-02 | Công khai | Nháp |
-| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Nháp |
-| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Nháp |
-| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Nháp |
+| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
+| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
+| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Chưa hỗ trợ (v0.1) |
 | GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Nháp |
 | PATCH /api/users/me | Cập nhật tên hiển thị | US-06 | Đã đăng nhập | Nháp |
 | POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Nháp |
@@ -330,18 +333,7 @@ Quyền: công khai.
 
 `expiresAt` là thời điểm token hết hạn, bằng lúc cấp cộng 7 ngày. Ví dụ trên đã chuẩn hóa email về chữ thường.
 
-**Cookie refresh token (Set-Cookie):** khi thành công, backend đặt thêm cookie refresh token (không nằm trong body):
-
-| Thuộc tính | Giá trị |
-| --- | --- |
-| Tên | `refresh_token` |
-| HttpOnly | Có (JavaScript không đọc được) |
-| Secure | Có ở production (HTTPS); tắt khi chạy local |
-| SameSite | `Lax` khi chạy local (localhost khác cổng vẫn cùng site); `None` ở production nếu frontend và backend khác domain |
-| Path | `/api/auth` |
-| Thời hạn | 30 ngày |
-
-Client phải gọi với `credentials: 'include'` (mặc định của `apiClient`) thì trình duyệt mới lưu cookie này; backend cần CORS `Access-Control-Allow-Credentials: true` và `Access-Control-Allow-Origin` là origin cụ thể, không dùng `*`.
+**Cookie:** v0.1 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
 **Lỗi có thể gặp**
 
@@ -422,18 +414,7 @@ Quyền: công khai.
 }
 ```
 
-**Cookie refresh token (Set-Cookie):** khi thành công, backend đặt thêm cookie refresh token (không nằm trong body):
-
-| Thuộc tính | Giá trị |
-| --- | --- |
-| Tên | `refresh_token` |
-| HttpOnly | Có (JavaScript không đọc được) |
-| Secure | Có ở production (HTTPS); tắt khi chạy local |
-| SameSite | `Lax` khi chạy local (localhost khác cổng vẫn cùng site); `None` ở production nếu frontend và backend khác domain |
-| Path | `/api/auth` |
-| Thời hạn | 30 ngày |
-
-Client phải gọi với `credentials: 'include'` (mặc định của `apiClient`) thì trình duyệt mới lưu cookie này; backend cần CORS `Access-Control-Allow-Credentials: true` và `Access-Control-Allow-Origin` là origin cụ thể, không dùng `*`.
+**Cookie:** v0.1 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
 **Lỗi có thể gặp**
 
@@ -460,7 +441,9 @@ Ví dụ lỗi 401:
 
 ### POST /api/auth/refresh
 
-Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)  
+> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Khi token hết hạn hoặc bị trả 401, frontend xóa phiên và chuyển về /login. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
+
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)  
 Mô tả: cấp token truy cập mới khi token cũ hết hạn hoặc bị trả 401.  
 Quyền: công khai, xác thực bằng refresh token.
 
@@ -483,7 +466,9 @@ Quyền: công khai, xác thực bằng refresh token.
 
 ### POST /api/auth/logout
 
-Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)
+> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Đăng xuất hiện chỉ xóa token phía frontend như mục "Quy định áp dụng cho TV1". Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
+
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)
 Mô tả: đăng xuất, thu hồi refresh token và xóa cookie `refresh_token` (`Set-Cookie` với `Max-Age=0`).
 Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi với `credentials: 'include'`.
 
@@ -497,7 +482,9 @@ Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi v
 
 ### POST /api/auth/forgot-password
 
-Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)  
+> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Trang `/forgot-password` chỉ thông báo tính năng chưa được hỗ trợ vì hệ thống chưa có hạ tầng gửi email; khi triển khai cần thêm token đặt lại dùng một lần có hạn, giới hạn số yêu cầu và endpoint đặt mật khẩu mới. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu, cấu hình dịch vụ gửi email và được duyệt thay đổi phạm vi.
+
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)  
 Mô tả: yêu cầu gửi email hướng dẫn đặt lại mật khẩu.  
 Quyền: công khai.
 
@@ -551,7 +538,7 @@ Quyền: chủ tài khoản (đã đăng nhập).
 | 401 | UNAUTHORIZED | Chưa gửi token, token sai hoặc đã hết hạn 7 ngày |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** frontend gọi endpoint này khi mở lại ứng dụng để biết token còn hiệu lực hay không. Không bao giờ trả `passwordHash`.
+**Ghi chú:** Khi mở lại ứng dụng, `AuthProvider` kiểm tra `expiresAt` lưu cục bộ trong `tokenStorage`; nếu token bị thu hồi hoặc tài khoản bị xóa phía máy chủ trước hạn, giao diện sẽ phát hiện khi các trang được bảo vệ gọi API (bao gồm endpoint này) và trả `401`. Không bao giờ trả `passwordHash`.
 
 ---
 
@@ -1666,10 +1653,10 @@ Không có.
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
-| 400 | VALIDATION_ERROR | Không đính kèm tệp, tệp không có đuôi mở rộng `.ics`, hoặc phần mở rộng tệp bị cấm |
+| 400 | VALIDATION_ERROR | Không đính kèm tệp, cấu trúc multipart không hợp lệ hoặc tên tệp vượt quá 255 ký tự |
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 413 | FILE_TOO_LARGE | Dung lượng tệp vượt quá ngưỡng tối đa 5 MB ($5 \times 1024 \times 1024 = 5.242.880\text{ byte}$ theo BR-05) |
-| 422 | FILE_INVALID | Tệp rỗng (0 bytes); tệp sai định dạng RFC 5545 (thiếu `BEGIN:VCALENDAR`, khối lồng mồ côi, thẻ con `VALARM` chưa đóng); thiếu thuộc tính bắt buộc `DTSTART`, `SUMMARY`, `UID`; thiếu cả DTEND lẫn DURATION; thời gian kết thúc không sau thời gian bắt đầu ($DTEND \le DTSTART$); tên sự kiện vượt quá 200 ký tự NFC (BR-08). Toàn bộ tệp bị từ chối và trả tối đa 20 dòng lỗi đầu tiên (BR-06) |
+| 422 | FILE_INVALID | Tệp sai phần mở rộng (không có đuôi `.ics`, bỏ trống trường `line`); tệp rỗng (0 bytes); tệp sai định dạng RFC 5545 (thiếu `BEGIN:VCALENDAR`, khối lồng mồ côi, thẻ con `VALARM` chưa đóng); thiếu thuộc tính bắt buộc `DTSTART`, `SUMMARY`, `UID`; thiếu cả DTEND lẫn DURATION; thời gian kết thúc không sau thời gian bắt đầu ($DTEND \le DTSTART$); tên sự kiện vượt quá 200 ký tự NFC (BR-08). Toàn bộ tệp bị từ chối và trả tối đa 20 dòng lỗi đầu tiên (BR-06) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ phản hồi lỗi 413 (BR-05):
@@ -1744,10 +1731,10 @@ Không có.
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
-| 400 | VALIDATION_ERROR | Không đính kèm tệp hoặc tệp không có đuôi mở rộng `.csv` |
+| 400 | VALIDATION_ERROR | Không đính kèm tệp, cấu trúc multipart không hợp lệ hoặc tên tệp vượt quá 255 ký tự |
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 413 | FILE_TOO_LARGE | Dung lượng tệp vượt quá 5 MB (BR-05) |
-| 422 | FILE_INVALID | Tệp rỗng; thiếu các cột bắt buộc (`Tên môn học`, `Thứ trong tuần`, `Ngày bắt đầu`, `Ngày kết thúc`, `Giờ bắt đầu`, `Giờ kết thúc`, `Phòng học` theo US-15 AC1); dấu ngoặc kép không đóng; thứ trong tuần ghi sai; ngày tháng không tồn tại (31/02, 31/04); giờ kết thúc không sau giờ bắt đầu; tên môn học vượt quá 200 ký tự (BR-08). Trả tối đa 20 dòng lỗi đầu tiên kèm `totalErrors` (BR-06) |
+| 422 | FILE_INVALID | Tệp sai phần mở rộng (không có đuôi `.csv`, bỏ trống trường `line`); tệp rỗng; thiếu các cột bắt buộc (`Tên môn học`, `Thứ trong tuần`, `Ngày bắt đầu`, `Ngày kết thúc`, `Giờ bắt đầu`, `Giờ kết thúc`, `Phòng học` theo US-15 AC1); dấu ngoặc kép không đóng; thứ trong tuần ghi sai; ngày tháng không tồn tại (31/02, 31/04); giờ kết thúc không sau giờ bắt đầu; tên môn học vượt quá 200 ký tự (BR-08). Trả tối đa 20 dòng lỗi đầu tiên kèm `totalErrors` (BR-06) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ phản hồi lỗi 413 (BR-05):
@@ -2210,8 +2197,11 @@ sequenceDiagram
         alt Chưa đăng nhập hoặc token hết hạn
             API-->>FE: 401 UNAUTHORIZED
             FE-->>ND: Yêu cầu đăng nhập lại
-        else Không đính kèm tệp hoặc sai phần mở rộng tệp
+        else Không đính kèm tệp, multipart hỏng hoặc tên tệp vượt 255 ký tự
             API-->>FE: 400 VALIDATION_ERROR
+            FE-->>ND: Báo lỗi thiếu tệp hoặc yêu cầu tải lên không hợp lệ
+        else Sai phần mở rộng tệp
+            API-->>FE: 422 FILE_INVALID (bỏ trống trường line)
             FE-->>ND: Yêu cầu chọn đúng tệp có định dạng .ics
         else Content-Length vượt quá 5.242.880 byte (BR-05)
             API-->>FE: 413 FILE_TOO_LARGE
@@ -2412,6 +2402,7 @@ Giá trị xếp lịch dùng trong các endpoint (Bảng 1.3 đặc tả TV3, c
       "missingMinutes": 120
     }
   ],
+  "removedSlots": [],
   "missedSlotId": null
 }
 ```
@@ -2419,6 +2410,7 @@ Giá trị xếp lịch dùng trong các endpoint (Bảng 1.3 đặc tả TV3, c
 - `kind`: `auto_plan` (US-17), `makeup` (US-20), `replan` (US-21). `status`: `pending`, `accepted`, `rejected`, `outdated`.
 - `slots[].replacesSlot`: chỉ có ở lượt `replan`, là `{ "id", "startsAt", "endsAt" }` của khung cũ sẽ bị dời; các loại khác là `null`.
 - `taskResults[].result`: `full` (xếp đủ phần còn thiếu), `partial` (chỉ xếp được một phần trước hạn chót: "Chỉ xếp được X/Y giờ trước hạn chót"), `beyond_range` (phần còn lại nằm ngoài 7 ngày: "Còn X giờ chưa xếp"), `not_enough_time` ("Không đủ thời gian trước hạn chót"), `overdue` ("Việc cần làm đã quá hạn chót"). Giao diện ghép thông báo của yêu cầu 3.6 từ `result`, `proposedMinutes`, `missingMinutes`.
+- `removedSlots`: các khung đang trên lịch tuần sẽ bị gỡ nếu chấp nhận lượt, mỗi phần tử là `{ "id", "taskId", "taskTitle", "startsAt", "endsAt" }`. Gồm khung cũ ở `replacesSlot` và khung "Cần xếp lại" của việc có khung mới (yêu cầu 3.7), kể cả khung không có khung thay thế (ví dụ việc có hai khung cũ bị giao nhưng chỉ xếp lại được một khung). Tính bằng cùng quy tắc với `removedSlotIds` của `confirm`, nên khi lịch không đổi giữa lúc xem trước và lúc xác nhận thì hai danh sách trùng nhau. Lượt `makeup`: danh sách như nhau với mọi khung giờ bù. Không có khung nào bị gỡ thì là `[]`.
 - `missedSlotId`: chỉ có ở lượt `makeup`.
 
 ### Mã cảnh báo của TV3
@@ -2496,6 +2488,7 @@ Không có (gửi `{}` hoặc bỏ trống). Mốc thời gian là thời điể
           "missingMinutes": 0
         }
       ],
+      "removedSlots": [],
       "missedSlotId": null
     },
     "freeMinutes": 390
@@ -2646,6 +2639,7 @@ Quyền: Chủ tài khoản (chủ của khung giờ học).
         { "id": "b2b2b2b2-0000-4000-8000-000000000004", "taskId": "55555555-6666-4777-8888-999999999999", "taskTitle": "Ôn chương 3 Giải tích", "startsAt": "2026-11-12T09:00:00.000Z", "endsAt": "2026-11-12T10:00:00.000Z", "replacesSlot": null }
       ],
       "taskResults": [],
+      "removedSlots": [],
       "missedSlotId": "b2b2b2b2-0000-4000-8000-000000000002"
     }
   }
@@ -3674,6 +3668,127 @@ Ghi chú:
 - Danh sách `reminders` luôn sắp theo `remindAt ASC, id ASC`: hai nhắc việc cùng `remindAt` (ví dụ hai việc cùng hạn, cùng nhắc trước 1 giờ) thì sắp theo khóa chính `id` tăng dần, nên thứ tự luôn xác định. `limit` áp dụng sau khi sắp xếp theo đúng thứ tự này, vì vậy kết quả cắt ở `limit` cũng xác định.
 - Nhắc việc gắn với việc đã xóa sẽ bị xóa CASCADE từ `tasks` → không bao giờ trả `taskId` của việc đã xóa (mục 1.5, U035); `taskId` luôn hợp lệ, không có trường hợp `null` ở endpoint này (khác với `study_slots.task_id` có thể `null` theo quy ước từ `#57`).
 - Bộ hẹn giờ hệ thống (`ReminderJob`, tác nhân `Timer` trong sơ đồ tuần tự) quét định kỳ mỗi 60 giây (biến `REMINDER_POLL_SECONDS`, mặc định `60`) bằng `ReminderService.dispatchDue(now)` theo lô tối đa 500 dòng (`WHERE r.is_sent = false AND r.remind_at <= $now AND t.is_done = false AND t.due_at > $now ... LIMIT 500 FOR UPDATE OF r SKIP LOCKED`) rồi đặt `is_sent = true` trong cùng transaction. Điều kiện `t.due_at > $now` giúp mốc đến muộn do máy chủ tạm dừng vẫn được gửi nếu việc chưa quá hạn, còn việc đã quá hạn thì bỏ qua. Endpoint này chỉ đọc danh sách, không kích hoạt gửi thông báo.
+
+---
+
+### `GET /api/notifications`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Lấy danh sách thông báo nhắc việc sắp đến hạn (công việc, sự kiện cố định, cuộc họp nhóm) của người dùng đang đăng nhập kèm tổng số thông báo chưa đọc, sắp xếp mới nhất lên trước (`createdAt DESC, id DESC`).  
+Quyền: Người dùng đang đăng nhập (chỉ trả thông báo của chính `user_id` trong token, tuân thủ BR-02).
+
+**Tham số query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `isRead` | `boolean` | Không | `false`: chỉ lấy thông báo chưa đọc; `true`: chỉ lấy thông báo đã đọc; bỏ trống để lấy tất cả |
+| `limit` | `integer` | Không | Số thông báo tối đa trả về; mặc định `20`, tối đa `100` |
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "notifications": [
+      {
+        "id": "a1b2c3d4-1111-4222-8333-444455556666",
+        "title": "Nhắc việc (1 giờ): Nộp báo cáo M3",
+        "message": "Việc \"Nộp báo cáo M3\" sắp đến hạn lúc 20:00 05/12/2026 (còn dưới 1 giờ).",
+        "type": "task_due",
+        "sourceType": "task",
+        "sourceId": "55555555-6666-4777-8888-999999999999",
+        "reminderOffsetMinutes": 60,
+        "targetAt": "2026-12-05T13:00:00.000Z",
+        "isRead": false,
+        "createdAt": "2026-12-05T12:00:00.000Z"
+      }
+    ],
+    "unreadCount": 1
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | `isRead` không phải `true`/`false`; `limit` không phải số nguyên trong `[1, 100]` |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
+
+---
+
+### `PATCH /api/notifications/{id}/read`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Đánh dấu một thông báo thuộc người dùng đang đăng nhập là đã đọc (`isRead = true`).  
+Quyền: Chủ sở hữu thông báo.
+
+**Tham số đường dẫn**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `id` | `uuid` | Có | Mã thông báo cần đánh dấu đã đọc |
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "id": "a1b2c3d4-1111-4222-8333-444455556666",
+    "title": "Nhắc việc (1 giờ): Nộp báo cáo M3",
+    "message": "Việc \"Nộp báo cáo M3\" sắp đến hạn lúc 20:00 05/12/2026 (còn dưới 1 giờ).",
+    "type": "task_due",
+    "sourceType": "task",
+    "sourceId": "55555555-6666-4777-8888-999999999999",
+    "reminderOffsetMinutes": 60,
+    "targetAt": "2026-12-05T13:00:00.000Z",
+    "isRead": true,
+    "createdAt": "2026-12-05T12:00:00.000Z"
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | `id` không đúng định dạng UUID |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `404` | `NOT_FOUND` | Thông báo không tồn tại hoặc thuộc về người dùng khác |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
+
+---
+
+### `PATCH /api/notifications/read-all`
+
+Module: TV4 · Story: US-28 (Issue #206) · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Đánh dấu toàn bộ thông báo chưa đọc của người dùng đang đăng nhập thành đã đọc.  
+Quyền: Người dùng đang đăng nhập.
+
+**Nội dung gửi lên (body):** không có.
+
+**Kết quả thành công (200 OK)**
+
+```json
+{
+  "data": {
+    "updatedCount": 3,
+    "unreadCount": 0
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| `401` | `UNAUTHORIZED` | Chưa đăng nhập hoặc token không hợp lệ / hết hạn |
+| `500` | `INTERNAL_ERROR` | Lỗi máy chủ |
 
 ---
 

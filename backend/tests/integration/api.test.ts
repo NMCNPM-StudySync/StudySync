@@ -12,11 +12,13 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { closePool } from '../../src/config/db';
 import {
+  TEST_EMAIL_DOMAIN,
   cleanupTestData,
   closeTestPool,
   countFixedEventsOfUser,
   countGroupRows,
   expireInvitationLink,
+  getTestPool,
 } from './helpers/db';
 import {
   RUN_ID,
@@ -1058,12 +1060,19 @@ describe('API-IT-07: nạp tệp lịch, biên 5 MB, dừng ngắt nguyên tử,
     expect(invalid.body.error.details.some((d: { line: number }) => d.line === badLine)).toBe(true);
     expect(await countFixedEventsOfUser(u.id)).toBe(countBefore);
 
-    // BR-06: tệp có >= 25 lỗi -> chỉ trả đúng 20 lỗi đầu tiên, totalErrors >= 25
+    // BR-06: tệp có 25 lỗi -> chỉ trả đúng 20 lỗi đầu tiên, totalErrors = 25
     const many = fs.readFileSync(path.join(SAMPLES, 'ics/err_F5_over_20_errors.ics'));
     const tooMany = await importFile(u, 'ics', many, 'err_F5_over_20_errors.ics');
     expectError(tooMany, 422, 'FILE_INVALID');
-    expect(tooMany.body.error.totalErrors).toBeGreaterThanOrEqual(25);
+    expect(tooMany.body.error.totalErrors).toBe(25);
     expect(tooMany.body.error.details).toHaveLength(20);
+    expect(await countFixedEventsOfUser(u.id)).toBe(countBefore);
+
+    // BR-06 (TC-09): tệp sai phần mở rộng (.pdf) -> 422 FILE_INVALID và bỏ trống trường line
+    const wrongExt = await importFile(u, 'ics', Buffer.alloc(50 * 1024, 'P'), 'lich_hoc.pdf');
+    expectError(wrongExt, 422, 'FILE_INVALID');
+    expect(wrongExt.body.error.details).toHaveLength(1);
+    expect('line' in wrongExt.body.error.details[0]).toBe(false);
     expect(await countFixedEventsOfUser(u.id)).toBe(countBefore);
 
     // .csv thiếu cột bắt buộc -> 422; .csv hợp lệ -> 200
@@ -1397,6 +1406,108 @@ describe('API-IT-09: xác thực JWT, cô lập dữ liệu cá nhân, BR-07 và
       'VALIDATION_ERROR',
     );
   });
+
+  it.each([
+    { entity: 'users', table: 'users', column: 'display_name' },
+    { entity: 'groups', table: 'groups', column: 'name' },
+    { entity: 'fixed_events', table: 'fixed_events', column: 'title' },
+    { entity: 'tasks', table: 'tasks', column: 'title' },
+    { entity: 'kanban_cards', table: 'kanban_cards', column: 'title' },
+  ])(
+    'TC-53 (BR-08): lưu NFD qua API vào PostgreSQL rồi đọc lại phải trả về NFC cho $entity',
+    async ({ entity, table, column }) => {
+      const nfdTitle = 'O\u0302n ta\u0323\u0302p CSDL';
+      const nfcTitle = nfdTitle.normalize('NFC');
+      expect(nfdTitle).not.toBe(nfcTitle);
+      expect(nfcTitle).toBe('Ôn tập CSDL');
+
+      let recordId: string;
+      let apiValue: string;
+
+      if (entity === 'users') {
+        const email = `it-${RUN_ID}-tc53-user@${TEST_EMAIL_DOMAIN}`;
+        const created = await as().post('/api/auth/register', {
+          displayName: nfdTitle,
+          email,
+          password: TEST_PASSWORD,
+        });
+        expectStatus(created, 201);
+        recordId = created.body.data.user.id as string;
+        const token = created.body.data.token as string;
+        const readBack = await as({ token }).get('/api/users/me');
+        expectStatus(readBack, 200);
+        apiValue = readBack.body.data.displayName as string;
+      } else if (entity === 'groups') {
+        const u = await registerActor('tc53-grp');
+        const created = await as(u).post('/api/groups', { name: nfdTitle });
+        expectStatus(created, 201);
+        recordId = created.body.data.id as string;
+        const readBack = await as(u).get('/api/groups');
+        expectStatus(readBack, 200);
+        const found = (readBack.body.data.groups as Array<{ id: string; name: string }>).find(
+          (g) => g.id === recordId,
+        );
+        apiValue = found?.name ?? '';
+      } else if (entity === 'fixed_events') {
+        const u = await registerActor('tc53-ev');
+        const created = await as(u).post('/api/events', {
+          title: nfdTitle,
+          kind: 'class',
+          startsAt: '2030-01-14T01:00:00.000Z',
+          endsAt: '2030-01-14T02:00:00.000Z',
+        });
+        expectStatus(created, 201);
+        recordId = created.body.data.id as string;
+        const readBack = await as(u).get(
+          withQuery('/api/events', {
+            from: '2030-01-14T00:00:00.000Z',
+            to: '2030-01-15T00:00:00.000Z',
+          }),
+        );
+        expectStatus(readBack, 200);
+        const found = (readBack.body.data.events as Array<{ id: string; title: string }>).find(
+          (ev) => ev.id === recordId,
+        );
+        apiValue = found?.title ?? '';
+      } else if (entity === 'tasks') {
+        const u = await registerActor('tc53-task');
+        const created = await as(u).post('/api/tasks', {
+          title: nfdTitle,
+          dueAt: '2099-01-01T10:00:00.000Z',
+        });
+        expectStatus(created, 201);
+        recordId = created.body.data.id as string;
+        const readBack = await as(u).get(`/api/tasks/${recordId}`);
+        expectStatus(readBack, 200);
+        apiValue = readBack.body.data.title as string;
+      } else {
+        const u = await registerActor('tc53-card');
+        const group = await createGroup(u, 'Nhóm TC-53');
+        const created = await as(u).post(`/api/groups/${group.id}/cards`, {
+          title: nfdTitle,
+          dueAt: '2099-01-01T10:00:00.000Z',
+        });
+        expectStatus(created, 201);
+        recordId = created.body.data.id as string;
+        const readBack = await as(u).get(`/api/groups/${group.id}/cards`);
+        expectStatus(readBack, 200);
+        const found = (readBack.body.data.cards as Array<{ id: string; title: string }>).find(
+          (c) => c.id === recordId,
+        );
+        apiValue = found?.title ?? '';
+      }
+
+      expect(apiValue).toBe(nfcTitle);
+      expect(apiValue).not.toBe(nfdTitle);
+
+      const dbRes = await getTestPool().query<{ val: string }>(
+        `SELECT ${column} AS val FROM ${table} WHERE id = $1`,
+        [recordId],
+      );
+      expect(dbRes.rows[0]?.val).toBe(nfcTitle);
+      expect(dbRes.rows[0]?.val).not.toBe(nfdTitle);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------------------------
