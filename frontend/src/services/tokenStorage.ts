@@ -1,8 +1,8 @@
 import type { User } from '../types/auth';
 
-const TOKEN_KEY = 'studysync_token';
-const EXPIRY_KEY = 'studysync_token_expiry';
-const USER_KEY = 'studysync_user';
+export const TOKEN_KEY = 'studysync_token';
+export const EXPIRY_KEY = 'studysync_token_expiry';
+export const USER_KEY = 'studysync_user';
 
 export function isTokenExpired(expiresAt?: string | null): boolean {
   if (!expiresAt) {
@@ -63,9 +63,10 @@ export const tokenStorage = {
 
   setAuth(token: string, user: User, expiresAt: string): void {
     try {
-      localStorage.setItem(TOKEN_KEY, token);
+      // Ghi hạn và thông tin người dùng trước token để tab khác đọc được dữ liệu đồng bộ ngay khi nhận storage event.
       localStorage.setItem(EXPIRY_KEY, expiresAt);
       localStorage.setItem(USER_KEY, JSON.stringify(user));
+      localStorage.setItem(TOKEN_KEY, token);
     } catch {
       // Bỏ qua nếu localStorage bị chặn hoặc hết dung lượng
     }

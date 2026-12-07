@@ -110,9 +110,9 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | --- | --- | --- | --- |
 | TV1 | POST /api/auth/register | Đăng ký tài khoản mới | Nháp |
 | TV1 | POST /api/auth/login | Đăng nhập hệ thống | Nháp |
-| TV1 | POST /api/auth/refresh | Làm mới token | Nháp |
-| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Nháp |
-| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Nháp |
+| TV1 | POST /api/auth/refresh | Làm mới token | Chưa hỗ trợ (v0.1) |
+| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Chưa hỗ trợ (v0.1) |
+| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Chưa hỗ trợ (v0.1) |
 | TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Nháp |
 | TV1 | PATCH /api/users/me | Cập nhật tên hiển thị | Nháp |
 | TV1 | POST /api/groups | Tạo nhóm đồ án mới | Nháp |
@@ -216,7 +216,7 @@ Phạm vi: US-01 đến US-07. Use case: U001 đến U007. Mọi endpoint theo q
 | Mục | Quy định |
 | --- | --- |
 | Mật khẩu | Từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số (US-01, yêu cầu 1.2; dùng thuật toán bcrypt qua thư viện bcryptjs cost 10, kiểm tra Buffer.byteLength(password, 'utf8') <= 72) |
-| Phiên đăng nhập | JWT trong header `Authorization: Bearer <token>`, hiệu lực 7 ngày (`JWT_EXPIRES_IN=7d`). Token gồm các claim `sub` (id người dùng), `iat`, `exp`. Hết hạn thì trả 401 UNAUTHORIZED và người dùng đăng nhập lại, hệ thống không có cơ chế làm mới token |
+| Phiên đăng nhập | JWT trong header `Authorization: Bearer <token>`, hiệu lực 7 ngày (`JWT_EXPIRES_IN=7d`). Token gồm các claim `sub` (id người dùng), `iat`, `exp`. Hết hạn thì trả 401 UNAUTHORIZED và người dùng đăng nhập lại, hệ thống không có cơ chế làm mới token. Frontend kết thúc phiên (xóa token, chuyển về `/login`) khi token quá hạn theo `expiresAt`, kể cả lúc tab đang mở, hoặc khi API trả 401 cho token đang dùng; 403, lỗi mạng và 5xx không làm mất phiên |
 | Đăng xuất | Không có endpoint. Frontend xóa token đã lưu. Phiên chấm dứt về phía người dùng, còn token cũ hết hạn tự nhiên sau 7 ngày (yêu cầu 1.4, U002) |
 | Liên kết mời | Có hiệu lực 7 ngày. Mỗi nhóm chỉ có một liên kết còn hiệu lực. Tạo lại thì liên kết cũ vô hiệu ngay (U004, yêu cầu 1.6) |
 | Tên nhóm, tên hiển thị (BR-08) | Backend chuẩn hóa NFC, cắt khoảng trắng hai đầu rồi đếm theo code point. Tối đa 100 ký tự, tối thiểu 1 ký tự. Giá trị lưu và giá trị trả về là chuỗi đã chuẩn hóa. Không tự cắt tên quá dài, chỉ báo lỗi |
@@ -269,9 +269,9 @@ Member:
 | --- | --- | --- | --- | --- |
 | POST /api/auth/register | Đăng ký | US-01 | Công khai | Nháp |
 | POST /api/auth/login | Đăng nhập | US-02 | Công khai | Nháp |
-| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Nháp |
-| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Nháp |
-| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Nháp |
+| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
+| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
+| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Chưa hỗ trợ (v0.1) |
 | GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Nháp |
 | PATCH /api/users/me | Cập nhật tên hiển thị | US-06 | Đã đăng nhập | Nháp |
 | POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Nháp |
@@ -333,18 +333,7 @@ Quyền: công khai.
 
 `expiresAt` là thời điểm token hết hạn, bằng lúc cấp cộng 7 ngày. Ví dụ trên đã chuẩn hóa email về chữ thường.
 
-**Cookie refresh token (Set-Cookie):** khi thành công, backend đặt thêm cookie refresh token (không nằm trong body):
-
-| Thuộc tính | Giá trị |
-| --- | --- |
-| Tên | `refresh_token` |
-| HttpOnly | Có (JavaScript không đọc được) |
-| Secure | Có ở production (HTTPS); tắt khi chạy local |
-| SameSite | `Lax` khi chạy local (localhost khác cổng vẫn cùng site); `None` ở production nếu frontend và backend khác domain |
-| Path | `/api/auth` |
-| Thời hạn | 30 ngày |
-
-Client phải gọi với `credentials: 'include'` (mặc định của `apiClient`) thì trình duyệt mới lưu cookie này; backend cần CORS `Access-Control-Allow-Credentials: true` và `Access-Control-Allow-Origin` là origin cụ thể, không dùng `*`.
+**Cookie:** v0.1 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
 **Lỗi có thể gặp**
 
@@ -425,18 +414,7 @@ Quyền: công khai.
 }
 ```
 
-**Cookie refresh token (Set-Cookie):** khi thành công, backend đặt thêm cookie refresh token (không nằm trong body):
-
-| Thuộc tính | Giá trị |
-| --- | --- |
-| Tên | `refresh_token` |
-| HttpOnly | Có (JavaScript không đọc được) |
-| Secure | Có ở production (HTTPS); tắt khi chạy local |
-| SameSite | `Lax` khi chạy local (localhost khác cổng vẫn cùng site); `None` ở production nếu frontend và backend khác domain |
-| Path | `/api/auth` |
-| Thời hạn | 30 ngày |
-
-Client phải gọi với `credentials: 'include'` (mặc định của `apiClient`) thì trình duyệt mới lưu cookie này; backend cần CORS `Access-Control-Allow-Credentials: true` và `Access-Control-Allow-Origin` là origin cụ thể, không dùng `*`.
+**Cookie:** v0.1 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
 **Lỗi có thể gặp**
 
@@ -463,7 +441,9 @@ Ví dụ lỗi 401:
 
 ### POST /api/auth/refresh
 
-Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)  
+> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Khi token hết hạn hoặc bị trả 401, frontend xóa phiên và chuyển về /login. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
+
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)  
 Mô tả: cấp token truy cập mới khi token cũ hết hạn hoặc bị trả 401.  
 Quyền: công khai, xác thực bằng refresh token.
 
@@ -486,7 +466,9 @@ Quyền: công khai, xác thực bằng refresh token.
 
 ### POST /api/auth/logout
 
-Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)
+> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Đăng xuất hiện chỉ xóa token phía frontend như mục "Quy định áp dụng cho TV1". Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
+
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)
 Mô tả: đăng xuất, thu hồi refresh token và xóa cookie `refresh_token` (`Set-Cookie` với `Max-Age=0`).
 Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi với `credentials: 'include'`.
 
@@ -500,7 +482,9 @@ Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi v
 
 ### POST /api/auth/forgot-password
 
-Module: TV1 · Story: US-02 · Trạng thái: Nháp (cần thống nhất với issue #117)  
+> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Trang `/forgot-password` chỉ thông báo tính năng chưa được hỗ trợ vì hệ thống chưa có hạ tầng gửi email; khi triển khai cần thêm token đặt lại dùng một lần có hạn, giới hạn số yêu cầu và endpoint đặt mật khẩu mới. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu, cấu hình dịch vụ gửi email và được duyệt thay đổi phạm vi.
+
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)  
 Mô tả: yêu cầu gửi email hướng dẫn đặt lại mật khẩu.  
 Quyền: công khai.
 
@@ -554,7 +538,7 @@ Quyền: chủ tài khoản (đã đăng nhập).
 | 401 | UNAUTHORIZED | Chưa gửi token, token sai hoặc đã hết hạn 7 ngày |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** frontend gọi endpoint này khi mở lại ứng dụng để biết token còn hiệu lực hay không. Không bao giờ trả `passwordHash`.
+**Ghi chú:** Khi mở lại ứng dụng, `AuthProvider` kiểm tra `expiresAt` lưu cục bộ trong `tokenStorage`; nếu token bị thu hồi hoặc tài khoản bị xóa phía máy chủ trước hạn, giao diện sẽ phát hiện khi các trang được bảo vệ gọi API (bao gồm endpoint này) và trả `401`. Không bao giờ trả `passwordHash`.
 
 ---
 
@@ -2418,6 +2402,7 @@ Giá trị xếp lịch dùng trong các endpoint (Bảng 1.3 đặc tả TV3, c
       "missingMinutes": 120
     }
   ],
+  "removedSlots": [],
   "missedSlotId": null
 }
 ```
@@ -2425,6 +2410,7 @@ Giá trị xếp lịch dùng trong các endpoint (Bảng 1.3 đặc tả TV3, c
 - `kind`: `auto_plan` (US-17), `makeup` (US-20), `replan` (US-21). `status`: `pending`, `accepted`, `rejected`, `outdated`.
 - `slots[].replacesSlot`: chỉ có ở lượt `replan`, là `{ "id", "startsAt", "endsAt" }` của khung cũ sẽ bị dời; các loại khác là `null`.
 - `taskResults[].result`: `full` (xếp đủ phần còn thiếu), `partial` (chỉ xếp được một phần trước hạn chót: "Chỉ xếp được X/Y giờ trước hạn chót"), `beyond_range` (phần còn lại nằm ngoài 7 ngày: "Còn X giờ chưa xếp"), `not_enough_time` ("Không đủ thời gian trước hạn chót"), `overdue` ("Việc cần làm đã quá hạn chót"). Giao diện ghép thông báo của yêu cầu 3.6 từ `result`, `proposedMinutes`, `missingMinutes`.
+- `removedSlots`: các khung đang trên lịch tuần sẽ bị gỡ nếu chấp nhận lượt, mỗi phần tử là `{ "id", "taskId", "taskTitle", "startsAt", "endsAt" }`. Gồm khung cũ ở `replacesSlot` và khung "Cần xếp lại" của việc có khung mới (yêu cầu 3.7), kể cả khung không có khung thay thế (ví dụ việc có hai khung cũ bị giao nhưng chỉ xếp lại được một khung). Tính bằng cùng quy tắc với `removedSlotIds` của `confirm`, nên khi lịch không đổi giữa lúc xem trước và lúc xác nhận thì hai danh sách trùng nhau. Lượt `makeup`: danh sách như nhau với mọi khung giờ bù. Không có khung nào bị gỡ thì là `[]`.
 - `missedSlotId`: chỉ có ở lượt `makeup`.
 
 ### Mã cảnh báo của TV3
@@ -2502,6 +2488,7 @@ Không có (gửi `{}` hoặc bỏ trống). Mốc thời gian là thời điể
           "missingMinutes": 0
         }
       ],
+      "removedSlots": [],
       "missedSlotId": null
     },
     "freeMinutes": 390
@@ -2652,6 +2639,7 @@ Quyền: Chủ tài khoản (chủ của khung giờ học).
         { "id": "b2b2b2b2-0000-4000-8000-000000000004", "taskId": "55555555-6666-4777-8888-999999999999", "taskTitle": "Ôn chương 3 Giải tích", "startsAt": "2026-11-12T09:00:00.000Z", "endsAt": "2026-11-12T10:00:00.000Z", "replacesSlot": null }
       ],
       "taskResults": [],
+      "removedSlots": [],
       "missedSlotId": "b2b2b2b2-0000-4000-8000-000000000002"
     }
   }

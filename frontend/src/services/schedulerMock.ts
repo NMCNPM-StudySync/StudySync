@@ -8,15 +8,22 @@
  * Tình huống: mặc định có đề xuất; thêm ?mock=empty vào URL để engine "không tìm được khung giờ".
  * Dữ liệu sống trong bộ nhớ, tải lại trang là về trạng thái đầu.
  *
- * Issue #146 — Module TV3
+ * Luồng tái xếp (Issue #200): POST /events lưu khoảng bận, /scheduler/replan dời khung "Đã xếp" bị
+ * giao sang sau khoảng bận, /scheduler/missed-session đề xuất 2 khung giờ bù 19:00 hai ngày kế tiếp.
+ * Khung bị gỡ khi chấp nhận (removedSlots, removedSlotIds) tính cùng quy tắc với backend: khung cũ ở
+ * replacesSlot và khung "Cần xếp lại" của việc có khung mới.
+ *
+ * Issue #146, #200 — Module TV3
  */
 import type { ApiErrorDetail, ApiResponse } from '../types/api';
 import { ApiError } from './apiClient';
 import type {
   AutoPlanResult,
   ConfirmResult,
+  MissedSessionResult,
   Proposal,
   ProposalSlot,
+  RemovedSlot,
   SchedulerTask,
   StudySlot,
   TaskListResult,
@@ -264,6 +271,33 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
 
   const openTasks = () => state.tasks.filter((t) => !t.isDone);
 
+  /** "Cần xếp lại": khung "Đã xếp" giao sự kiện cố định hoặc kết thúc sau hạn chót của việc. */
+  const needsReschedule = (slot: StudySlot) => {
+    if (slot.status !== 'scheduled') return false;
+    const owner = state.tasks.find((t) => t.id === slot.taskId);
+    if (owner && Date.parse(slot.endsAt) > Date.parse(owner.dueAt)) return true;
+    return state.fixedEvents.some(
+      (e) =>
+        Date.parse(e.startsAt) < Date.parse(slot.endsAt) &&
+        Date.parse(slot.startsAt) < Date.parse(e.endsAt),
+    );
+  };
+
+  /** Khung bị gỡ khi chấp nhận các khung đã chọn (giống slotIdsToRemove ở backend). */
+  const slotsToRemove = (chosen: readonly ProposalSlot[]): RemovedSlot[] => {
+    const replaced = new Set(chosen.map((s) => s.replacesSlot?.id));
+    const tasksWithNewSlots = new Set(chosen.map((s) => s.taskId));
+    return state.slots
+      .filter((s) => replaced.has(s.id) || (needsReschedule(s) && tasksWithNewSlots.has(s.taskId)))
+      .map(({ id, taskId, taskTitle, startsAt, endsAt }) => ({
+        id,
+        taskId,
+        taskTitle,
+        startsAt,
+        endsAt,
+      }));
+  };
+
   /** Việc chưa hoàn thành và chưa có khung "Đã xếp"/"Đã học". */
   const tasksNeedingSlots = () => {
     const covered = new Set(
@@ -391,6 +425,7 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
       createdAt: new Date().toISOString(),
       slots,
       taskResults,
+      removedSlots: slotsToRemove(slots),
       missedSlotId: null,
     };
     const data: AutoPlanResult = { proposal: state.pending, freeMinutes: freeMinutes() };
@@ -427,6 +462,14 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
     }
 
     const proposal = state.pending;
+    const { slotId } = input;
+    if (action === 'accept' && proposal.kind === 'makeup') {
+      if (typeof slotId !== 'string' || !proposal.slots.some((s) => s.id === slotId)) {
+        return error(400, 'VALIDATION_ERROR', 'Vui lòng chọn một khung giờ bù', [
+          { field: 'slotId', issue: 'bắt buộc' },
+        ]);
+      }
+    }
     state.pending = null;
     if (action === 'reject') {
       const data: ConfirmResult = {
@@ -438,7 +481,12 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
       return { status: 200, body: { data } };
     }
 
-    const savedSlots: StudySlot[] = proposal.slots.map((s) => ({
+    const chosen =
+      proposal.kind === 'makeup' ? proposal.slots.filter((s) => s.id === slotId) : proposal.slots;
+    // Khung cũ bị dời và khung "Cần xếp lại" của việc vừa có khung mới được gỡ khỏi lịch tuần
+    const removedSlotIds = slotsToRemove(chosen).map((s) => s.id);
+    state.slots = state.slots.filter((s) => !removedSlotIds.includes(s.id));
+    const savedSlots: StudySlot[] = chosen.map((s) => ({
       id: s.id,
       taskId: s.taskId,
       taskTitle: s.taskTitle,
@@ -452,9 +500,144 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
       proposalId,
       status: 'accepted',
       savedSlots,
-      removedSlotIds: [],
+      removedSlotIds,
     };
     state.accepted.set(proposalId, data);
+    return { status: 200, body: { data } };
+  }
+
+  /** Mở lượt chờ mới; lượt chờ cũ (nếu có) bị thay thế. */
+  function openProposal(
+    kind: Proposal['kind'],
+    slots: ProposalSlot[],
+    taskResults: TaskResult[],
+    missedSlotId: string | null = null,
+  ): Proposal {
+    const id = nextId('a1a1a1a1');
+    state.knownProposalIds.add(id);
+    state.pending = {
+      id,
+      kind,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      slots,
+      taskResults,
+      removedSlots: slotsToRemove(slots),
+      missedSlotId,
+    };
+    return state.pending;
+  }
+
+  function postEvent(body: unknown): MockHttpResponse {
+    const input = (typeof body === 'object' && body !== null ? body : {}) as Record<
+      string,
+      unknown
+    >;
+    const { title, startsAt, endsAt } = input;
+    if (typeof title !== 'string' || typeof startsAt !== 'string' || typeof endsAt !== 'string') {
+      return error(400, 'VALIDATION_ERROR', 'Thiếu tên hoặc thời gian sự kiện');
+    }
+    const event: MockFixedEvent = {
+      id: nextId('11111111'),
+      title,
+      kind: 'other',
+      startsAt,
+      endsAt,
+      location: null,
+      notes: null,
+      source: 'manual',
+      hasOverlap: false,
+    };
+    state.fixedEvents.push(event);
+    return { status: 201, body: { data: event } };
+  }
+
+  /** Dời khung "Đã xếp" giao sự kiện cố định sang ngay sau sự kiện (giữ thời lượng, trước 22:00). */
+  function postReplan(): MockHttpResponse {
+    const slots: ProposalSlot[] = [];
+    for (const slot of state.slots.filter((s) => s.status === 'scheduled')) {
+      const blocker = state.fixedEvents.find(
+        (e) =>
+          Date.parse(e.startsAt) < Date.parse(slot.endsAt) &&
+          Date.parse(slot.startsAt) < Date.parse(e.endsAt),
+      );
+      if (!blocker) continue;
+      const length = Date.parse(slot.endsAt) - Date.parse(slot.startsAt);
+      let start = Date.parse(blocker.endsAt);
+      // Kết thúc sau 22:00 giờ Việt Nam (hoặc sang ngày khác) thì dời sang 19:00 hôm sau
+      const day = new Date(start + 7 * 3600_000);
+      const endsVn = new Date(start + length + 7 * 3600_000);
+      const sameDay = endsVn.getUTCDate() === day.getUTCDate();
+      const endMinute = endsVn.getUTCHours() * 60 + endsVn.getUTCMinutes();
+      if (!sameDay || endMinute > 22 * 60) {
+        start = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1, 12, 0);
+      }
+      slots.push({
+        id: nextId('c3c3c3c3'),
+        taskId: slot.taskId,
+        taskTitle: slot.taskTitle,
+        startsAt: new Date(start).toISOString(),
+        endsAt: new Date(start + length).toISOString(),
+        replacesSlot: { id: slot.id, startsAt: slot.startsAt, endsAt: slot.endsAt },
+      });
+    }
+    if (slots.length === 0) {
+      const data: AutoPlanResult = { proposal: null, freeMinutes: freeMinutes() };
+      return { status: 200, body: { data } };
+    }
+    const data: AutoPlanResult = {
+      proposal: openProposal('replan', slots, []),
+      freeMinutes: freeMinutes(),
+    };
+    return { status: 200, body: { data } };
+  }
+
+  /** Ghi nhận "Bỏ lỡ" và đề xuất 2 khung giờ bù 19:00 hai ngày kế tiếp (tình huống empty: không có). */
+  function postMissedSession(body: unknown): MockHttpResponse {
+    const slotId =
+      typeof body === 'object' && body !== null ? (body as { slotId?: unknown }).slotId : undefined;
+    const slot = state.slots.find((s) => s.id === slotId);
+    if (!slot) return error(404, 'NOT_FOUND', 'Không tìm thấy khung giờ học');
+    if (slot.status !== 'scheduled' && slot.status !== 'missed') {
+      return error(400, 'VALIDATION_ERROR', 'Khung giờ học không thể báo lỡ', [
+        { field: 'slotId', issue: 'sai trạng thái' },
+      ]);
+    }
+    slot.status = 'missed';
+    const missedSlot: StudySlot = { ...slot, needsReschedule: false };
+    if (readScenario() === 'empty') {
+      const data: MissedSessionResult = { missedSlot, proposal: null };
+      return {
+        status: 200,
+        body: {
+          data,
+          warnings: [{ code: 'NO_MAKEUP_SLOT', message: 'Không còn khung giờ bù trước hạn chót' }],
+        },
+      };
+    }
+    const length = Date.parse(slot.endsAt) - Date.parse(slot.startsAt);
+    const day = new Date(Date.parse(slot.startsAt) + 7 * 3600_000);
+    const makeup = [1, 2].map((offset) => {
+      const start = Date.UTC(
+        day.getUTCFullYear(),
+        day.getUTCMonth(),
+        day.getUTCDate() + offset,
+        12,
+        0,
+      );
+      return {
+        id: nextId('b2b2b2b2'),
+        taskId: slot.taskId,
+        taskTitle: slot.taskTitle,
+        startsAt: new Date(start).toISOString(),
+        endsAt: new Date(start + length).toISOString(),
+        replacesSlot: null,
+      };
+    });
+    const data: MissedSessionResult = {
+      missedSlot,
+      proposal: openProposal('makeup', makeup, [], slot.id),
+    };
     return { status: 200, body: { data } };
   }
 
@@ -466,6 +649,11 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
     if (method === 'GET' && pathname === '/schedule/week') return getWeek(query);
     if (method === 'POST' && pathname === '/scheduler/auto-plan') return postAutoPlan();
     if (method === 'POST' && pathname === '/scheduler/confirm') return postConfirm(body);
+    if (method === 'POST' && pathname === '/events') return postEvent(body);
+    if (method === 'POST' && pathname === '/scheduler/replan') return postReplan();
+    if (method === 'POST' && pathname === '/scheduler/missed-session') {
+      return postMissedSession(body);
+    }
     return error(404, 'NOT_FOUND', `Mock chưa hỗ trợ ${method} ${pathname}`);
   }
 
