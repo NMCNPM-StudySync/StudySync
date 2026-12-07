@@ -1064,8 +1064,8 @@ Luồng tương tác chính:
 
 Màn hình Thống kê (Hình 5.11) gồm bộ chọn tuần, các thẻ tóm tắt năng suất tuần (`totalMinutes`, trung bình ngày, ngày học nhiều nhất), biểu đồ cột đôi 7 ngày từ Thứ Hai đến Chủ Nhật so sánh thời lượng dự kiến (`plannedMinutes`) với thực tế (`minutes`) kèm bảng số liệu chi tiết, biểu đồ tròn phân bổ thời lượng đã học theo đề tài (`topics`, lấy từ tên việc cần làm cá nhân `tasks.title` vì `tasks` không có cột môn học; các mục từ thứ 6 trở đi được gom vào "Khác"), và khối tiến độ thẻ Kanban đến hạn trong tuần (`kanban`, nguồn `kanban_cards`, chia theo thẻ được giao cá nhân và toàn nhóm khi chọn `groupId`). Khi mở màn hình, chuyển tuần hoặc đổi nhóm, giao diện gọi `GET /api/statistics/weekly?from=...&to=...` (kèm `groupId` nếu người dùng thuộc ít nhất một nhóm) với mốc 00:00 Thứ Hai giờ Việt Nam đổi sang UTC. Giờ dự kiến lấy từ các khung `scheduled`, `studied` và `missed` chưa có buổi bù đã xác nhận; giờ thực tế lấy từ các khung `studied`.
 
-<p align="center"><img src="./images/hinh-6.11.png" alt="Màn hình thống kê giờ học tuần" width="100%"></p>
-<p align="center"><em>Hình 5.11: Màn hình thống kê tổng số giờ học tuần theo ngày (U045)</em></p>
+<p align="center"><img src="./images/hinh-6.11.png" alt="Màn hình thống kê học tập tuần: giờ dự kiến và thực tế, phân bổ theo đề tài và tiến độ Kanban" width="100%"></p>
+<p align="center"><em>Hình 5.11: Màn hình thống kê học tập tuần: giờ dự kiến và thực tế, phân bổ theo đề tài và tiến độ Kanban (U045)</em></p>
 
 ### 5.4 Trạng thái đặc biệt
 
@@ -1493,7 +1493,7 @@ Bảng PL.9 truy vết đủ 34 User Story từ Báo cáo Yêu cầu (M2) tới 
 | US-30 | Chuyển thẻ Kanban giữa 3 cột trạng thái cố định (todo, in_progress, done) | TV5 | U042 | kanban_cards, group_members | PATCH /api/groups/{groupId}/cards/{cardId}/status |
 | US-31 | Phân công (giao hoặc hủy giao) thẻ Kanban cho thành viên nhóm | TV5 | U043 | kanban_cards, group_members, users | PATCH /api/groups/{groupId}/cards/{cardId}/assignee |
 | US-32 | Lọc thẻ Kanban theo người được giao (assigneeId hoặc unassigned) | TV5 | U044 | kanban_cards, group_members | GET /api/groups/{groupId}/cards |
-| US-33 | Xem biểu đồ thống kê giờ dự kiến/đã học, phân bổ đề tài và tiến độ Kanban theo tuần | TV5 | U045 | study_slots (plannedMinutes, actual), tasks (topics), kanban_cards (kanban), group_members | GET /api/statistics/weekly |
+| US-33 | Xem biểu đồ thống kê tổng số giờ đã học theo tuần | TV5 | U045 | study_slots (plannedMinutes, actual), tasks (topics), kanban_cards (kanban), group_members | GET /api/statistics/weekly |
 | US-34 | Sửa thông tin (tên, hạn chót) hoặc xóa thẻ Kanban | TV5 | U046 | kanban_cards, group_members | PATCH /api/groups/{groupId}/cards/{cardId}<br>DELETE /api/groups/{groupId}/cards/{cardId} |
 
 ### Phụ lục D. Tóm tắt chiến lược kiểm thử hệ thống
