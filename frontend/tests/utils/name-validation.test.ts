@@ -10,6 +10,7 @@ import {
   GROUP_NAME_MAX_LENGTH,
   KANBAN_CARD_TITLE_MAX_LENGTH,
   normalizeName,
+  shortenNoticeEntityTitle,
   validateName,
 } from '../../src/utils/name-validation';
 
@@ -61,5 +62,14 @@ describe('name-validation utilities (BR-08)', () => {
     expect(getInitials('')).toBe('?');
     expect(getInitials('  Nguyễn Văn An  ')).toBe('NA');
     expect(getInitials('Kiên')).toBe('K');
+  });
+
+  it('rút gọn tên thực thể trong thông báo theo code point và giữ nguyên tên ngắn', () => {
+    expect(shortenNoticeEntityTitle('Ôn thi CSDL')).toBe('Ôn thi CSDL');
+    const exact40Emoji = `${'a'.repeat(39)}📚`;
+    expect(shortenNoticeEntityTitle(exact40Emoji, 40)).toBe(exact40Emoji);
+
+    const long100 = 'N'.repeat(100);
+    expect(shortenNoticeEntityTitle(long100, 40)).toBe(`${'N'.repeat(40)}...`);
   });
 });

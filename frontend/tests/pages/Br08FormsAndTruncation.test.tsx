@@ -19,6 +19,7 @@ import { GroupDetailPanel } from '../../src/pages/groups/components/GroupDetailP
 import { GroupsPage } from '../../src/pages/groups/GroupsPage';
 import { CardModal } from '../../src/pages/kanban/components/CardModal';
 import { KanbanCardItem } from '../../src/pages/kanban/components/KanbanCardItem';
+import { KanbanHeader } from '../../src/pages/kanban/components/KanbanHeader';
 import { ProfilePage } from '../../src/pages/profile/ProfilePage';
 import { calendarApi, groupService, userService } from '../../src/services';
 import { notificationsApi } from '../../src/services/notificationsApi';
@@ -411,6 +412,63 @@ describe('TC-47 & TC-56 (BR-08): Kiểm tra 5 biểu mẫu và cắt bớt hiể
       for (const link of screen.getAllByRole('link', { name: 'Nhóm' })) {
         expect(link).not.toHaveAttribute('aria-current');
       }
+    });
+
+    it('cắt gọn tên nhóm 100 ký tự trên breadcrumb KanbanHeader và giữ nguyên cảnh báo khi tạo sự kiện tên 200 ký tự', async () => {
+      const long100Group = 'Nhóm_học_tập_'.padEnd(100, 'X');
+      const { unmount: unmountHeader } = render(
+        <KanbanHeader
+          groupName={long100Group}
+          memberCount={4}
+          totalCards={5}
+          onOpenCreateModal={vi.fn()}
+        />,
+      );
+      const groupBreadcrumb = screen.getByTitle(long100Group);
+      expect(groupBreadcrumb).toHaveClass('truncate');
+      expect(groupBreadcrumb.textContent).toBe(long100Group);
+      expect(groupBreadcrumb.parentElement).toHaveClass('min-w-0');
+      unmountHeader();
+
+      const long200Title = 'S'.repeat(200);
+      vi.spyOn(calendarApi, 'createFixedEvent').mockResolvedValue({
+        data: { id: 'ev-200' } as never,
+        warnings: [
+          {
+            code: 'FIXED_EVENT_OVERLAP',
+            message: '[BR-01] Khung giờ trùng với Giải tích 1 (08:00-10:00).',
+          },
+        ],
+      });
+      const onSaved = vi.fn();
+
+      render(
+        <EventDetailModal
+          modalState={{
+            kind: 'create',
+            tab: 'fixed_event',
+            initialDateKey: '2026-11-02',
+            presetEvening: true,
+          }}
+          onClose={vi.fn()}
+          onChangeModalState={vi.fn()}
+          onSaved={onSaved}
+        />,
+      );
+
+      fireEvent.change(screen.getByLabelText(/Tên sự kiện/i), {
+        target: { value: long200Title },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Thêm sự kiện$/i }));
+
+      await waitFor(() => {
+        expect(onSaved).toHaveBeenCalledTimes(1);
+      });
+      const [noticeText, tone] = onSaved.mock.calls[0] as [string, string];
+      expect(tone).toBe('warning');
+      expect(noticeText).toContain(`${'S'.repeat(40)}...`);
+      expect(noticeText).toContain('Khung giờ trùng với Giải tích 1 (08:00-10:00).');
+      expect(noticeText).not.toMatch(/BR-01/);
     });
   });
 });

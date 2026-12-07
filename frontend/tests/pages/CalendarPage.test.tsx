@@ -1052,7 +1052,7 @@ describe('CalendarPage', () => {
     });
     const overlapNotice = await screen.findByText(/Đã thêm sự kiện "Lịch học bù trùng giờ"/i);
     expect(overlapNotice).toBeInTheDocument();
-    expect(overlapNotice).toHaveClass('truncate');
+    expect(overlapNotice).toHaveClass('line-clamp-2', 'break-words');
     expect(overlapNotice.textContent).not.toMatch(/BR-01/i);
   });
 
@@ -1700,7 +1700,7 @@ describe('CalendarPage', () => {
       expect.objectContaining({ method: 'POST' }),
     );
     const notice = await screen.findByText(/Đã thêm việc "Nộp bài kiểm thử hạn cũ" vào lịch\./i);
-    expect(notice).toHaveClass('truncate');
+    expect(notice).toHaveClass('line-clamp-2', 'break-words');
     expect(notice).toHaveTextContent(/Hạn chót đã qua thời điểm hiện tại/i);
     expect(notice.textContent).not.toMatch(/BR-04|DEADLINE_PASSED/i);
   });

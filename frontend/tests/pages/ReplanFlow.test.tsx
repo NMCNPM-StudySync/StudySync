@@ -863,7 +863,7 @@ describe('Luồng tái xếp đọc lại dữ liệu sau khi Hủy hoặc đón
     expect(after.studySlots.filter((slot) => slot.status === 'scheduled')).toEqual([]);
   });
 
-  it('TC-117 & TC-148: chạm chọn khung bù khóa nút chống bấm đúp (chỉ gửi 1 confirm kèm slotId), còn Hủy bỏ giữ nguyên lịch tuần', async () => {
+  it('TC-117 & TC-148: chọn khung bù rồi bấm "Chấp nhận thay đổi" khóa nút ngay lần đầu (chỉ gửi 1 confirm kèm slotId)', async () => {
     vi.setSystemTime(new Date('2026-11-25T14:00:00.000Z'));
     let resolveConfirm!: (value: ConfirmResult) => void;
     const confirmSpy = vi.spyOn(schedulerApi, 'confirmProposal').mockImplementation(
@@ -872,7 +872,7 @@ describe('Luồng tái xếp đọc lại dữ liệu sau khi Hủy hoặc đón
           resolveConfirm = resolve;
         }),
     );
-    const rejectSpy = vi.spyOn(schedulerApi, 'getWeekSchedule');
+    const getWeekScheduleSpy = vi.spyOn(schedulerApi, 'getWeekSchedule');
 
     renderPage();
     const dialog = await openFromPage();
@@ -883,6 +883,9 @@ describe('Luồng tái xếp đọc lại dữ liệu sau khi Hủy hoặc đón
     const preview = await screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
     const makeupChoices = within(preview).getAllByRole('radio');
     expect(makeupChoices.length).toBeGreaterThanOrEqual(1);
+    const firstChoice = makeupChoices[0]!;
+    fireEvent.click(firstChoice);
+    expect(firstChoice).toBeChecked();
 
     const acceptBtn = within(preview).getByRole('button', { name: 'Chấp nhận thay đổi' });
     fireEvent.click(acceptBtn);
@@ -904,6 +907,6 @@ describe('Luồng tái xếp đọc lại dữ liệu sau khi Hủy hoặc đón
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Xem trước thay đổi' })).not.toBeInTheDocument();
     });
-    expect(rejectSpy).toHaveBeenCalled();
+    expect(getWeekScheduleSpy).toHaveBeenCalled();
   });
 });
