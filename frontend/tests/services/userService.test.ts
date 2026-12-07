@@ -47,4 +47,80 @@ describe('userService', () => {
     expect(JSON.parse(init.body as string)).toEqual({ displayName: 'Nguyễn Văn An (K24)' });
     expect((init.headers as Headers).get('Authorization')).toBe('Bearer token-test-xyz');
   });
+
+  it('updateProfile gửi PUT /api/auth/profile với displayName, phone, avatarUrl', async () => {
+    const profileUpdated = {
+      ...updated,
+      phone: '0912345678',
+      avatarUrl: 'https://example.com/avatar.png',
+    };
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: profileUpdated }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    global.fetch = mockFetch;
+
+    await expect(
+      userService.updateProfile({
+        displayName: 'Nguyễn Văn An (K24)',
+        phone: '0912345678',
+        avatarUrl: 'https://example.com/avatar.png',
+      }),
+    ).resolves.toEqual(profileUpdated);
+
+    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://localhost:3000/api/auth/profile');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body as string)).toEqual({
+      displayName: 'Nguyễn Văn An (K24)',
+      phone: '0912345678',
+      avatarUrl: 'https://example.com/avatar.png',
+    });
+    expect((init.headers as Headers).get('Authorization')).toBe('Bearer token-test-xyz');
+  });
+
+  it('changePassword gửi POST /api/auth/change-password kèm token', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: { message: 'Đổi mật khẩu thành công.' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    global.fetch = mockFetch;
+
+    await expect(
+      userService.changePassword({
+        currentPassword: 'Matkhau2026',
+        newPassword: 'MatkhauMoi2026',
+      }),
+    ).resolves.toEqual({ message: 'Đổi mật khẩu thành công.' });
+
+    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://localhost:3000/api/auth/change-password');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({
+      currentPassword: 'Matkhau2026',
+      newPassword: 'MatkhauMoi2026',
+    });
+  });
+
+  it('logoutAll gửi POST /api/auth/logout-all kèm token', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: { message: 'Đã đăng xuất khỏi tất cả thiết bị.' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    global.fetch = mockFetch;
+
+    await expect(userService.logoutAll()).resolves.toEqual({
+      message: 'Đã đăng xuất khỏi tất cả thiết bị.',
+    });
+
+    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://localhost:3000/api/auth/logout-all');
+    expect(init.method).toBe('POST');
+  });
 });

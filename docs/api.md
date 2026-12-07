@@ -114,7 +114,10 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Chưa hỗ trợ (v0.1) |
 | TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Chưa hỗ trợ (v0.1) |
 | TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Nháp |
-| TV1 | PATCH /api/users/me | Cập nhật tên hiển thị | Nháp |
+| TV1 | PATCH /api/users/me | Cập nhật hồ sơ cá nhân | Đã làm |
+| TV1 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | Đã làm |
+| TV1 | POST /api/auth/change-password | Đổi mật khẩu và thu hồi toàn bộ phiên cũ | Đã làm |
+| TV1 | POST /api/auth/logout-all | Đăng xuất khỏi tất cả thiết bị | Đã làm |
 | TV1 | POST /api/groups | Tạo nhóm đồ án mới | Nháp |
 | TV1 | GET /api/groups | Danh sách nhóm của người dùng | Nháp |
 | TV1 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | Nháp |
@@ -236,6 +239,8 @@ User:
   "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
   "email": "an.nguyen@example.com",
   "displayName": "Nguyễn Văn An",
+  "phone": null,
+  "avatarUrl": null,
   "createdAt": "2026-11-05T13:00:00.000Z"
 }
 ```
@@ -275,8 +280,11 @@ Member:
 | POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
 | POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Chưa hỗ trợ (v0.1) |
-| GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Nháp |
-| PATCH /api/users/me | Cập nhật tên hiển thị | US-06 | Đã đăng nhập | Nháp |
+| GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Đã làm |
+| PATCH /api/users/me | Cập nhật hồ sơ cá nhân | US-06 | Đã đăng nhập | Đã làm |
+| PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | US-06 | Đã đăng nhập | Đã làm |
+| POST /api/auth/change-password | Đổi mật khẩu và thu hồi phiên cũ | US-06 | Đã đăng nhập | Đã làm |
+| POST /api/auth/logout-all | Đăng xuất khỏi tất cả thiết bị | US-02, US-06 | Đã đăng nhập | Đã làm |
 | POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Nháp |
 | GET /api/groups | Danh sách nhóm của tôi | US-03, US-07 | Đã đăng nhập | Nháp |
 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | US-04, US-07 | Thành viên nhóm | Nháp |
@@ -602,6 +610,92 @@ Ví dụ lỗi 400:
 ```
 
 **Ghi chú:** BR-08. Email chưa cho sửa ở phiên bản này. Tên mới hiện ngay trong danh sách thành viên của mọi nhóm vì danh sách đó đọc tên từ `users.display_name`.
+
+---
+
+### PUT /api/auth/profile
+
+Module: TV1 · Story: US-06 · Người viết: Thư H.A. · Trạng thái: Đã làm  
+Mô tả: cập nhật thông tin hồ sơ cá nhân (họ tên theo BR-08, số điện thoại và avatar URL tùy chọn) của tài khoản đang đăng nhập.  
+Quyền: chủ tài khoản.
+
+**Nội dung gửi lên (body)**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| displayName | string | Tùy chọn* | Họ tên hiển thị mới, 1–100 ký tự Unicode sau chuẩn hóa NFC và trim (BR-08) |
+| phone | string \| null | Không | Số điện thoại 8–15 chữ số (chuỗi rỗng hoặc `null` để xóa) |
+| avatarUrl | string \| null | Không | URL ảnh đại diện `http://` hoặc `https://`, tối đa 500 ký tự (chuỗi rỗng hoặc `null` để xóa) |
+
+*(Cần gửi ít nhất một trường trong body).*
+
+**Kết quả thành công (200):** trả đối tượng `User` công khai (không có `passwordHash`).
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Thiếu toàn bộ trường cập nhật hoặc `displayName`, `phone`, `avatarUrl` không hợp lệ |
+| 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### POST /api/auth/change-password
+
+Module: TV1 · Story: US-06 · Người viết: Thư H.A. · Trạng thái: Đã làm  
+Mô tả: đổi mật khẩu tài khoản hiện tại; xác thực mật khẩu cũ bằng bcrypt, băm mật khẩu mới và tăng `token_version` để thu hồi toàn bộ phiên cũ.  
+Quyền: chủ tài khoản.
+
+**Nội dung gửi lên (body)**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| currentPassword | string | Có | Mật khẩu hiện tại |
+| newPassword | string | Có | Mật khẩu mới từ 8 đến 72 byte UTF-8, gồm cả chữ cái và chữ số, khác mật khẩu hiện tại |
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "message": "Đổi mật khẩu thành công. Vui lòng đăng nhập lại."
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Mật khẩu hiện tại sai, thiếu trường, hoặc mật khẩu mới không đạt chuẩn |
+| 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### POST /api/auth/logout-all
+
+Module: TV1 · Story: US-02, US-06 · Người viết: Thư H.A. · Trạng thái: Đã làm  
+Mô tả: tăng `token_version` của tài khoản hiện tại để vô hiệu hóa toàn bộ token đang đăng nhập trên mọi thiết bị.  
+Quyền: chủ tài khoản.
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "message": "Đã đăng xuất khỏi tất cả thiết bị."
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---
 

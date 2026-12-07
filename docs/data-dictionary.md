@@ -233,7 +233,7 @@ Bảng sau tổng hợp 14 bảng CSDL của 5 module, kèm đối chiếu số 
 #### users
 
 Mô tả: Mỗi dòng là một tài khoản StudySync của sinh viên (thực thể: Người dùng).  
-Module: TV1 · Migration tạo bảng: 1794574466995_init-tv1-tables.ts · Người sở hữu: Thư H.A.  
+Module: TV1 · Migration tạo bảng: 1794574466995_init-tv1-tables.ts (mở rộng ở 1796657286295_add-user-profile-and-token-version.ts) · Người sở hữu: Thư H.A.  
 
 | Tên cột | Kiểu | Cho phép rỗng | Khóa, ràng buộc | Mặc định | Ý nghĩa |
 | --- | --- | --- | --- | --- | --- |
@@ -241,10 +241,13 @@ Module: TV1 · Migration tạo bảng: 1794574466995_init-tv1-tables.ts · Ngư�
 | email | varchar(254) | Không | Duy nhất (`uq_users_email`); CHECK `ck_users_email_normalized`: `email = lower(btrim(email))` | | Địa chỉ email dùng để đăng nhập; chuẩn hóa chữ thường và cắt khoảng trắng hai đầu |
 | password_hash | text | Không | | | Bản băm mật khẩu bảo mật bằng bcrypt (bcryptjs, cost 10); không bao giờ lưu mật khẩu thô |
 | display_name | varchar(100) | Không | CHECK `ck_users_display_name_not_empty`: `char_length(display_name) >= 1`; CHECK `ck_users_display_name_trimmed`: `display_name = btrim(display_name)` | | Tên hiển thị của sinh viên; lưu chuỗi NFC đã cắt khoảng trắng, dài 1–100 code point (BR-08) |
+| phone | varchar(30) | Có | CHECK `ck_users_phone_trimmed`: `phone IS NULL OR (char_length(phone) >= 1 AND phone = btrim(phone))` | NULL | Số điện thoại liên hệ tùy chọn của sinh viên |
+| avatar_url | text | Có | CHECK `ck_users_avatar_url_trimmed`: `avatar_url IS NULL OR (char_length(avatar_url) >= 1 AND avatar_url = btrim(avatar_url))` | NULL | Đường dẫn ảnh đại diện tùy chọn (`http://` hoặc `https://`) |
+| token_version | integer | Không | CHECK `ck_users_token_version_non_negative`: `token_version >= 0` | 0 | Phiên bản phiên đăng nhập; tăng khi đổi mật khẩu hoặc đăng xuất tất cả thiết bị để vô hiệu hóa các JWT cũ |
 | created_at | timestamptz | Không | | now() | Thời điểm tạo tài khoản (UTC, BR-07) |
 | updated_at | timestamptz | Không | Trigger `trg_users_set_updated_at` | now() | Thời điểm sửa đổi hồ sơ gần nhất (UTC, BR-07) |
 
-Quyền riêng tư: `email` và `password_hash` là dữ liệu riêng tư tuyệt đối, không được trả về cho các thành viên khác trong nhóm (BR-02, mục 1.7). `password_hash` tuyệt đối không bao giờ được trả qua API trong bất kỳ trường hợp nào.  
+Quyền riêng tư: `email`, `phone`, `password_hash` và `token_version` là dữ liệu riêng tư, không được trả về cho các thành viên khác trong nhóm (BR-02, mục 1.7). `password_hash` và `token_version` tuyệt đối không bao giờ được trả qua API trong bất kỳ trường hợp nào.  
 Ghi chú: 
 - Backend chuẩn hóa email bằng `lower(btrim(email))` trước khi kiểm tra trùng hoặc lưu vào CSDL. Ràng buộc CHECK `ck_users_email_normalized` đóng vai trò lớp phòng thủ phụ ở CSDL nhằm ngăn chặn việc lách ràng buộc `uq_users_email` qua chữ hoa/chữ thường. Ràng buộc duy nhất `uq_users_email` tự động tạo chỉ mục duy nhất.
 - Tên hiển thị `display_name` dài từ 1–100 ký tự sau khi chuẩn hóa NFC và cắt khoảng trắng; không được để rỗng hoặc chỉ chứa khoảng trắng (BR-08).

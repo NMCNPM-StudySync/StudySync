@@ -15,9 +15,10 @@ export function LoginPage() {
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
 
-  const fromLocation = (
-    location.state as { from?: { pathname?: string; search?: string } } | undefined
-  )?.from;
+  const locationState = location.state as
+    { from?: { pathname?: string; search?: string }; notice?: string } | undefined;
+  const fromLocation = locationState?.from;
+  const noticeMessage = locationState?.notice ?? null;
   const returnTo = `${fromLocation?.pathname || '/calendar'}${fromLocation?.search || ''}`;
 
   useEffect(() => {
@@ -75,6 +76,15 @@ export function LoginPage() {
 
         <Card variant="default">
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {noticeMessage && !generalError && (
+              <div
+                role="status"
+                className="rounded-lg border border-brand-mintText/30 bg-brand-mint/20 p-3 text-xs font-medium text-brand-mintText"
+              >
+                {noticeMessage}
+              </div>
+            )}
+
             {generalError && (
               <div
                 role="alert"
