@@ -21,7 +21,7 @@ import type {
   CreateCardPayload,
   UpdateCardPayload,
 } from '../../types/kanban';
-import { normalizeName } from '../../utils/name-validation';
+import { normalizeName, shortenNoticeEntityTitle } from '../../utils/name-validation';
 import { Button } from '../../components/ui/Button';
 import { KanbanHeader } from './components/KanbanHeader';
 import { KanbanFilterBar } from './components/KanbanFilterBar';
@@ -643,7 +643,7 @@ export function KanbanPage() {
 
     try {
       await kanbanService.deleteCard(effectiveGroupId, targetCard.id);
-      showToast(`Đã xóa vĩnh viễn thẻ "${targetCard.title}"`, 'success');
+      showToast(`Đã xóa vĩnh viễn thẻ "${shortenNoticeEntityTitle(targetCard.title)}"`, 'success');
     } catch (err: unknown) {
       if (err instanceof ApiError && err.isNotFound) {
         await handleNotFoundCard();
@@ -676,7 +676,10 @@ export function KanbanPage() {
               <span className="shrink-0 font-bold text-base">
                 {toast.type === 'success' ? '✓' : toast.type === 'warning' ? '⚠' : '✕'}
               </span>
-              <span className="min-w-0 flex-1 truncate" title={toast.message}>
+              <span
+                className="min-w-0 flex-1 line-clamp-3 break-words [overflow-wrap:anywhere]"
+                title={toast.message}
+              >
                 {toast.message}
               </span>
             </div>

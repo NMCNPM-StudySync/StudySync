@@ -26,6 +26,7 @@ import {
 import { formatVnTime } from '../../utils/calendar-layout';
 import { Button } from '../ui';
 import { isSafeHttpUrl } from '../../utils/meetings-helpers';
+import { shortenNoticeEntityTitle } from '../../utils/name-validation';
 
 export type CalendarModalState =
   | { kind: 'item'; item: CalendarGridItem }
@@ -345,8 +346,8 @@ function TaskCenteredModal({
           : null;
         onSaved(
           firstWarning
-            ? `Đã thêm việc "${normalizedTitle}" vào lịch. ${firstWarning}`
-            : `Đã thêm việc "${normalizedTitle}" vào lịch.`,
+            ? `Đã thêm việc "${shortenNoticeEntityTitle(normalizedTitle)}" vào lịch. ${firstWarning}`
+            : `Đã thêm việc "${shortenNoticeEntityTitle(normalizedTitle)}" vào lịch.`,
           firstWarning ? 'warning' : 'success',
         );
       } else {
@@ -363,8 +364,8 @@ function TaskCenteredModal({
           : null;
         onSaved(
           firstWarning
-            ? `Đã cập nhật việc "${normalizedTitle}". ${firstWarning}`
-            : `Đã cập nhật việc "${normalizedTitle}".`,
+            ? `Đã cập nhật việc "${shortenNoticeEntityTitle(normalizedTitle)}". ${firstWarning}`
+            : `Đã cập nhật việc "${shortenNoticeEntityTitle(normalizedTitle)}".`,
           firstWarning ? 'warning' : 'success',
         );
       }
@@ -381,7 +382,7 @@ function TaskCenteredModal({
     setErrorMsg(null);
     try {
       await calendarApi.deleteTask(resolveRawId(item));
-      onSaved(`Đã xóa việc "${item.title}".`);
+      onSaved(`Đã xóa việc "${shortenNoticeEntityTitle(item.title)}".`);
     } catch (err: unknown) {
       setConfirmDelete(false);
       setErrorMsg(extractErrorMessage(err, 'Không thể xóa việc cần làm. Vui lòng thử lại.'));
@@ -884,8 +885,8 @@ function FixedEventCenteredModal({
           : null;
         onSaved(
           firstWarning
-            ? `Đã thêm sự kiện "${validated.trimmedTitle}". ${firstWarning}`
-            : `Đã thêm sự kiện "${validated.trimmedTitle}" vào lịch.`,
+            ? `Đã thêm sự kiện "${shortenNoticeEntityTitle(validated.trimmedTitle)}". ${firstWarning}`
+            : `Đã thêm sự kiện "${shortenNoticeEntityTitle(validated.trimmedTitle)}" vào lịch.`,
           firstWarning ? 'warning' : 'success',
         );
       } else {
@@ -902,8 +903,8 @@ function FixedEventCenteredModal({
           : null;
         onSaved(
           firstWarning
-            ? `Đã cập nhật sự kiện "${validated.trimmedTitle}". ${firstWarning}`
-            : `Đã cập nhật sự kiện "${validated.trimmedTitle}".`,
+            ? `Đã cập nhật sự kiện "${shortenNoticeEntityTitle(validated.trimmedTitle)}". ${firstWarning}`
+            : `Đã cập nhật sự kiện "${shortenNoticeEntityTitle(validated.trimmedTitle)}".`,
           firstWarning ? 'warning' : 'success',
         );
       }
@@ -936,8 +937,8 @@ function FixedEventCenteredModal({
       await calendarApi.deleteFixedEvent(resolveRawId(item), scope);
       onSaved(
         scope === 'all'
-          ? `Đã xóa toàn bộ chuỗi sự kiện "${item.title}".`
-          : `Đã xóa sự kiện "${item.title}".`,
+          ? `Đã xóa toàn bộ chuỗi sự kiện "${shortenNoticeEntityTitle(item.title)}".`
+          : `Đã xóa sự kiện "${shortenNoticeEntityTitle(item.title)}".`,
       );
     } catch (err: unknown) {
       setConfirmAction(null);

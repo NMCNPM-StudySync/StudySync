@@ -306,7 +306,10 @@ export function CalendarPage() {
           role="status"
           className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-sm ${noticeToneClass}`}
         >
-          <span className="min-w-0 flex-1 truncate" title={actionNotice.message}>
+          <span
+            className="min-w-0 flex-1 line-clamp-2 break-words [overflow-wrap:anywhere]"
+            title={actionNotice.message}
+          >
             {actionNotice.message}
           </span>
           <button
