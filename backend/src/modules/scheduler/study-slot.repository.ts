@@ -3,6 +3,9 @@ import { StudySlot, type StudySlotStatus } from './study-slot.entity';
 
 const COLUMNS =
   'id, user_id, task_id, proposal_id, replaces_slot_id, status, starts_at, ends_at, created_at, updated_at';
+const INSERT_COLUMNS = 10;
+/** 500 dòng x 10 tham số, dưới giới hạn 65.535 tham số của một câu lệnh PostgreSQL. */
+const INSERT_BATCH = 500;
 
 /** Truy cập bảng study_slots (docs/architecture.md Hình 11). */
 export class StudySlotRepository extends BaseRepository<StudySlot> {
@@ -55,13 +58,16 @@ export class StudySlotRepository extends BaseRepository<StudySlot> {
     return res.rows.map((row) => this.toEntity(row as Record<string, unknown>));
   }
 
+  /**
+   * Thêm các khung bằng một câu INSERT nhiều dòng (mỗi lô tối đa INSERT_BATCH dòng), thay vì một
+   * câu cho mỗi khung: mỗi câu lệnh là một lượt đi về tới CSDL.
+   */
   public async insertMany(slots: readonly StudySlot[], db: Queryable): Promise<void> {
-    for (const slot of slots) {
-      await db.query(
-        `INSERT INTO study_slots
-           (id, user_id, task_id, proposal_id, replaces_slot_id, status, starts_at, ends_at, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [
+    for (let from = 0; from < slots.length; from += INSERT_BATCH) {
+      const params: unknown[] = [];
+      const rows = slots.slice(from, from + INSERT_BATCH).map((slot) => {
+        const first = params.length + 1;
+        params.push(
           slot.id,
           slot.userId,
           slot.taskId,
@@ -72,13 +78,35 @@ export class StudySlotRepository extends BaseRepository<StudySlot> {
           slot.endsAt,
           slot.createdAt,
           slot.updatedAt,
-        ],
+        );
+        const placeholders = Array.from({ length: INSERT_COLUMNS }, (_, i) => `$${first + i}`);
+        return `(${placeholders.join(', ')})`;
+      });
+      await db.query(
+        `INSERT INTO study_slots
+           (id, user_id, task_id, proposal_id, replaces_slot_id, status, starts_at, ends_at, created_at, updated_at)
+         VALUES ${rows.join(', ')}`,
+        params,
       );
     }
   }
 
   public async updateStatus(slot: StudySlot, db: Queryable): Promise<void> {
     await db.query(`UPDATE study_slots SET status = $2 WHERE id = $1`, [slot.id, slot.status]);
+  }
+
+  /** Lưu trạng thái của nhiều khung, mỗi trạng thái một câu UPDATE (xác nhận lượt nhiều khung). */
+  public async updateStatuses(slots: readonly StudySlot[], db: Queryable): Promise<void> {
+    const idsByStatus = new Map<StudySlotStatus, string[]>();
+    for (const slot of slots) {
+      idsByStatus.set(slot.status, [...(idsByStatus.get(slot.status) ?? []), slot.id]);
+    }
+    for (const [status, ids] of idsByStatus) {
+      await db.query(`UPDATE study_slots SET status = $2 WHERE id = ANY($1::uuid[])`, [
+        ids,
+        status,
+      ]);
+    }
   }
 
   /** Mọi khung gắn với một lượt đề xuất, có khóa dòng (dùng khi xác nhận). */

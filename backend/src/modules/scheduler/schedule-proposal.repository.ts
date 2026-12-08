@@ -7,6 +7,9 @@ import {
 
 const COLUMNS = 'id, user_id, kind, status, missed_slot_id, created_at, updated_at';
 
+/** Khóa đầu của advisory lock hai khóa, dành riêng cho TV3 để không đụng khóa của module khác. */
+const PLANNING_LOCK_NAMESPACE = 3;
+
 /** Truy cập bảng schedule_proposals (docs/architecture.md Hình 11). */
 export class ScheduleProposalRepository extends BaseRepository<ScheduleProposal> {
   protected readonly tableName = 'schedule_proposals';
@@ -21,6 +24,19 @@ export class ScheduleProposalRepository extends BaseRepository<ScheduleProposal>
       createdAt: toDate(row.created_at),
       updatedAt: toDate(row.updated_at),
     });
+  }
+
+  /**
+   * Khóa xếp lịch của một sinh viên đến hết transaction (`pg_advisory_xact_lock`), để các giao dịch
+   * TV3 của cùng người chạy lần lượt (Issue #251). Không khóa được bằng `FOR UPDATE` vì lúc chưa có
+   * lượt pending thì không có dòng nào để khóa. Khóa cấp transaction nên tự nhả khi COMMIT/ROLLBACK,
+   * dùng được qua Supabase Transaction Pooler. Trùng giá trị băm giữa hai người chỉ làm họ chờ nhau.
+   */
+  public async lockPlanning(userId: string, db: Queryable): Promise<void> {
+    await db.query('SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))', [
+      PLANNING_LOCK_NAMESPACE,
+      userId,
+    ]);
   }
 
   /** Lượt pending của người dùng (tối đa một, uq_schedule_proposals_user_id_pending), có khóa dòng. */
