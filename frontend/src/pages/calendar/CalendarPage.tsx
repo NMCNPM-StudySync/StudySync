@@ -304,9 +304,14 @@ export function CalendarPage() {
       {actionNotice && (
         <div
           role="status"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-sm ${noticeToneClass}`}
+          className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-sm ${noticeToneClass}`}
         >
-          <span>{actionNotice.message}</span>
+          <span
+            className="min-w-0 flex-1 line-clamp-2 break-words [overflow-wrap:anywhere]"
+            title={actionNotice.message}
+          >
+            {actionNotice.message}
+          </span>
           <button
             type="button"
             onClick={() => setActionNotice(null)}

@@ -33,15 +33,15 @@ export function KanbanHeader({
     <div className="flex flex-col gap-4">
       {/* Tiêu đề & Nút Tạo thẻ */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1">
           {/* Breadcrumb & Bộ chuyển nhóm nhanh */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-brand-primary pb-1">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-brand-primary pb-1">
             {showGroupSwitcher ? (
               <select
                 aria-label="Chọn nhóm học tập"
                 value={activeGroupId}
                 onChange={(e) => onSelectGroup?.(e.target.value)}
-                className="max-w-full cursor-pointer rounded-md border border-brand-borderDefault bg-white px-2 py-0.5 text-xs font-semibold text-brand-primary outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
+                className="min-w-0 max-w-full truncate cursor-pointer rounded-md border border-brand-borderDefault bg-white px-2 py-0.5 text-xs font-semibold text-brand-primary outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               >
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -50,10 +50,12 @@ export function KanbanHeader({
                 ))}
               </select>
             ) : (
-              <span>{groupName}</span>
+              <span title={groupName} className="min-w-0 max-w-full truncate">
+                {groupName}
+              </span>
             )}
-            <span className="text-brand-slate">/</span>
-            <span className="text-brand-navy">Kanban</span>
+            <span className="text-brand-slate shrink-0">/</span>
+            <span className="text-brand-navy shrink-0">Kanban</span>
           </div>
           <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-brand-navy uppercase">
             Bảng Kanban công việc nhóm

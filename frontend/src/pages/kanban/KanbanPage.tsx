@@ -21,7 +21,7 @@ import type {
   CreateCardPayload,
   UpdateCardPayload,
 } from '../../types/kanban';
-import { normalizeName } from '../../utils/name-validation';
+import { normalizeName, shortenNoticeEntityTitle } from '../../utils/name-validation';
 import { Button } from '../../components/ui/Button';
 import { KanbanHeader } from './components/KanbanHeader';
 import { KanbanFilterBar } from './components/KanbanFilterBar';
@@ -643,7 +643,7 @@ export function KanbanPage() {
 
     try {
       await kanbanService.deleteCard(effectiveGroupId, targetCard.id);
-      showToast(`Đã xóa vĩnh viễn thẻ "${targetCard.title}"`, 'success');
+      showToast(`Đã xóa vĩnh viễn thẻ "${shortenNoticeEntityTitle(targetCard.title)}"`, 'success');
     } catch (err: unknown) {
       if (err instanceof ApiError && err.isNotFound) {
         await handleNotFoundCard();
@@ -672,16 +672,21 @@ export function KanbanPage() {
                   : 'bg-brand-alert text-brand-alertText border-brand-alertText/30'
             }`}
           >
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-base">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="shrink-0 font-bold text-base">
                 {toast.type === 'success' ? '✓' : toast.type === 'warning' ? '⚠' : '✕'}
               </span>
-              <span>{toast.message}</span>
+              <span
+                className="min-w-0 flex-1 line-clamp-3 break-words [overflow-wrap:anywhere]"
+                title={toast.message}
+              >
+                {toast.message}
+              </span>
             </div>
             <button
               type="button"
               onClick={() => removeToast(toast.id)}
-              className="text-current opacity-70 hover:opacity-100 p-1 cursor-pointer"
+              className="shrink-0 text-current opacity-70 hover:opacity-100 p-1 cursor-pointer"
               aria-label="Đóng thông báo"
             >
               ✕

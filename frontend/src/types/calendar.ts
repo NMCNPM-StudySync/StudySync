@@ -43,6 +43,7 @@ export interface CalendarStudySlotDto {
   startsAt: string;
   endsAt: string;
   status: StudySlotStatus;
+  needsReschedule?: boolean;
 }
 
 export interface CalendarMeetingDto {
@@ -112,6 +113,7 @@ export interface CalendarGridItem {
   recurringTotalCount?: number;
   recurringFollowingCount?: number;
   hasOverlap?: boolean;
+  needsReschedule?: boolean;
   isDone?: boolean;
   isOverdue?: boolean;
   priority?: TaskPriority;

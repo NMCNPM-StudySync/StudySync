@@ -140,4 +140,13 @@ describe('ProfilePage', () => {
     await screen.findByText('Tham gia ngày 05/11/2026');
     expect(input).toHaveValue('Tên đang gõ');
   });
+
+  it('TC-155 (BR-07): không hiển thị ô chọn hay cài đặt múi giờ riêng cho từng người dùng', async () => {
+    renderPage();
+    await screen.findByText('Tham gia ngày 05/11/2026');
+
+    expect(screen.queryByLabelText(/múi giờ|timezone/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /múi giờ|timezone/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chọn múi giờ|Cài đặt múi giờ/i)).not.toBeInTheDocument();
+  });
 });

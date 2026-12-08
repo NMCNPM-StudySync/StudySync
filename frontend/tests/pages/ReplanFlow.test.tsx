@@ -862,4 +862,51 @@ describe('Luồng tái xếp đọc lại dữ liệu sau khi Hủy hoặc đón
     expect(after.studySlots.find((slot) => slot.id === MOCK_SLOT)?.status).toBe('missed');
     expect(after.studySlots.filter((slot) => slot.status === 'scheduled')).toEqual([]);
   });
+
+  it('TC-117 & TC-148: chọn khung bù rồi bấm "Chấp nhận thay đổi" khóa nút ngay lần đầu (chỉ gửi 1 confirm kèm slotId)', async () => {
+    vi.setSystemTime(new Date('2026-11-25T14:00:00.000Z'));
+    let resolveConfirm!: (value: ConfirmResult) => void;
+    const confirmSpy = vi.spyOn(schedulerApi, 'confirmProposal').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveConfirm = resolve;
+        }),
+    );
+    const getWeekScheduleSpy = vi.spyOn(schedulerApi, 'getWeekSchedule');
+
+    renderPage();
+    const dialog = await openFromPage();
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Bỏ lỡ buổi học' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Xác suất/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: MISSED_SUBMIT }));
+
+    const preview = await screen.findByRole('dialog', { name: 'Xem trước thay đổi' });
+    const makeupChoices = within(preview).getAllByRole('radio');
+    expect(makeupChoices.length).toBeGreaterThanOrEqual(1);
+    const firstChoice = makeupChoices[0]!;
+    fireEvent.click(firstChoice);
+    expect(firstChoice).toBeChecked();
+
+    const acceptBtn = within(preview).getByRole('button', { name: 'Chấp nhận thay đổi' });
+    fireEvent.click(acceptBtn);
+    expect(acceptBtn).toBeDisabled();
+    fireEvent.click(acceptBtn);
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(confirmSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      'accept',
+      expect.stringMatching(/\S+/),
+    );
+
+    resolveConfirm({
+      proposalId: 'p-mock',
+      status: 'accepted',
+      savedSlots: [],
+      removedSlotIds: [],
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Xem trước thay đổi' })).not.toBeInTheDocument();
+    });
+    expect(getWeekScheduleSpy).toHaveBeenCalled();
+  });
 });

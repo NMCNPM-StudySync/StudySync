@@ -221,8 +221,12 @@ export function normalizeWeekScheduleItems(
     });
   }
 
+  const taskDueMsById = new Map<string, number>();
   for (const task of schedule.tasks) {
     const dueMs = new Date(task.dueAt).getTime();
+    if (Number.isFinite(dueMs)) {
+      taskDueMsById.set(task.id, dueMs);
+    }
     const isOverdue = !task.isDone && dueMs < nowMs;
     items.push({
       id: `task-${task.id}`,
@@ -240,7 +244,30 @@ export function normalizeWeekScheduleItems(
     });
   }
 
+  const fixedIntervals = [
+    ...schedule.fixedEvents.map((ev) => ({
+      startMs: new Date(ev.startsAt).getTime(),
+      endMs: new Date(ev.endsAt).getTime(),
+    })),
+    ...(schedule.meetings ?? []).map((m) => ({
+      startMs: new Date(m.startsAt).getTime(),
+      endMs: new Date(m.endsAt).getTime(),
+    })),
+  ];
+
   for (const slot of schedule.studySlots) {
+    let needsReschedule = slot.needsReschedule;
+    if (needsReschedule === undefined && slot.status === 'scheduled') {
+      const slotStartMs = new Date(slot.startsAt).getTime();
+      const slotEndMs = new Date(slot.endsAt).getTime();
+      const dueMs = slot.taskId ? taskDueMsById.get(slot.taskId) : undefined;
+      const pastDue = dueMs !== undefined && slotEndMs > dueMs;
+      const overlapsFixed = fixedIntervals.some(
+        (ev) => ev.startMs < slotEndMs && slotStartMs < ev.endMs,
+      );
+      needsReschedule = pastDue || overlapsFixed;
+    }
+
     items.push({
       id: `slot-${slot.id}`,
       rawId: slot.id,
@@ -250,6 +277,7 @@ export function normalizeWeekScheduleItems(
       startsAt: slot.startsAt,
       endsAt: slot.endsAt,
       studyStatus: slot.status,
+      needsReschedule: Boolean(needsReschedule),
     });
   }
 

@@ -35,3 +35,10 @@ export function getInitials(name: string | undefined | null): string {
   const last = words.length > 1 ? ([...(words[words.length - 1] ?? '')][0] ?? '') : '';
   return (first + last).toLocaleUpperCase('vi-VN');
 }
+
+/** Rút gọn tên thực thể khi ghép chuỗi thông báo để giữ nguyên cảnh báo nghiệp vụ phía sau. */
+export function shortenNoticeEntityTitle(title: string, maxCodePoints = 40): string {
+  const chars = [...title];
+  if (chars.length <= maxCodePoints) return title;
+  return `${chars.slice(0, maxCodePoints).join('')}...`;
+}

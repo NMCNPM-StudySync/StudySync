@@ -360,4 +360,110 @@ describe('calendar-layout utilities (BR-01, BR-07)', () => {
     expect(classEntry?.totalColumns).toBe(1);
     expect(classEntry?.columnIndex).toBe(0);
   });
+
+  it('tự suy luận needsReschedule khi khung học vượt hạn chót hoặc trùng lịch cố định/họp và tôn trọng biên tiếp giáp', () => {
+    const weekStart = '2026-11-22T17:00:00.000Z';
+    const schedule: WeekScheduleData = {
+      weekStart,
+      weekEnd: '2026-11-29T17:00:00.000Z',
+      fixedEvents: [
+        {
+          id: 'ev-block',
+          title: 'Lớp chiều',
+          kind: 'class',
+          // 14:00-16:00 VN
+          startsAt: '2026-11-23T07:00:00.000Z',
+          endsAt: '2026-11-23T09:00:00.000Z',
+          location: null,
+          notes: null,
+          source: 'manual',
+          hasOverlap: false,
+        },
+      ],
+      meetings: [
+        {
+          id: 'm-1',
+          groupId: 'g-1',
+          groupName: 'Nhóm SE',
+          organizerDisplayName: 'Kiên',
+          title: 'Họp sprint',
+          // 19:00-20:00 VN
+          startsAt: '2026-11-23T12:00:00.000Z',
+          endsAt: '2026-11-23T13:00:00.000Z',
+          location: null,
+          notes: null,
+          role: 'organizer',
+          hasOverlap: false,
+        },
+      ],
+      tasks: [
+        {
+          id: 't-due',
+          title: 'Bài tập sớm',
+          // Hạn 12:00 VN
+          dueAt: '2026-11-23T05:00:00.000Z',
+          priority: 'high',
+          difficulty: 'medium',
+          durationMinutes: 60,
+          isDone: false,
+        },
+      ],
+      studySlots: [
+        {
+          id: 'slot-past-due',
+          taskId: 't-due',
+          taskTitle: 'Ôn sau hạn',
+          // 12:30-13:30 VN -> kết thúc sau dueAt 12:00 VN
+          startsAt: '2026-11-23T05:30:00.000Z',
+          endsAt: '2026-11-23T06:30:00.000Z',
+          status: 'scheduled',
+        },
+        {
+          id: 'slot-overlap-fixed',
+          taskId: null,
+          taskTitle: 'Học trùng lớp',
+          // 15:00-16:30 VN -> đè lớp 14:00-16:00 VN
+          startsAt: '2026-11-23T08:00:00.000Z',
+          endsAt: '2026-11-23T09:30:00.000Z',
+          status: 'scheduled',
+        },
+        {
+          id: 'slot-overlap-meeting',
+          taskId: null,
+          taskTitle: 'Học trùng họp nhóm',
+          // 19:30-20:30 VN -> đè cuộc họp 19:00-20:00 VN
+          startsAt: '2026-11-23T12:30:00.000Z',
+          endsAt: '2026-11-23T13:30:00.000Z',
+          status: 'scheduled',
+        },
+        {
+          id: 'slot-adjacent-ok',
+          taskId: null,
+          taskTitle: 'Học tiếp giáp lớp',
+          // 16:00-17:00 VN -> tiếp giáp đúng điểm kết thúc 16:00 VN (ev.end === slot.start) -> không trùng
+          startsAt: '2026-11-23T09:00:00.000Z',
+          endsAt: '2026-11-23T10:00:00.000Z',
+          status: 'scheduled',
+        },
+        {
+          id: 'slot-explicit-false',
+          taskId: null,
+          taskTitle: 'Giữ cờ false tường minh',
+          // Trùng giờ nhưng backend đã trả needsReschedule: false -> giữ nguyên false
+          startsAt: '2026-11-23T08:00:00.000Z',
+          endsAt: '2026-11-23T09:00:00.000Z',
+          status: 'scheduled',
+          needsReschedule: false,
+        },
+      ],
+    };
+
+    const items = normalizeWeekScheduleItems(schedule);
+    const byId = new Map(items.map((item) => [item.rawId, item]));
+    expect(byId.get('slot-past-due')?.needsReschedule).toBe(true);
+    expect(byId.get('slot-overlap-fixed')?.needsReschedule).toBe(true);
+    expect(byId.get('slot-overlap-meeting')?.needsReschedule).toBe(true);
+    expect(byId.get('slot-adjacent-ok')?.needsReschedule).toBe(false);
+    expect(byId.get('slot-explicit-false')?.needsReschedule).toBe(false);
+  });
 });

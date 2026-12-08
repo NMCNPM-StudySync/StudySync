@@ -301,8 +301,8 @@ Mục này đặc tả 10 test case quan trọng nhất, mỗi module 2 test cas
 | Input Data | Thẻ "Viết báo cáo" (Trưởng nhóm tạo, hạn 17:00 Thứ Sáu 11/01/2030), thẻ "Chuẩn bị slide" (B tạo, hạn 17:00 Thứ Tư 09/01/2030), thẻ "Soát lỗi chính tả" (Trưởng nhóm tạo, hạn 17:00 Thứ Sáu). Việc cá nhân của B "Ôn tập cá nhân của B", `durationMinutes = 60`. Khoảng thống kê `from = 2030-01-06T17:00:00.000Z`, `to = 2030-01-13T17:00:00.000Z`. Tên thẻ 200 và 201 ký tự để kiểm tra BR-08. |
 | Expected Output | Giao thẻ: A hoặc B gọi trả `403 FORBIDDEN`, Trưởng nhóm gọi trả HTTP 200. Chuyển cột: chuyển được theo mọi hướng giữa `todo`, `in_progress`, `done`; giá trị khác trả `400`. Sửa, xóa: A (được giao nhưng không phải người tạo) nhận `403`; Trưởng nhóm sửa trả 200, xóa trả `204` không có nội dung. Danh sách thẻ sắp theo `dueAt`, `createdAt`, `id` tăng dần; lọc `assigneeId` và `unassigned` trả đúng tập thẻ. Tên 201 ký tự trả `400 VALIDATION_ERROR`, 200 ký tự trả 201 (BR-08). Người ngoài nhóm xem thẻ nhận `403`. Thống kê: `totalMinutes` của B bằng đúng số phút khung đã học, kể cả khi việc gốc bị xóa (khung `studied` còn lại với `taskId = null`); `totalMinutes` của A bằng 0; tuần nằm hoàn toàn ở tương lai trả `400`. Mức lỗi nếu không đạt: High. |
 | Test steps | 1. Tạo 3 thẻ bằng `POST /api/groups/{groupId}/cards`. 2. A, B rồi Trưởng nhóm lần lượt gọi `PATCH .../cards/{cardId}/assignee` giao thẻ "Viết báo cáo" cho A. 3. A gọi `PATCH .../cards/{cardId}/status` qua các cột. 4. A rồi Trưởng nhóm gọi `PATCH .../cards/{cardId}` và `DELETE .../cards/{cardId}`. 5. Gọi `GET .../cards`, `?assigneeId=<id A>`, `?assigneeId=unassigned`. 6. B xếp lịch, chấp nhận, đánh dấu `POST /api/scheduler/completed-session`, rồi xóa việc gốc bằng `DELETE /api/tasks/{taskId}`. 7. A và B gọi `GET /api/statistics/weekly`. |
-| Actual Output | Thành viên phụ trách điền khi chạy chính thức. Tham khảo lần chạy Integration Test ngày 30/11/2026: `API-IT-06` Pass (1/1), `API-IT-10` Pass (1/1). |
-| Result | Passed / Failed |
+| Actual Output | Pass trên `backend/tests/tv5-integration.test.ts` (`TC-146 Kịch bản tích hợp IT-04`, commit `9799bd1`, 26/11/2026) và kết quả Integration Test CSDL PostgreSQL thật ngày 30/11/2026 trên commit `7ba7d6e`: `API-IT-06` Pass (1/1), `API-IT-10` Pass (1/1). Phân quyền giao/sửa/xóa thẻ Kanban (`403`/`200`/`204`), lọc và sắp xếp thẻ (`dueAt`, `createdAt`, `id` tăng dần), kiểm tra BR-08 (200/201 ký tự) và cộng phút học tuần (kể cả khung `studied` có `taskId = null`) đều khớp kết quả mong đợi. |
+| Result | Passed |
 
 #### 2.2.10 Test case 10
 
@@ -315,8 +315,8 @@ Mục này đặc tả 10 test case quan trọng nhất, mỗi module 2 test cas
 | Input Data | Tên nhóm và tên hiển thị dài đúng 100 ký tự; tên thẻ Kanban, sự kiện, việc cần làm dài đúng 200 ký tự. |
 | Expected Output | Các phần tử hiển thị tên có thuộc tính cắt bớt (ví dụ lớp `truncate`, `text-overflow: ellipsis`) khi tràn khung; chuỗi dữ liệu gốc trong state hoặc props vẫn đủ 100 và 200 ký tự. Mức lỗi nếu không đạt: Low. |
 | Test steps | 1. Render thẻ nhóm, hồ sơ, thẻ Kanban và sự kiện với dữ liệu ở Input Data. 2. Kiểm tra lớp cắt bớt trên phần tử hiển thị. 3. Kiểm tra dữ liệu gốc không bị cắt. 4. Mở trên trình duyệt để xác nhận dấu "..." hiển thị đúng. |
-| Actual Output | Thành viên phụ trách điền khi chạy chính thức. |
-| Result | Passed / Failed |
+| Actual Output | Pass 100% phần kiểm thử tự động RTL (jsdom) trên `frontend/tests/pages/Br08FormsAndTruncation.test.tsx`, `frontend/tests/pages/CalendarPage.test.tsx` và `frontend/tests/pages/KanbanPage.test.tsx` (`TC-KB-16`) qua các commit `a7536c0`, `c87afe8`, `049d0e6`, `1a07dd8`, `eab2fd5` (07/12/2026, bộ test frontend `416/416 Pass` trên `30/30` file): tên nhóm, hồ sơ (100 ký tự trên thanh điều hướng `Header`, `GroupsPage`, `GroupDetailPanel`, `KanbanHeader`) và sự kiện cố định, việc cần làm, thẻ Kanban (200 ký tự trên `CalendarSidebar`, `WeekGridView`, `KanbanCardItem`, banner/toast thông báo) đều áp dụng lớp cắt bớt (`truncate` / `line-clamp-2` / `line-clamp-3`), giữ nguyên chuỗi dữ liệu gốc 100 và 200 ký tự và bảo toàn phần cảnh báo nghiệp vụ ở cuối thông báo. Phần hiển thị dấu `"..."` trực quan được đối chiếu khi kiểm tra trực tiếp trên trình duyệt. |
+| Result | Passed (kiểm thử tự động RTL) |
 
 ---
 
