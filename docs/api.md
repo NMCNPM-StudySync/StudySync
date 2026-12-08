@@ -118,6 +118,9 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV1 | POST /api/groups | Tạo nhóm đồ án mới | Nháp |
 | TV1 | GET /api/groups | Danh sách nhóm của người dùng | Nháp |
 | TV1 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | Nháp |
+| TV1 | GET /api/groups/{groupId}/members | Danh sách thành viên nhóm (BR-02) | Nháp |
+| TV1 | DELETE /api/groups/{groupId}/members/{userId} | Xóa thành viên khỏi nhóm | Nháp |
+| TV1 | DELETE /api/groups/{groupId} | Giải tán nhóm | Nháp |
 | TV1 | POST /api/groups/{groupId}/invite-link | Lấy hoặc tạo liên kết mời | Nháp |
 | TV1 | POST /api/groups/{groupId}/invite-link/regenerate | Tạo lại liên kết mời mới | Nháp |
 | TV1 | GET /api/invitations/{token} | Xem thông tin lời mời tham gia nhóm | Nháp |
@@ -277,6 +280,9 @@ Member:
 | POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Nháp |
 | GET /api/groups | Danh sách nhóm của tôi | US-03, US-07 | Đã đăng nhập | Nháp |
 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | US-04, US-07 | Thành viên nhóm | Nháp |
+| GET /api/groups/{groupId}/members | Danh sách thành viên nhóm | US-07 | Thành viên nhóm | Nháp |
+| DELETE /api/groups/{groupId}/members/{userId} | Xóa thành viên khỏi nhóm | US-07 | Trưởng nhóm | Nháp |
+| DELETE /api/groups/{groupId} | Giải tán nhóm | US-07 | Trưởng nhóm | Nháp |
 | POST /api/groups/{groupId}/invite-link | Lấy liên kết mời | US-04 | Trưởng nhóm | Nháp |
 | POST /api/groups/{groupId}/invite-link/regenerate | Tạo lại liên kết mời | US-04 | Trưởng nhóm | Nháp |
 | GET /api/invitations/{token} | Xem tên nhóm của lời mời | US-05 | Công khai | Nháp |
@@ -978,6 +984,7 @@ Quyền: thành viên của nhóm.
 | Tên | Kiểu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | successorId | uuid | Chỉ khi người rời là Trưởng nhóm và nhóm còn thành viên khác | Người kế nhiệm làm Trưởng nhóm, phải là thành viên khác của nhóm. Bỏ qua nếu người rời là Thành viên nhóm thường |
+| confirmDelete | boolean | Không | Xác nhận ý định giải tán nhóm (`true` khi đã xác nhận rời với tư cách thành viên cuối cùng; `false` khi xác nhận rời bình thường hoặc chuyển quyền). Nếu trạng thái nhóm thực tế thay đổi trái với ý định (ví dụ thành viên kế nhiệm vừa rời trước đó), API trả `409 CONFLICT` và giữ nguyên nhóm |
 
 ```json
 { "successorId": "5c1e8d27-9a4b-4e3f-b6d1-2f7a0c8e4b19" }
@@ -1006,6 +1013,7 @@ Thành viên thường rời nhóm không cần body.
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 403 | FORBIDDEN | Người gọi không thuộc nhóm |
 | 404 | NOT_FOUND | Không có nhóm với mã này, hoặc `successorId` không còn là thành viên của nhóm ("Thành viên không còn trong nhóm") |
+| 409 | CONFLICT | Trạng thái thành viên đã thay đổi so với ý định đã xác nhận (ví dụ người kế nhiệm vừa rời nên rời nhóm sẽ giải tán nhóm khi chưa xác nhận `confirmDelete`) |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ lỗi 400:
@@ -1021,6 +1029,114 @@ Ví dụ lỗi 400:
 ```
 
 **Ghi chú:** toàn bộ các nhánh (chuyển Trưởng nhóm rồi rời, rời thường, xóa nhóm) chạy trong một transaction, và dòng `groups` được khóa trước để hai người cuối cùng rời cùng lúc không để lại nhóm rỗng. Rời nhóm làm lịch cá nhân của người đó không còn được tính vào giờ rảnh chung của nhóm. Quyền ủy quyền tổ chức họp (U036) mất theo. Thẻ Kanban đang giao cho người rời trở về trạng thái chưa giao (U043). Dùng POST thay vì DELETE vì có body và vì thao tác không chỉ xóa một dòng.
+
+---
+
+### GET /api/groups/{groupId}/members
+
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Mô tả: lấy danh sách thành viên hiện tại của nhóm (Trưởng nhóm đứng đầu, sau đó theo `joinedAt` tăng dần).  
+Quyền: thành viên của nhóm.
+
+**Tham số đường dẫn và query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| groupId | uuid | Có | Mã nhóm |
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "members": [
+      {
+        "userId": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
+        "displayName": "Nguyễn Văn An",
+        "role": "leader",
+        "canOrganizeMeetings": false,
+        "joinedAt": "2026-11-05T13:00:00.000Z"
+      },
+      {
+        "userId": "5c1e8d27-9a4b-4e3f-b6d1-2f7a0c8e4b19",
+        "displayName": "Trần Thị Bình",
+        "role": "member",
+        "canOrganizeMeetings": true,
+        "joinedAt": "2026-11-06T02:30:00.000Z"
+      }
+    ]
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `groupId` không đúng định dạng UUID |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 403 | FORBIDDEN | Người gọi không thuộc nhóm |
+| 404 | NOT_FOUND | Không có nhóm với mã này |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+**Ghi chú:** BR-02. Không trả `email` và không trả dữ liệu lịch cá nhân của thành viên. `canOrganizeMeetings` luôn là `false` với Trưởng nhóm.
+
+---
+
+### DELETE /api/groups/{groupId}/members/{userId}
+
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Mô tả: Trưởng nhóm xóa một thành viên khác khỏi nhóm. Thẻ Kanban đang giao cho thành viên bị xóa trở về chưa giao và lời mời họp nhóm của người đó bị xóa.  
+Quyền: Trưởng nhóm của nhóm.
+
+**Tham số đường dẫn và query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| groupId | uuid | Có | Mã nhóm |
+| userId | uuid | Có | Mã thành viên cần xóa (phải khác người gọi) |
+
+**Nội dung gửi lên (body):** Không có.
+
+**Kết quả thành công (204):** Không có nội dung.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `groupId` hoặc `userId` sai định dạng UUID, hoặc tự xóa chính mình |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 403 | FORBIDDEN | Người gọi không phải Trưởng nhóm của nhóm này |
+| 404 | NOT_FOUND | Không có nhóm với mã này, hoặc thành viên không còn trong nhóm ("Thành viên không còn trong nhóm") |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### DELETE /api/groups/{groupId}
+
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Mô tả: Trưởng nhóm giải tán (xóa vĩnh viễn) nhóm cùng liên kết mời, danh sách thành viên, thẻ Kanban và lời mời họp của nhóm. Lịch và việc cần làm cá nhân của các thành viên giữ nguyên.  
+Quyền: Trưởng nhóm của nhóm.
+
+**Tham số đường dẫn và query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| groupId | uuid | Có | Mã nhóm |
+
+**Nội dung gửi lên (body):** Không có.
+
+**Kết quả thành công (204):** Không có nội dung.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `groupId` không đúng định dạng UUID |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 403 | FORBIDDEN | Người gọi không phải Trưởng nhóm của nhóm này |
+| 404 | NOT_FOUND | Không có nhóm với mã này |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---
 
@@ -4254,8 +4370,8 @@ Phạm vi: US-29 đến US-34 (Use Case U041 đến U046, mục 3.2.1 Bảng 3.6
 | Hạn chót (`BR-04`, `BR-07`) | Bắt buộc gồm cả ngày và giờ dưới dạng chuỗi ISO 8601 UTC hậu tố `Z` (nhận dạng có hoặc không có `.000`, từ chối offset như `+07:00` và chuỗi thiếu `Z`; dữ liệu trả về luôn có `.000Z`). Hạn chót đã qua vẫn cho lưu và trả thêm `warnings` chứa `DEADLINE_PASSED`; khi không có cảnh báo thì không trả trường `warnings`. |
 | Giao thẻ (`U043`) | Mỗi thẻ có tối đa 1 người được giao (`assignedToUserId` hoặc `null`). Chỉ Trưởng nhóm (`role = 'leader'`) mới được giao hoặc bỏ giao thẻ (`403 FORBIDDEN` với thành viên thường). Giao người mới thì thay thế người cũ; không gửi thông báo riêng cho người nhận. Khi người được giao rời nhóm (`U007`), giao dịch TV1 tự đặt `assigned_to_user_id = NULL` và giữ nguyên cột. |
 | Sửa và xóa thẻ (`U046`) | Chỉ người tạo thẻ (`createdByUserId`) hoặc Trưởng nhóm (`role = 'leader'`) mới được sửa `title`/`dueAt` hoặc xóa thẻ; thành viên khác (kể cả người đang được giao thẻ) nhận `403 FORBIDDEN`. Khi người tạo đã rời nhóm, thẻ vẫn giữ lại để Trưởng nhóm quản lý. Xóa thẻ là xóa thật (`204 No Content`), không khôi phục được. |
-| Quyền riêng tư (`BR-02`) | Mọi endpoint Kanban kiểm tra tư cách thành viên hiện tại của nhóm tại API (`403 FORBIDDEN` nếu ngoài nhóm); chỉ trả `createdByDisplayName` và `assignedToDisplayName`, không trả `email` hay dữ liệu lịch cá nhân. Thống kê giờ học tuần (`U045`) chỉ đọc `study_slots` của chính người dùng đang đăng nhập. |
-| Thống kê giờ học tuần (`U045`, `US-33`, PR `#83`) | Tuần tính từ Thứ Hai `00:00:00` đến Thứ Hai kế tiếp `00:00:00` theo `Asia/Ho_Chi_Minh` (`UTC+7`, nửa mở `[from, to)`), không cho xem tuần tương lai. Cộng hiệu `ends_at - starts_at` của mọi khung đã đánh dấu `"Đã học"` (bao gồm khung giờ bù `"Đã học"` và các bản ghi `task_id = NULL`, không chia theo môn học); mỗi khung được tính trọn vào ngày chứa `starts_at` sau khi đổi sang giờ Việt Nam. |
+| Quyền riêng tư (`BR-02`) | Mọi endpoint Kanban kiểm tra tư cách thành viên hiện tại của nhóm tại API (`403 FORBIDDEN` nếu ngoài nhóm); chỉ trả `createdByDisplayName` và `assignedToDisplayName`, không trả `email` hay dữ liệu lịch cá nhân. Thống kê giờ học tuần (`U045`) chỉ đọc dữ liệu học của chính người dùng. Số liệu Kanban theo `groupId` chỉ dành cho thành viên hiện tại. |
+| Thống kê giờ học tuần (`U045`, `US-33`, PR `#83`) | Tuần tính từ Thứ Hai `00:00:00` đến Thứ Hai kế tiếp `00:00:00` theo `Asia/Ho_Chi_Minh` (`UTC+7`, nửa mở `[from, to)`), không cho xem tuần tương lai. Cộng thời lượng thực tế từ các khung `studied` và thời lượng dự kiến từ các khung `scheduled`, `studied`, `missed`. Mỗi khung được tính trọn vào ngày chứa `starts_at` theo giờ Việt Nam. Đề tài lấy từ việc học cá nhân liên kết. |
 
 ### Kiểu dữ liệu dùng chung trong TV5
 
@@ -4731,7 +4847,7 @@ Ghi chú: Chỉ giao cho tối đa 1 thành viên; giao lại cho người khác
 
 ### GET /api/statistics/weekly
 Module: TV5 · Story: US-33 · Người viết: Kiên · Trạng thái: Nháp  
-Mô tả: Thống kê tổng số phút đã học trong tuần và từng ngày từ Thứ Hai đến Chủ Nhật của chính sinh viên đang đăng nhập.  
+Mô tả: Thống kê số phút dự kiến, số phút đã học và phân bổ theo đề tài của sinh viên đang đăng nhập. Truyền `groupId` để lấy thêm tiến độ Kanban trong nhóm.  
 Quyền: Chủ tài khoản (Sinh viên đã đăng nhập; chỉ xem dữ liệu cá nhân).
 
 **Tham số đường dẫn và query**
@@ -4740,6 +4856,7 @@ Quyền: Chủ tài khoản (Sinh viên đã đăng nhập; chỉ xem dữ liệ
 | --- | --- | --- | --- |
 | `from` | `string` | Không (đi theo cặp với `to`) | (query) Mốc bắt đầu tuần theo ISO 8601 UTC hậu tố `Z`, phải ứng với `00:00:00` Thứ Hai giờ Việt Nam (ví dụ `"2026-11-08T17:00:00Z"` cho Thứ Hai `09/11/2026`); bỏ trống cùng `to` để lấy tuần hiện tại tại `Asia/Ho_Chi_Minh` |
 | `to` | `string` | Không (đi theo cặp với `from`) | (query) Mốc kết thúc tuần nửa mở `[from, to)` theo ISO 8601 UTC hậu tố `Z`, ứng với `00:00:00` Thứ Hai kế tiếp giờ Việt Nam (`to` cách `from` đúng 7 ngày) |
+| `groupId` | `string` (UUID) | Không | (query) Nhóm dùng để tính tiến độ Kanban. Người gọi phải là thành viên hiện tại. |
 
 **Nội dung gửi lên (body):** Không có.
 
@@ -4752,14 +4869,23 @@ Quyền: Chủ tài khoản (Sinh viên đã đăng nhập; chỉ xem dữ liệ
     "to": "2026-11-15T17:00:00.000Z",
     "totalMinutes": 270,
     "days": [
-      { "date": "2026-11-09", "dayOfWeek": 1, "minutes": 90 },
-      { "date": "2026-11-10", "dayOfWeek": 2, "minutes": 0 },
-      { "date": "2026-11-11", "dayOfWeek": 3, "minutes": 120 },
-      { "date": "2026-11-12", "dayOfWeek": 4, "minutes": 0 },
-      { "date": "2026-11-13", "dayOfWeek": 5, "minutes": 60 },
-      { "date": "2026-11-14", "dayOfWeek": 6, "minutes": 0 },
-      { "date": "2026-11-15", "dayOfWeek": 7, "minutes": 0 }
-    ]
+      { "date": "2026-11-09", "dayOfWeek": 1, "minutes": 90, "plannedMinutes": 90 },
+      { "date": "2026-11-10", "dayOfWeek": 2, "minutes": 0, "plannedMinutes": 30 },
+      { "date": "2026-11-11", "dayOfWeek": 3, "minutes": 120, "plannedMinutes": 120 },
+      { "date": "2026-11-12", "dayOfWeek": 4, "minutes": 0, "plannedMinutes": 30 },
+      { "date": "2026-11-13", "dayOfWeek": 5, "minutes": 60, "plannedMinutes": 60 },
+      { "date": "2026-11-14", "dayOfWeek": 6, "minutes": 0, "plannedMinutes": 30 },
+      { "date": "2026-11-15", "dayOfWeek": 7, "minutes": 0, "plannedMinutes": 30 }
+    ],
+    "topics": [
+      { "taskId": "19bc2851-9c8a-4b0d-92c0-d32dacb3a624", "title": "Ôn tập CSDL", "minutes": 210 },
+      { "taskId": null, "title": "Việc đã xóa", "minutes": 60 }
+    ],
+    "kanban": {
+      "groupId": "1f81a19a-a64d-4b1e-b280-78bf06d38f40",
+      "personal": { "done": 1, "total": 2 },
+      "group": { "done": 3, "total": 5 }
+    }
   }
 }
 ```
@@ -4768,23 +4894,26 @@ Quyền: Chủ tài khoản (Sinh viên đã đăng nhập; chỉ xem dữ liệ
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | Chỉ truyền một trong hai tham số `from`/`to`; chuỗi thời gian có offset `+07:00`, thiếu `Z` hoặc ngày không tồn tại (`BR-07`); `to <= from` hoặc `[from, to)` không phải đúng trọn một tuần Thứ Hai đến Chủ Nhật theo giờ Việt Nam; hoặc `from` nằm ở tuần tương lai (`U045` 5a) |
+| 400 | `VALIDATION_ERROR` | Chỉ truyền một trong hai tham số `from`/`to`; chuỗi thời gian có offset `+07:00`, thiếu `Z` hoặc ngày không tồn tại (`BR-07`); `to <= from` hoặc `[from, to)` không phải đúng trọn một tuần Thứ Hai đến Chủ Nhật theo giờ Việt Nam; hoặc `from` nằm ở tuần tương lai (`U045` 5a); `groupId` sai định dạng hoặc được truyền nhiều lần |
 | 401 | `UNAUTHORIZED` | Chưa đăng nhập hoặc token hết hạn |
+| 403 | `FORBIDDEN` | Nhóm được yêu cầu không thuộc danh sách nhóm hiện tại của người gọi |
 | 500 | `INTERNAL_ERROR` | Lỗi máy chủ |
 
 Ghi chú:
-- Nguồn dữ liệu từ bảng `study_slots` (TV3) của chính `userId` trong JWT (`BR-02`), chỉ cộng các khung đã đánh dấu học xong (`"Đã học"` theo `U024` / `US-22`, bao gồm cả khung giờ bù `"Đã học"`). Khung đang chờ chấp nhận và khung mang nhãn `"Đã xếp"`, `"Bỏ lỡ"`, `"Cần xếp lại"` bị bỏ qua (`U045` 2b).
-- Cộng cả các bản ghi `study_slots` có `task_id = NULL` (khi việc gốc đã bị xóa, khớp quyết định ở `#57` và PR `#83`) vì thống kê chỉ cộng tổng phút theo ngày, không chia theo môn học hay tên việc.
+- Thời lượng thực tế lấy từ bảng `study_slots` (TV3) của chính `userId` trong JWT (`BR-02`), chỉ cộng các khung đã đánh dấu học xong (`"Đã học"` theo `U024` / `US-22`, bao gồm cả khung giờ bù `"Đã học"`). Khung đang chờ chấp nhận và khung mang nhãn `"Đã xếp"`, `"Bỏ lỡ"`, `"Cần xếp lại"` bị bỏ qua (`U045` 2b).
+- `days[].plannedMinutes` gồm các khung còn lưu với trạng thái `scheduled`, `studied`, và các khung `missed` chưa có buổi bù đã xác nhận (liên kết qua `schedule_proposals.missed_slot_id` với `kind = 'makeup'` hoặc `replaces_slot_id` ở trạng thái `scheduled`, `studied`, `missed`). Khi đã xác nhận buổi bù, khung `missed` gốc bị loại để không cộng trùng giờ dự kiến; buổi bù tính vào ngày bắt đầu của chính nó. Khung chưa xác nhận (`proposed`) bị loại.
+- `topics` chỉ gồm các khung `studied`, gom theo việc cần làm cá nhân (`tasks.id`, vì bảng `tasks` không có cột môn học riêng; giao diện gọi nhóm này là đề tài học). Phiên không còn việc gốc vào mục "Việc đã xóa" (`taskId: null`). Tên và thời lượng của phiên luôn thuộc riêng tài khoản đang đăng nhập.
+- `kanban` là `null` khi không truyền `groupId`. Khi có nhóm, `total` đếm các thẻ còn tồn tại có hạn chót trong `[from, to)`, còn `done` đếm số thẻ trong đó có trạng thái hiện tại `done`. `personal` chỉ tính thẻ đang giao cho người gọi. `group` tính mọi thẻ trong nhóm, gồm cả thẻ chưa giao. Khi `total = 0`, giao diện báo không có thẻ đến hạn. Kanban tuần cũ phản ánh trạng thái hiện tại của các thẻ trong tuần đó.
 - Khoảng lọc áp dụng `starts_at >= from AND starts_at < to` (`BR-07`), sau đó quy đổi `starts_at` sang ngày theo `Asia/Ho_Chi_Minh` (`UTC+7`) để gom vào `days`:
   - Khung bắt đầu lúc `06:30` Thứ Hai `09/11/2026` giờ VN (lưu `2026-11-08T23:30:00.000Z` UTC) được tính vào Thứ Hai `2026-11-09` trong tuần `09/11–15/11/2026` (`U045` 2c).
   - Khung kéo dài qua nửa đêm (ví dụ `23:00` Chủ Nhật đến `01:00` Thứ Hai, `120` phút) được cộng toàn bộ `120` phút vào ngày Chủ Nhật chứa `starts_at`, không tách sang Thứ Hai (`U045` 2d).
-- Mảng `days` luôn trả đủ 7 ngày (ngày không có buổi học có `minutes: 0`). Nếu cả tuần có `totalMinutes: 0`, frontend hiển thị `0 giờ` ở mọi ngày kèm thông báo trống, không để trang trắng (`U045` 2a, `A4`), và vô hiệu hóa nút `"Tuần sau"` khi đang xem tuần hiện tại (`U045` 5a).
+- Mảng `days` luôn trả đủ 7 ngày (ngày không có buổi học có `minutes: 0`). Nếu cả tuần có `totalMinutes: 0`, frontend hiển thị `0 giờ` thực tế kèm thông báo phù hợp với số liệu dự kiến (`U045` 2a, `A4`), và vô hiệu hóa nút `"Tuần sau"` khi đang xem tuần hiện tại (`U045` 5a).
 
 ---
 
 ### Xác nhận liên module và lưu ý cho người review
 
-1. **Xác nhận quyết định `study_slots.task_id = NULL` (từ `#57` và PR `#83`):** Kiên xác nhận đồng ý giữ nguyên CSDL không lưu thêm cột tên việc trên `study_slots`; `GET /api/statistics/weekly` (`US-33`, `U045`) chỉ cộng tổng thời lượng theo ngày từ mọi khung `"Đã học"` (tính cả bản ghi `task_id IS NULL`) và không nhóm theo tên việc hay môn học, nên phương án tại PR `#83` hoàn toàn phù hợp với TV5.
+1. **Xác nhận quyết định `study_slots.task_id = NULL` (từ `#57` và PR `#83`):** Kiên xác nhận đồng ý giữ nguyên CSDL không lưu thêm cột tên việc trên `study_slots`; `GET /api/statistics/weekly` (`US-33`, `U045`) vẫn tính các khung đã học có `task_id IS NULL`. Khi phân bổ theo đề tài, nhóm này hiển thị là "Việc đã xóa".
 2. **Tham chiếu mã trạng thái bảng `study_slots` (`#63`):** Khi TV3 (Nhi) điền bảng `study_slots` ở `#63`, hàm truy vấn của `GET /api/statistics/weekly` sẽ khớp đúng mã chuỗi snake_case ứng với nhãn `"Đã học"` đã chốt tại đó.
 
 ---

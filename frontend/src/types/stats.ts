@@ -12,6 +12,24 @@ export interface DayStudyStat {
   dayOfWeek: number;
   /** Tổng số phút học thực tế (status = 'studied') trong ngày */
   minutes: number;
+  plannedMinutes?: number;
+}
+
+export interface StudyTopicStat {
+  taskId: string | null;
+  title: string;
+  minutes: number;
+}
+
+export interface CardProgress {
+  done: number;
+  total: number;
+}
+
+export interface WeeklyKanbanStats {
+  groupId: string;
+  personal: CardProgress;
+  group: CardProgress;
 }
 
 export interface WeeklyStudyStatsResponse {
@@ -23,4 +41,6 @@ export interface WeeklyStudyStatsResponse {
   totalMinutes: number;
   /** Thống kê chi tiết 7 ngày liên tục từ Thứ Hai đến Chủ Nhật */
   days: DayStudyStat[];
+  topics?: StudyTopicStat[];
+  kanban?: WeeklyKanbanStats | null;
 }

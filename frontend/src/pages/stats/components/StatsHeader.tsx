@@ -1,24 +1,13 @@
-import type { WeeklyStudyStatsResponse } from '../../../types/stats';
-import { formatWeekDateRange } from '../stats-utils';
+import type { formatWeekDateRange } from '../stats-utils';
 
 export interface StatsHeaderProps {
-  stats: WeeklyStudyStatsResponse | null;
+  weekInfo: ReturnType<typeof formatWeekDateRange>;
   weekOffset: number; // 0 = tuần này, -1 = tuần trước
   onWeekChange: (offset: number) => void;
-  isLoading?: boolean;
 }
 
-export function StatsHeader({
-  stats,
-  weekOffset,
-  onWeekChange,
-  isLoading = false,
-}: StatsHeaderProps) {
+export function StatsHeader({ weekInfo, weekOffset, onWeekChange }: StatsHeaderProps) {
   const isCurrentWeek = weekOffset === 0;
-
-  const weekInfo = stats
-    ? formatWeekDateRange(stats.from, stats.to)
-    : { weekNumber: 0, dateRangeText: 'Đang tải...', fullLabel: 'Đang tải...' };
 
   return (
     <div className="flex flex-col gap-4">
@@ -39,11 +28,10 @@ export function StatsHeader({
         </div>
 
         {/* Bộ điều hướng chọn tuần thống nhất */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onWeekChange(weekOffset - 1)}
-            disabled={isLoading}
             className={[
               'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold',
               'border border-brand-borderDefault bg-white text-brand-slate shadow-sm',
@@ -72,7 +60,7 @@ export function StatsHeader({
           <button
             type="button"
             onClick={() => onWeekChange(0)}
-            disabled={isCurrentWeek || isLoading}
+            disabled={isCurrentWeek}
             className={[
               'px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors shadow-sm',
               isCurrentWeek
@@ -88,7 +76,7 @@ export function StatsHeader({
           <button
             type="button"
             onClick={() => onWeekChange(weekOffset + 1)}
-            disabled={isCurrentWeek || isLoading}
+            disabled={isCurrentWeek}
             className={[
               'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold',
               'border border-brand-borderDefault bg-white text-brand-slate shadow-sm',
@@ -129,9 +117,11 @@ export function StatsHeader({
           <span className="text-[10px] font-bold tracking-wider text-brand-primary uppercase">
             Dữ liệu tính toán
           </span>
-          <span className="text-sm font-bold text-brand-navy mt-0.5">Buổi học đã học</span>
+          <span className="text-sm font-bold text-brand-navy mt-0.5">
+            Lịch học &amp; Kanban tuần
+          </span>
           <span className="text-brand-slate mt-0.5">
-            Chỉ cộng thời gian thực tế có status = 'studied'.
+            Giờ dự kiến và đã học (TV3), phân bổ theo việc cá nhân và thẻ Kanban nhóm.
           </span>
         </div>
 

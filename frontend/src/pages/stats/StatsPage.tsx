@@ -1,159 +1,172 @@
-/**
- * Trang Thống kê học tập cá nhân theo tuần (/stats) — Module TV5
- * Trực quan hóa dữ liệu buổi học thực tế (status = 'studied') kết nối API TV5
- *
- * Tham chiếu thiết kế: Figma Node 5:2, Mục 6 M3, docs/api.md
- * Issue #143 — Người viết: Kiên (tkien-ngdinh)
- */
-
 import { useEffect, useState } from 'react';
 import { apiClient, ApiError } from '../../services/apiClient';
+import { groupService } from '../../services/groupService';
+import type { GroupSummary } from '../../types/group';
 import type { WeeklyStudyStatsResponse } from '../../types/stats';
+import { KanbanProgressPanel } from './components/KanbanProgressPanel';
 import { KpiSummaryCards } from './components/KpiSummaryCards';
 import { QuickInsightsSection } from './components/QuickInsightsSection';
-import { StatsDetailPanel } from './components/StatsDetailPanel';
 import { StatsEmptyState } from './components/StatsEmptyState';
 import { StatsHeader } from './components/StatsHeader';
 import { StatsSkeleton } from './components/StatsSkeleton';
+import { StudyTopicDonutChart } from './components/StudyTopicDonutChart';
 import { WeeklyStudyBarChart } from './components/WeeklyStudyBarChart';
 import { formatWeekDateRange, getWeekBoundsWithOffset } from './stats-utils';
 
+interface StatsResult {
+  key: string;
+  data?: WeeklyStudyStatsResponse;
+  error?: string;
+  groupUnavailable?: boolean;
+}
+
 export function StatsPage() {
-  const [stats, setStats] = useState<WeeklyStudyStatsResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [weekOffset, setWeekOffset] = useState<number>(0); // 0 = tuần hiện tại, -1 = tuần trước
-  const [retryTrigger, setRetryTrigger] = useState<number>(0);
+  const [groups, setGroups] = useState<GroupSummary[] | null>(null);
+  const [groupListError, setGroupListError] = useState(false);
+  const [groupListRetry, setGroupListRetry] = useState(0);
+  const [selectedGroupId, setSelectedGroupId] = useState('');
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<StatsResult | null>(null);
+  const { from, to } = getWeekBoundsWithOffset(weekOffset);
+  const fromIso = from.toISOString();
+  const toIso = to.toISOString();
+  const weekInfo = formatWeekDateRange(fromIso, toIso);
+  const groupsReady = groups !== null;
+  const groupId = groups?.find((group) => group.id === selectedGroupId)?.id ?? groups?.[0]?.id;
+  const requestKey = JSON.stringify([fromIso, toIso, groupId, retry]);
+  const current = result?.key === requestKey ? result : null;
+  const stats = current?.data;
 
   useEffect(() => {
-    let isCancelled = false;
-
-    const { from, to } = getWeekBoundsWithOffset(weekOffset);
-    const request = apiClient.get<WeeklyStudyStatsResponse>('/statistics/weekly', {
-      params: {
-        from: from.toISOString(),
-        to: to.toISOString(),
-      },
-    });
-
-    request
-      .then((response) => {
-        if (!isCancelled) {
-          setStats(response.data);
-          setError(null);
+    let cancelled = false;
+    groupService
+      .list()
+      .then((items) => {
+        if (!cancelled) {
+          setGroups(items);
+          setGroupListError(false);
         }
       })
-      .catch((err: unknown) => {
-        if (!isCancelled) {
-          if (err instanceof ApiError) {
-            setError(err.message || 'Không thể lấy dữ liệu thống kê từ máy chủ.');
-          } else if (err instanceof Error) {
-            setError(err.message);
-          } else {
-            setError(
-              'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng và thử lại.',
-            );
-          }
-        }
-      })
-      .finally(() => {
-        if (!isCancelled) {
-          setLoading(false);
+      .catch(() => {
+        if (!cancelled) {
+          setGroups([]);
+          setGroupListError(true);
         }
       });
 
     return () => {
-      isCancelled = true;
+      cancelled = true;
     };
-  }, [weekOffset, retryTrigger]);
+  }, [groupListRetry]);
 
-  const handleWeekChange = (newOffset: number) => {
-    // Không cho phép xem tuần tương lai (newOffset > 0) theo U045 và TC-137
-    if (newOffset > 0) return;
-    setLoading(true);
-    setError(null);
-    setWeekOffset(newOffset);
-  };
+  useEffect(() => {
+    if (!groupsReady) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const params = { from: fromIso, to: toIso };
 
-  const handleRetry = () => {
-    setLoading(true);
-    setError(null);
-    setRetryTrigger((prev) => prev + 1);
-  };
+    async function load() {
+      try {
+        let groupUnavailable = false;
+        const response = await apiClient
+          .get<WeeklyStudyStatsResponse>('/statistics/weekly', {
+            params: groupId ? { ...params, groupId } : params,
+            signal,
+          })
+          .catch((error: unknown) => {
+            if (!signal.aborted && groupId && error instanceof ApiError && error.status === 403) {
+              groupUnavailable = true;
+              return apiClient.get<WeeklyStudyStatsResponse>('/statistics/weekly', {
+                params,
+                signal,
+              });
+            }
+            throw error;
+          });
 
-  const weekInfo = stats ? formatWeekDateRange(stats.from, stats.to) : null;
+        if (!signal.aborted) {
+          setResult({ key: requestKey, data: response.data, groupUnavailable });
+        }
+      } catch (error: unknown) {
+        if (!signal.aborted) {
+          const message =
+            error instanceof Error && error.message
+              ? error.message
+              : 'Không thể tải thống kê. Vui lòng kiểm tra kết nối và thử lại.';
+          setResult({ key: requestKey, error: message });
+        }
+      }
+    }
+
+    void load();
+    return () => controller.abort();
+  }, [fromIso, toIso, groupId, groupsReady, requestKey]);
 
   return (
-    <div className="flex flex-col gap-6 max-w-7xl mx-auto pb-10">
-      {/* Header và Bộ điều hướng chọn tuần */}
+    <div className="mx-auto flex max-w-7xl flex-col gap-6 pb-10">
       <StatsHeader
-        stats={stats}
+        weekInfo={weekInfo}
         weekOffset={weekOffset}
-        onWeekChange={handleWeekChange}
-        isLoading={loading}
+        onWeekChange={(offset) => {
+          setWeekOffset(offset);
+          setRetry((value) => value + 1);
+        }}
       />
 
-      {/* Hiển thị lỗi kết nối nếu có */}
-      {!loading && error && (
+      {current?.error && (
         <div
           role="alert"
-          className="flex items-center justify-between p-4 rounded-xl border border-brand-alert bg-brand-alert/40 text-brand-alertText shadow-sm"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-alert bg-brand-alert/40 p-4 text-sm text-brand-alertText"
         >
-          <div className="flex items-center gap-3">
-            <svg
-              className="w-5 h-5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-              />
-            </svg>
-            <span className="text-xs sm:text-sm font-medium">{error}</span>
-          </div>
+          <span>{current.error}</span>
           <button
             type="button"
-            onClick={handleRetry}
-            className="px-3 py-1 rounded-lg text-xs font-semibold bg-white border border-brand-alertText/30 text-brand-alertText hover:bg-brand-alert transition-colors cursor-pointer"
+            onClick={() => setRetry((value) => value + 1)}
+            className="rounded-lg border border-brand-alertText/30 bg-white px-3 py-2 text-xs font-semibold hover:bg-brand-alert"
           >
             Thử lại
           </button>
         </div>
       )}
 
-      {/* Hiển thị Loading Skeleton hoặc Nội dung chính */}
-      {loading ? (
-        <StatsSkeleton />
-      ) : stats ? (
-        <div className="flex flex-col gap-6">
-          {/* Thông báo trạng thái trống (Empty State) theo Mục 6.3.1 M3 */}
-          {stats.totalMinutes === 0 && <StatsEmptyState />}
+      {!current && <StatsSkeleton />}
 
-          {/* 3 Thẻ tóm tắt chỉ số chính (KPI Cards) */}
+      {stats && (
+        <>
+          {stats.totalMinutes === 0 && (
+            <StatsEmptyState hasPlan={stats.days.some((day) => (day.plannedMinutes ?? 0) > 0)} />
+          )}
           <KpiSummaryCards stats={stats} />
-
-          {/* Khối nội dung chính: Biểu đồ cột 7 ngày (trái) và Thẻ chi tiết (phải) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-            <div className="lg:col-span-2">
-              <WeeklyStudyBarChart
-                days={stats.days}
-                weekLabel={weekInfo ? `tuần ${weekInfo.weekNumber}` : ''}
-              />
+          <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-3">
+            <div className="min-w-0 lg:col-span-2">
+              <WeeklyStudyBarChart days={stats.days} weekLabel={`tuần ${weekInfo.weekNumber}`} />
             </div>
-            <div>
-              <StatsDetailPanel stats={stats} />
-            </div>
+            <StudyTopicDonutChart topics={stats.topics} />
           </div>
+        </>
+      )}
 
-          {/* Khối nhận xét nhanh ("Đọc nhanh") */}
-          <QuickInsightsSection stats={stats} />
-        </div>
-      ) : null}
+      {!current?.error && (
+        <KanbanProgressPanel
+          groups={groups}
+          groupId={groupId}
+          onGroupChange={(id) => {
+            setSelectedGroupId(id);
+            setRetry((value) => value + 1);
+          }}
+          progress={stats?.kanban}
+          pending={!current}
+          groupListError={groupListError}
+          groupUnavailable={current?.groupUnavailable ?? false}
+          onRetryGroups={() => {
+            setGroupListRetry((value) => value + 1);
+            setRetry((value) => value + 1);
+          }}
+        />
+      )}
+
+      {stats && <QuickInsightsSection stats={stats} />}
     </div>
   );
 }

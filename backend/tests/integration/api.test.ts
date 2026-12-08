@@ -317,6 +317,21 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
       expect(slot.endsAt <= task.dueAt).toBe(true); // trước hạn chót
     }
 
+    const range = { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN };
+    const plannedMinutes = saved.reduce(
+      (total, slot) => total + minutesBetween(slot.startsAt, slot.endsAt),
+      0,
+    );
+    const statsBefore = await as(u).get(withQuery('/api/statistics/weekly', range));
+    expectStatus(statsBefore, 200);
+    expect(statsBefore.body.data.totalMinutes).toBe(0);
+    expect(
+      statsBefore.body.data.days.reduce(
+        (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
+        0,
+      ),
+    ).toBe(plannedMinutes);
+
     const chosen = proposal.slots[0];
     const confirm = await as(u).post('/api/scheduler/confirm', {
       proposalId: proposal.id,
@@ -355,6 +370,17 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     // khung đã "Đã học" không báo lỡ được
     freezeAt(addMinutes(chosen.startsAt, 5));
     expectStatus(await as(u).post('/api/scheduler/completed-session', { slotId: chosen.id }), 200);
+    const statsAfter = await as(u).get(withQuery('/api/statistics/weekly', range));
+    expectStatus(statsAfter, 200);
+    const missedMinutes = minutesBetween(missed.startsAt, missed.endsAt);
+    const makeupMinutes = minutesBetween(chosen.startsAt, chosen.endsAt);
+    expect(statsAfter.body.data.totalMinutes).toBe(makeupMinutes);
+    expect(
+      statsAfter.body.data.days.reduce(
+        (total: number, day: { plannedMinutes: number }) => total + day.plannedMinutes,
+        0,
+      ),
+    ).toBe(plannedMinutes - missedMinutes + makeupMinutes);
     expectError(
       await as(u).post('/api/scheduler/missed-session', { slotId: chosen.id }),
       400,
@@ -868,7 +894,9 @@ describe('API-IT-06: Kanban, phân quyền thẻ và thống kê tuần (TV1 + T
     expectStatus(await as(b).post('/api/scheduler/completed-session', { slotId: slot.id }), 200);
 
     const range = { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN };
-    const statsB = await as(b).get(withQuery('/api/statistics/weekly', range));
+    await make(leader, 'Ngoài tuần đang xem', T.NEXT_MON_0000_VN);
+    const scopedRange = { ...range, groupId: group.id };
+    const statsB = await as(b).get(withQuery('/api/statistics/weekly', scopedRange));
     expectStatus(statsB, 200);
     const minutes = minutesBetween(slot.startsAt, slot.endsAt);
     expect(statsB.body.data.totalMinutes).toBe(minutes);
@@ -876,9 +904,28 @@ describe('API-IT-06: Kanban, phân quyền thẻ và thống kê tuần (TV1 + T
     expect(
       statsB.body.data.days.find((d: { date: string }) => d.date === vnDate(slot.startsAt)).minutes,
     ).toBe(minutes);
-    const statsA = await as(a).get(withQuery('/api/statistics/weekly', range));
+    expect(statsB.body.data.topics).toEqual([
+      expect.objectContaining({ title: 'Ôn tập cá nhân của B', minutes }),
+    ]);
+    expect(
+      statsB.body.data.days.find((day: { plannedMinutes: number }) => day.plannedMinutes > 0),
+    ).toMatchObject({ plannedMinutes: minutes, minutes });
+    expect(statsB.body.data.kanban).toEqual({
+      groupId: group.id,
+      personal: { done: 0, total: 0 },
+      group: { done: 1, total: 3 },
+    });
+
+    const statsA = await as(a).get(withQuery('/api/statistics/weekly', scopedRange));
     expectStatus(statsA, 200);
     expect(statsA.body.data.totalMinutes).toBe(0);
+    expect(statsA.body.data.topics).toEqual([]);
+    expect(statsA.body.data.kanban.personal).toEqual({ done: 1, total: 1 });
+    expectError(
+      await as(outsider).get(withQuery('/api/statistics/weekly', scopedRange)),
+      403,
+      'FORBIDDEN',
+    );
 
     // tuần hoàn toàn ở tương lai -> 400
     expectError(
@@ -1086,8 +1133,351 @@ describe('API-IT-08: tài khoản, liên kết mời, chuyển Trưởng nhóm v
     );
   });
 
+  it.each([
+    { mode: 'register' as const, label: 'đăng ký (US-01)' },
+    { mode: 'updateMe' as const, label: 'cập nhật tên hiển thị (US-06)' },
+  ])(
+    'TC-41 (BR-08): $label với biên 1, 100 và 101 code point trên PostgreSQL',
+    async ({ mode }) => {
+      const pool = getTestPool();
+      const actor = await registerActor(`tc41-${mode}`);
+
+      for (const [idx, displayName] of ['A', 'A'.repeat(100), '😀'.repeat(100)].entries()) {
+        const email = `it-${RUN_ID}-tc41-${mode}-${idx}@it.studysync-test.example.com`;
+        const res =
+          mode === 'register'
+            ? await as().post('/api/auth/register', {
+                displayName,
+                email,
+                password: TEST_PASSWORD,
+              })
+            : await as(actor).patch('/api/users/me', { displayName });
+
+        expectStatus(res, mode === 'register' ? 201 : 200);
+        const userId = mode === 'register' ? (res.body.data.user.id as string) : actor.id;
+        const dbRow = await pool.query<{ display_name: string }>(
+          'SELECT display_name FROM users WHERE id = $1',
+          [userId],
+        );
+        expect(dbRow.rows[0]?.display_name).toBe(displayName);
+      }
+
+      const tooLong =
+        mode === 'register'
+          ? await as().post('/api/auth/register', {
+              displayName: 'A'.repeat(101),
+              email: `it-${RUN_ID}-tc41-over@it.studysync-test.example.com`,
+              password: TEST_PASSWORD,
+            })
+          : await as(actor).patch('/api/users/me', { displayName: 'A'.repeat(101) });
+      expectError(tooLong, 400, 'VALIDATION_ERROR');
+      expect(tooLong.body.error.details).toEqual([
+        expect.objectContaining({ field: 'displayName' }),
+      ]);
+    },
+  );
+
+  it('TC-69 & TC-70 (BR-08): từ chối tên nhóm và tên hiển thị rỗng/khoảng trắng kể cả NBSP (400)', async () => {
+    const pool = getTestPool();
+    const u = await registerActor('tc69-70');
+    const beforeGroups = await pool.query<{ n: string }>(
+      'SELECT count(*)::text AS n FROM group_members WHERE user_id = $1',
+      [u.id],
+    );
+
+    for (const badName of ['', '   ', '\u00A0\t\n']) {
+      const gRes = await as(u).post('/api/groups', { name: badName });
+      expectError(gRes, 400, 'VALIDATION_ERROR');
+      expect(gRes.body.error.details).toEqual([expect.objectContaining({ field: 'name' })]);
+
+      const uRes = await as(u).patch('/api/users/me', { displayName: badName });
+      expectError(uRes, 400, 'VALIDATION_ERROR');
+      expect(uRes.body.error.details).toEqual([expect.objectContaining({ field: 'displayName' })]);
+    }
+
+    const afterGroups = await pool.query<{ n: string }>(
+      'SELECT count(*)::text AS n FROM group_members WHERE user_id = $1',
+      [u.id],
+    );
+    expect(afterGroups.rows[0]?.n).toBe(beforeGroups.rows[0]?.n);
+    const me = await as(u).get('/api/users/me');
+    expect(me.body.data.displayName).toBe(u.displayName);
+  });
+
+  it('TC-63 (BR-02): thành viên mới vào nhóm bằng liên kết mời không lộ chi tiết lịch cá nhân', async () => {
+    freezeAt(T.MON_0600_VN);
+    const [leader, existing, newcomer] = await registerActors([
+      'tc63-lead',
+      'tc63-mem',
+      'tc63-new',
+    ]);
+    const group = await createGroupWithMembers(leader, [existing], 'Nhóm bảo mật TC-63');
+
+    // Sinh viên C có sẵn fixed_events, tasks và study_slots trước khi tham gia nhóm.
+    const secretTitle = 'Khám bệnh riêng tư của C';
+    const secretLocation = 'Phòng khám Bí Mật 99';
+    const secretNotes = 'Ghi chú y tế không được lộ';
+    const secretTaskTitle = 'Bài tập riêng của C';
+    await createFixedEvent(
+      newcomer,
+      secretTitle,
+      { startsAt: '2030-01-08T01:00:00.000Z', endsAt: '2030-01-08T03:00:00.000Z' },
+      { kind: 'other', location: secretLocation, notes: secretNotes },
+    );
+    await createTask(newcomer, {
+      title: secretTaskTitle,
+      dueAt: T.FRI_DUE,
+      durationMinutes: 60,
+    });
+    const studySlots = await planAndAccept(newcomer);
+    expect(studySlots.length).toBeGreaterThan(0);
+
+    // Sinh viên C mở liên kết mời và tham gia nhóm (U005).
+    const token = await getInviteToken(leader, group.id);
+    expectStatus(await as().get(`/api/invitations/${token}`), 200);
+    const joined = await as(newcomer).post(`/api/invitations/${token}/join`);
+    expectStatus(joined, 201);
+    expect(joined.body.data.alreadyMember).toBe(false);
+
+    // Trưởng nhóm gọi các API nhóm: thông tin nhóm, tìm giờ họp, Kanban, đề xuất họp.
+    const detail = await as(leader).get(`/api/groups/${group.id}`);
+    expectStatus(detail, 200);
+    expect(detail.body.data.members).toHaveLength(3);
+    for (const m of detail.body.data.members as Array<Record<string, unknown>>) {
+      expect(Object.keys(m).sort()).toEqual([
+        'canOrganizeMeetings',
+        'displayName',
+        'joinedAt',
+        'role',
+        'userId',
+      ]);
+    }
+
+    const cBusy = {
+      startsAt: '2030-01-08T01:00:00.000Z',
+      endsAt: '2030-01-08T03:00:00.000Z',
+    };
+    const search = await as(leader).post(`/api/groups/${group.id}/meeting-slots/search`, {
+      from: '2030-01-08T00:00:00.000Z',
+      to: '2030-01-08T05:00:00.000Z',
+      durationMinutes: 60,
+    });
+    expectStatus(search, 200);
+    const freeSlots = search.body.data.allFreeSlots as Array<{
+      startsAt: string;
+      endsAt: string;
+      availableCount: number;
+      totalMembers: number;
+      busyMembers: unknown[];
+    }>;
+    expect(freeSlots.length).toBeGreaterThan(0);
+    for (const slot of freeSlots) {
+      expect(slot.availableCount).toBe(3);
+      expect(slot.totalMembers).toBe(3);
+      expect(slot.busyMembers).toEqual([]);
+      expect(overlaps(slot, cBusy)).toBe(false);
+    }
+    // Khi tìm đúng khoảng bận cố định của C -> allFreeSlots rỗng, partialSlots chỉ lộ displayName.
+    const partialSearch = await as(leader).post(`/api/groups/${group.id}/meeting-slots/search`, {
+      from: cBusy.startsAt,
+      to: cBusy.endsAt,
+      durationMinutes: 60,
+    });
+    expectStatus(partialSearch, 200);
+    expect(partialSearch.body.data.allFreeSlots).toHaveLength(0);
+    const partialSlots = partialSearch.body.data.partialSlots as Array<{
+      startsAt: string;
+      endsAt: string;
+      busyMembers: Array<Record<string, unknown>>;
+    }>;
+    expect(partialSlots.length).toBeGreaterThan(0);
+    for (const slot of partialSlots) {
+      expect(slot.busyMembers).toEqual([{ displayName: newcomer.displayName }]);
+    }
+
+    // Tìm đúng khung study_slots đầu tiên của C: giờ họp vẫn rảnh 3/3 (không đọc study_slots/tasks).
+    const firstSlot = studySlots[0]!;
+    const mondaySearch = await as(leader).post(`/api/groups/${group.id}/meeting-slots/search`, {
+      from: firstSlot.startsAt,
+      to: firstSlot.endsAt,
+      durationMinutes: 60,
+    });
+    expectStatus(mondaySearch, 200);
+    expect(mondaySearch.body.data.allFreeSlots.length).toBeGreaterThan(0);
+
+    const cards = await as(leader).get(`/api/groups/${group.id}/cards`);
+    expectStatus(cards, 200);
+    const proposals = await as(leader).get(`/api/groups/${group.id}/meeting-proposals`);
+    expectStatus(proposals, 200);
+
+    const rawAll = JSON.stringify([
+      detail.body,
+      search.body,
+      partialSearch.body,
+      cards.body,
+      proposals.body,
+    ]);
+    for (const forbidden of [
+      newcomer.email,
+      secretTitle,
+      secretLocation,
+      secretNotes,
+      secretTaskTitle,
+      firstSlot.id,
+      '"location"',
+      '"notes"',
+      '"source"',
+      '"kind"',
+    ]) {
+      expect(rawAll).not.toContain(forbidden);
+    }
+  });
+
+  it('TC-50 & TC-84 (BR-08): PostgreSQL CHECK (rỗng/chưa trim) và varchar(100/200) trên cả 6 bảng', async () => {
+    const pool = getTestPool();
+    const u = await registerActor('tc50-84');
+    const g = await createGroup(u, 'Nhóm kiểm tra CSDL');
+    const startsAt = '2030-02-01T01:00:00.000Z';
+    const endsAt = '2030-02-01T02:00:00.000Z';
+    const dueAt = '2030-02-02T10:00:00.000Z';
+
+    const expectPgReject = async (
+      sql: string,
+      params: unknown[],
+      code: string,
+      constraint?: string,
+    ) => {
+      let caught: { code?: string; constraint?: string } | undefined;
+      try {
+        await pool.query(sql, params);
+      } catch (err) {
+        caught = err as { code?: string; constraint?: string };
+      }
+      expect(caught, `SQL lẽ ra phải bị PostgreSQL từ chối: ${sql}`).toBeDefined();
+      expect(caught?.code).toBe(code);
+      if (constraint) expect(caught?.constraint).toBe(constraint);
+    };
+
+    const tables: Array<{
+      name: string;
+      col: string;
+      max: number;
+      emptyCk: string;
+      trimmedCk: string;
+      insertSql: (val: string) => { sql: string; params: unknown[] };
+      validIdQuery?: { sql: string; params: unknown[] };
+      updateSql: string;
+    }> = [
+      {
+        name: 'users',
+        col: 'display_name',
+        max: 100,
+        emptyCk: 'ck_users_display_name_not_empty',
+        trimmedCk: 'ck_users_display_name_trimmed',
+        insertSql: (val) => ({
+          sql: `INSERT INTO users (email, password_hash, display_name) VALUES ($1, $2, $3) RETURNING id`,
+          params: [
+            `it-${RUN_ID}-tc50-${Math.random().toString(36).slice(2)}@it.studysync-test.example.com`,
+            'hash',
+            val,
+          ],
+        }),
+        validIdQuery: { sql: 'SELECT id FROM users WHERE id = $1', params: [u.id] },
+        updateSql: `UPDATE users SET display_name = $1 WHERE id = $2`,
+      },
+      {
+        name: 'groups',
+        col: 'name',
+        max: 100,
+        emptyCk: 'ck_groups_name_not_empty',
+        trimmedCk: 'ck_groups_name_trimmed',
+        insertSql: (val) => ({
+          sql: `INSERT INTO groups (name) VALUES ($1) RETURNING id`,
+          params: [val],
+        }),
+        validIdQuery: { sql: 'SELECT id FROM groups WHERE id = $1', params: [g.id] },
+        updateSql: `UPDATE groups SET name = $1 WHERE id = $2`,
+      },
+      {
+        name: 'fixed_events',
+        col: 'title',
+        max: 200,
+        emptyCk: 'ck_fixed_events_title_not_empty',
+        trimmedCk: 'ck_fixed_events_title_trimmed',
+        insertSql: (val) => ({
+          sql: `INSERT INTO fixed_events (user_id, title, starts_at, ends_at) VALUES ($1, $2, $3, $4) RETURNING id`,
+          params: [u.id, val, startsAt, endsAt],
+        }),
+        updateSql: `UPDATE fixed_events SET title = $1 WHERE id = $2`,
+      },
+      {
+        name: 'tasks',
+        col: 'title',
+        max: 200,
+        emptyCk: 'ck_tasks_title_not_empty',
+        trimmedCk: 'ck_tasks_title_trimmed',
+        insertSql: (val) => ({
+          sql: `INSERT INTO tasks (user_id, title, due_at) VALUES ($1, $2, $3) RETURNING id`,
+          params: [u.id, val, dueAt],
+        }),
+        updateSql: `UPDATE tasks SET title = $1 WHERE id = $2`,
+      },
+      {
+        name: 'meeting_proposals',
+        col: 'title',
+        max: 200,
+        emptyCk: 'ck_meeting_proposals_title_not_empty',
+        trimmedCk: 'ck_meeting_proposals_title_trimmed',
+        insertSql: (val) => ({
+          sql: `INSERT INTO meeting_proposals (group_id, organizer_user_id, title, starts_at, ends_at) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          params: [g.id, u.id, val, startsAt, endsAt],
+        }),
+        updateSql: `UPDATE meeting_proposals SET title = $1 WHERE id = $2`,
+      },
+      {
+        name: 'kanban_cards',
+        col: 'title',
+        max: 200,
+        emptyCk: 'ck_kanban_cards_title_not_empty',
+        trimmedCk: 'ck_kanban_cards_title_trimmed',
+        insertSql: (val) => ({
+          sql: `INSERT INTO kanban_cards (group_id, title, due_at, created_by_user_id) VALUES ($1, $2, $3, $4) RETURNING id`,
+          params: [g.id, val, dueAt, u.id],
+        }),
+        updateSql: `UPDATE kanban_cards SET title = $1 WHERE id = $2`,
+      },
+    ];
+
+    for (const t of tables) {
+      // TC-50: INSERT chuỗi rỗng và chuỗi chưa trim bị chặn bởi CHECK
+      const insEmpty = t.insertSql('');
+      await expectPgReject(insEmpty.sql, insEmpty.params, '23514', t.emptyCk);
+      const insUntrimmed = t.insertSql(' abc ');
+      await expectPgReject(insUntrimmed.sql, insUntrimmed.params, '23514', t.trimmedCk);
+
+      // TC-50: UPDATE chuỗi rỗng và chuỗi chưa trim cũng bị chặn bởi CHECK
+      const existingQuery = t.validIdQuery ?? t.insertSql('Hợp lệ');
+      const existing = await pool.query<{ id: string }>(existingQuery.sql, existingQuery.params);
+      const rowId = existing.rows[0]!.id;
+      await expectPgReject(t.updateSql, ['', rowId], '23514', t.emptyCk);
+      await expectPgReject(t.updateSql, [' abc ', rowId], '23514', t.trimmedCk);
+
+      // TC-84: đúng biên varchar(max) thì lưu được, vượt 1 ký tự bị từ chối với mã 22001
+      const insMax = t.insertSql('A'.repeat(t.max));
+      const inserted = await pool.query<{ id: string }>(insMax.sql, insMax.params);
+      expect(inserted.rows).toHaveLength(1);
+      // Xóa nhóm tạo trực tiếp ngoài API để cleanupTestData() dọn sạch toàn bộ.
+      if (t.name === 'groups') {
+        await pool.query('DELETE FROM groups WHERE id = $1', [inserted.rows[0]!.id]);
+      }
+
+      const insOver = t.insertSql('A'.repeat(t.max + 1));
+      await expectPgReject(insOver.sql, insOver.params, '22001');
+    }
+  });
+
   it('liên kết mời, tham gia, chuyển quyền, rời nhóm và xóa nhóm CASCADE', async () => {
-    const [a, b, c] = await registerActors(['a', 'b', 'c']);
+    const [a, b, c, d] = await registerActors(['a', 'b', 'c', 'd']);
     const eventA = await createFixedEvent(a, 'Lịch cá nhân của A', {
       startsAt: '2030-01-15T01:00:00.000Z',
       endsAt: '2030-01-15T03:00:00.000Z',
@@ -1120,21 +1510,24 @@ describe('API-IT-08: tài khoản, liên kết mời, chuyển Trưởng nhóm v
     const second = await as(b).post(`/api/invitations/${token2}/join`);
     expectStatus(second, 200);
     expect(second.body.data.alreadyMember).toBe(true);
+    expectStatus(await as(d).post(`/api/invitations/${token2}/join`), 201);
     const info = await as(a).get(`/api/groups/${group.id}`);
-    expect(info.body.data.members).toHaveLength(2);
+    expect(info.body.data.members).toHaveLength(3);
 
     // liên kết hết hạn: fake timer Node.js không đổi được now() của PostgreSQL nên UPDATE trực tiếp
     await expireInvitationLink(token2);
     expectError(await as().get(`/api/invitations/${token2}`), 404, 'NOT_FOUND');
     expectError(await as(c).post(`/api/invitations/${token2}/join`), 404, 'NOT_FOUND');
 
-    // TV5 + TV4: thẻ giao cho B, thẻ giao cho A, đề xuất họp do A gửi
+    // TV5 + TV4: thẻ giao cho B, A, D; đề xuất họp do A gửi; D (thành viên thường) rời nhóm trước
     const dueAt = '2099-01-01T10:00:00.000Z';
     const cards = `/api/groups/${group.id}/cards`;
     const card1 = (await as(a).post(cards, { title: 'Thẻ của B', dueAt })).body.data.id as string;
     const card2 = (await as(a).post(cards, { title: 'Thẻ của A', dueAt })).body.data.id as string;
+    const card3 = (await as(a).post(cards, { title: 'Thẻ của D', dueAt })).body.data.id as string;
     expectStatus(await as(a).patch(`${cards}/${card1}/assignee`, { assignedToUserId: b.id }), 200);
     expectStatus(await as(a).patch(`${cards}/${card2}/assignee`, { assignedToUserId: a.id }), 200);
+    expectStatus(await as(a).patch(`${cards}/${card3}/assignee`, { assignedToUserId: d.id }), 200);
     const startsAt = new Date(Date.now() + 3 * 86_400_000);
     startsAt.setUTCMinutes(0, 0, 0);
     const proposal = await as(a).post(`/api/groups/${group.id}/meeting-proposals`, {
@@ -1143,7 +1536,16 @@ describe('API-IT-08: tài khoản, liên kết mời, chuyển Trưởng nhóm v
       endsAt: new Date(startsAt.getTime() + 3_600_000).toISOString(),
     });
     expectStatus(proposal, 201);
-    expect(proposal.body.data.invitationsSent).toBe(1);
+    expect(proposal.body.data.invitationsSent).toBe(2);
+
+    const dLeaves = await as(d).post(`/api/groups/${group.id}/leave`);
+    expectStatus(dLeaves, 200);
+    expect(dLeaves.body.data.groupDeleted).toBe(false);
+    const cardsAfterD = (await as(a).get(cards)).body.data.cards as Array<{
+      id: string;
+      assignedToUserId: string | null;
+    }>;
+    expect(cardsAfterD.find((x) => x.id === card3)?.assignedToUserId).toBeNull();
 
     // chuyển quyền Trưởng nhóm
     const leaderPath = `/api/groups/${group.id}/leader`;
@@ -1503,6 +1905,8 @@ describe('API-IT-10: xóa việc cần làm xuyên module (TV2 + TV3 + TV5)', ()
       withQuery('/api/statistics/weekly', { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN }),
     );
     expectStatus(stats, 200);
-    expect(stats.body.data.totalMinutes).toBe(minutesBetween(studied.startsAt, studied.endsAt));
+    const minutes = minutesBetween(studied.startsAt, studied.endsAt);
+    expect(stats.body.data.totalMinutes).toBe(minutes);
+    expect(stats.body.data.topics).toEqual([{ taskId: null, title: 'Việc đã xóa', minutes }]);
   });
 });

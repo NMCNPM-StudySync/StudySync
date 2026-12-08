@@ -1,0 +1,58 @@
+name: Daily Issue & Review Reminder
+
+on:
+  schedule:
+    # Chạy 2 lần mỗi ngày theo giờ Việt Nam (UTC+7):
+    # - 01:30 UTC = 08:30 sáng (giờ VN)
+    # - 13:00 UTC = 20:00 tối (giờ VN)
+    - cron: '30 1 * * *'
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Chạy thử (chỉ xem trong Job Summary, không đăng comment lên Issue)'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: 'Bỏ qua kiểm tra trùng buổi để nhắc lại ngay'
+        type: boolean
+        required: false
+        default: false
+      include_blocked:
+        description: 'Nhắc cả các Issue đang bị chặn bởi Issue OPEN khác'
+        type: boolean
+        required: false
+        default: false
+      issue_number:
+        description: 'Chỉ kiểm tra riêng 1 số Issue (để trống để quét tất cả)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  remind-issues:
+    name: Nhắc việc Issue chính & Review (08:30 & 20:00 ICT)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Run daily issue & review reminder
+        run: node .github/scripts/daily-issue-reminder.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          FORCE_REMINDER: ${{ inputs.force || 'false' }}
+          INCLUDE_BLOCKED: ${{ inputs.include_blocked || 'false' }}
+          ISSUE_NUMBER: ${{ inputs.issue_number || '' }}

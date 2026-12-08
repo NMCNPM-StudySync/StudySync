@@ -11,6 +11,7 @@
  * Issue #70 — Task 17 — Người viết: Kiên (tkien-ngdinh)
  */
 
+import { useRef, useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Button } from '../../src/components/ui/Button';
@@ -209,6 +210,61 @@ describe('Shared UI Components', () => {
       );
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(handleClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('đưa focus vào initialFocusRef khi mở, giữ Tab/Shift+Tab bên trong và trả focus khi đóng', () => {
+      function Harness() {
+        const [open, setOpen] = useState(false);
+        const cancelRef = useRef<HTMLButtonElement | null>(null);
+        return (
+          <div>
+            <button type="button" onClick={() => setOpen(true)}>
+              Mở hộp thoại
+            </button>
+            <button type="button">Nút nền</button>
+            <Modal
+              isOpen={open}
+              onClose={() => setOpen(false)}
+              title="Xác nhận"
+              initialFocusRef={cancelRef}
+              footer={
+                <>
+                  <Button ref={cancelRef} variant="secondary" onClick={() => setOpen(false)}>
+                    Hủy
+                  </Button>
+                  <Button variant="danger">Xác nhận</Button>
+                </>
+              }
+            >
+              Nội dung
+            </Modal>
+          </div>
+        );
+      }
+
+      render(<Harness />);
+      const triggerBtn = screen.getByRole('button', { name: 'Mở hộp thoại' });
+      triggerBtn.focus();
+      fireEvent.click(triggerBtn);
+
+      const cancelBtn = screen.getByRole('button', { name: 'Hủy' });
+      const confirmBtn = screen.getByRole('button', { name: 'Xác nhận' });
+      const closeXBtn = screen.getByRole('button', { name: 'Đóng hộp thoại' });
+      expect(document.activeElement).toBe(cancelBtn);
+
+      // Tab từ nút cuối cùng phải quay vòng về nút đầu tiên trong hộp thoại
+      confirmBtn.focus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(document.activeElement).toBe(closeXBtn);
+
+      // Shift+Tab từ nút đầu tiên phải quay vòng về nút cuối cùng trong hộp thoại
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+      expect(document.activeElement).toBe(confirmBtn);
+
+      // Đóng bằng Escape trả focus về nút đã mở hộp thoại
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(triggerBtn);
     });
   });
 });

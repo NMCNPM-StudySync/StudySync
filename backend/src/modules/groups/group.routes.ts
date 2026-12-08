@@ -9,9 +9,12 @@ export function createGroupRouter(authenticate: RequestHandler, service?: GroupS
   router.post('/', authenticate, controller.create);
   router.get('/', authenticate, controller.list);
   router.get('/:groupId', authenticate, controller.detail);
+  router.get('/:groupId/members', authenticate, controller.listMembers);
+  router.delete('/:groupId/members/:userId', authenticate, controller.removeMember);
   router.post('/:groupId/invite-link', authenticate, controller.inviteLink);
   router.post('/:groupId/invite-link/regenerate', authenticate, controller.regenerateInviteLink);
   router.put('/:groupId/leader', authenticate, controller.transferLeader);
+  router.delete('/:groupId', authenticate, controller.deleteGroup);
   router.post('/:groupId/leave', authenticate, controller.leave);
   return router;
 }
