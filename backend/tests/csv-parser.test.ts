@@ -130,7 +130,9 @@ describe('CSV Schedule Parser (Issue #203 - BR-05, BR-06, BR-07, BR-08)', () => 
       expect(result.events).toHaveLength(0);
       expect(result.totalErrors).toBe(2);
       expect(result.errors.map((e) => e.line)).toEqual([2, 3]);
-      expect(result.errors[0]?.issue).toContain('Sự kiện cả ngày không được hỗ trợ');
+      expect(result.errors[0]?.issue).toContain(
+        'Thiếu giá trị bắt buộc ở cột Giờ bắt đầu hoặc Giờ kết thúc',
+      );
     });
 
     it('từ chối err_B1_dtend_before_dtstart.csv tại dòng 2', () => {
@@ -326,7 +328,7 @@ describe('CSV Schedule Parser (Issue #203 - BR-05, BR-06, BR-07, BR-08)', () => 
       expect(isImportFileSizeAllowed(2 * 1024 * 1024 + 1)).toBe(false);
     });
 
-    it('BR-06: tệp có đúng 20 dòng lỗi trả đủ 20 lỗi và totalErrors = 20; tệp 21 lỗi cắt đúng 20 lỗi đầu tiên và totalErrors = 21', () => {
+    it('BR-06 (TC-14): tệp có đúng 20 dòng lỗi trả đủ 20 lỗi (dòng 2 đến 21) và totalErrors = 20; tệp 21 lỗi cắt đúng 20 lỗi đầu tiên và totalErrors = 21', () => {
       const makeErrorRows = (count: number) =>
         [
           CSV_HEADER,
@@ -415,6 +417,46 @@ describe('CSV Schedule Parser (Issue #203 - BR-05, BR-06, BR-07, BR-08)', () => 
       expect(invalidRes.events).toHaveLength(0);
       expect(invalidRes.totalErrors).toBe(3);
       expect(invalidRes.errors.map((e) => e.line)).toEqual([2, 3, 4]);
+    });
+
+    it('TC-25 (BR-06, BR-08): từ chối tệp .csv có dòng số 3 thiếu Tên môn học hoặc chỉ chứa dấu cách', () => {
+      const emptyTitleCsv = [
+        CSV_HEADER,
+        'Nhập môn CNPM,Hai,07/09/2026,07/09/2026,07:30,09:30,GĐ1,',
+        ',Ba,08/09/2026,08/09/2026,07:30,09:30,C.31,',
+      ].join('\n');
+
+      const resEmpty = parser.parse(emptyTitleCsv);
+      expect(resEmpty.events).toHaveLength(0);
+      expect(resEmpty.totalErrors).toBe(1);
+      expect(resEmpty.errors[0]?.line).toBe(3);
+      expect(resEmpty.errors[0]?.issue).toContain('Thiếu tên môn học');
+
+      const spacesTitleCsv = [
+        CSV_HEADER,
+        'Nhập môn CNPM,Hai,07/09/2026,07/09/2026,07:30,09:30,GĐ1,',
+        '   ,Ba,08/09/2026,08/09/2026,07:30,09:30,C.31,',
+      ].join('\n');
+
+      const resSpaces = parser.parse(spacesTitleCsv);
+      expect(resSpaces.events).toHaveLength(0);
+      expect(resSpaces.totalErrors).toBe(1);
+      expect(resSpaces.errors[0]?.line).toBe(3);
+      expect(resSpaces.errors[0]?.issue).toContain('Thiếu tên môn học');
+    });
+
+    it('TC-77 (BR-06, BR-08): chấp nhận dòng .csv có Tên môn học "e\\u0323\\u0302".repeat(200) (NFD 600 code point thô -> NFC đúng 200 code point)', () => {
+      const nfd600 = 'e\u0323\u0302'.repeat(200);
+      expect([...nfd600].length).toBe(600);
+
+      const csv = [CSV_HEADER, `${nfd600},Hai,07/09/2026,07/09/2026,07:30,09:30,GĐ1,`].join('\n');
+
+      const result = parser.parse(csv);
+      expect(result.errors).toHaveLength(0);
+      expect(result.totalErrors).toBe(0);
+      expect(result.events).toHaveLength(1);
+      expect(result.events[0]?.title).toBe('ệ'.repeat(200));
+      expect(countCodePoints(result.events[0]?.title ?? '')).toBe(200);
     });
 
     it('từ chối chuỗi ngày/giờ có ký tự rác ở đuôi và kiểm tra năm nhuận chặt chẽ', () => {

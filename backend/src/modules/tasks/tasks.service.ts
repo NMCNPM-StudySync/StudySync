@@ -55,7 +55,7 @@ function parseUtcDate(value: unknown, fieldName: string): Date {
   }
 
   if (typeof value !== 'string') {
-    throw new ValidationError(`Trường ${fieldName} phải là chuỗi thời gian ISO 8601 UTC (BR-07)`, [
+    throw new ValidationError(`Trường ${fieldName} phải là chuỗi thời gian ISO 8601 UTC`, [
       { field: fieldName, issue: 'phải là chuỗi thời gian' },
     ]);
   }
@@ -63,7 +63,7 @@ function parseUtcDate(value: unknown, fieldName: string): Date {
   const ISO_UTC_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
   if (!ISO_UTC_REGEX.test(value)) {
     throw new ValidationError(
-      `Trường ${fieldName} phải theo định dạng ISO 8601 UTC có hậu tố 'Z' (BR-07)`,
+      `Trường ${fieldName} phải theo định dạng ISO 8601 UTC có hậu tố 'Z'`,
       [{ field: fieldName, issue: 'phải theo chuẩn ISO 8601 UTC kết thúc bằng Z' }],
     );
   }
@@ -129,12 +129,12 @@ export class TaskService {
     const valTitle = validateTaskTitle(input.title);
     if (!valTitle.isValid) {
       if (valTitle.error === 'EMPTY_NAME') {
-        throw new ValidationError('Tên việc cần làm không được để trống (BR-08)', [
+        throw new ValidationError('Tên việc cần làm không được để trống', [
           { field: 'title', issue: 'không được để trống' },
         ]);
       }
       if (valTitle.error === 'NAME_TOO_LONG') {
-        throw new ValidationError('Tên việc cần làm không được vượt quá 200 ký tự (BR-08)', [
+        throw new ValidationError('Tên việc cần làm không được vượt quá 200 ký tự', [
           { field: 'title', issue: 'vượt quá 200 ký tự' },
         ]);
       }
@@ -145,7 +145,7 @@ export class TaskService {
 
     // 2. Kiểm tra hạn chót bắt buộc (BR-04, BR-07)
     if (!input.dueAt) {
-      throw new ValidationError('Hạn chót hoàn thành việc là bắt buộc (BR-04)', [
+      throw new ValidationError('Hạn chót hoàn thành việc là bắt buộc', [
         { field: 'dueAt', issue: 'bắt buộc' },
       ]);
     }
@@ -207,7 +207,7 @@ export class TaskService {
     if (newTask.isPastDue(now)) {
       warnings.push({
         code: 'DEADLINE_PASSED',
-        message: 'Hạn hoàn thành đã qua so với thời điểm hiện tại (BR-04)',
+        message: 'Hạn hoàn thành đã qua so với thời điểm hiện tại',
         details: [{ field: 'dueAt', issue: 'Hạn chót đã qua' }],
       });
     }
@@ -245,12 +245,12 @@ export class TaskService {
       const valTitle = validateTaskTitle(input.title);
       if (!valTitle.isValid) {
         if (valTitle.error === 'EMPTY_NAME') {
-          throw new ValidationError('Tên việc cần làm không được để trống (BR-08)', [
+          throw new ValidationError('Tên việc cần làm không được để trống', [
             { field: 'title', issue: 'không được để trống' },
           ]);
         }
         if (valTitle.error === 'NAME_TOO_LONG') {
-          throw new ValidationError('Tên việc cần làm không được vượt quá 200 ký tự (BR-08)', [
+          throw new ValidationError('Tên việc cần làm không được vượt quá 200 ký tự', [
             { field: 'title', issue: 'vượt quá 200 ký tự' },
           ]);
         }
@@ -270,7 +270,7 @@ export class TaskService {
       if (dueAt.getTime() < now.getTime()) {
         warnings.push({
           code: 'DEADLINE_PASSED',
-          message: 'Hạn hoàn thành đã qua so với thời điểm hiện tại (BR-04)',
+          message: 'Hạn hoàn thành đã qua so với thời điểm hiện tại',
           details: [{ field: 'dueAt', issue: 'Hạn chót đã qua' }],
         });
       }

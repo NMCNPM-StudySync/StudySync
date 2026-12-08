@@ -478,6 +478,179 @@ describe('TV2 End-to-End API Integration', () => {
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
       expect(res.body.error.message).toContain('255 ký tự');
     });
+
+    it('TC-02 (BR-05): chấp nhận tệp .ics hợp lệ đúng 5.000.001 byte (chứng minh 1 MB = 1024 x 1024 byte)', async () => {
+      const base = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//StudySync//TC-02//VI',
+        'BEGIN:VEVENT',
+        'UID:tc02-5000001@hcmus.edu.vn',
+        'SUMMARY:Tệp ICS 5.000.001 byte',
+        'DTSTART:20261120T070000Z',
+        'DTEND:20261120T090000Z',
+        'END:VEVENT',
+        'END:VCALENDAR',
+        '',
+      ].join('\r\n');
+      const end = 'END:VCALENDAR\r\n';
+      const head = base.slice(0, base.length - end.length);
+      let remaining = 5_000_001 - Buffer.byteLength(base, 'utf-8');
+      const pads: string[] = [];
+      while (remaining > 0) {
+        const len = remaining >= 80 ? 72 : remaining;
+        pads.push(`X-PAD:${'a'.repeat(len - 8)}\r\n`);
+        remaining -= len;
+      }
+      const icsBuffer = Buffer.from(head + pads.join('') + end, 'utf-8');
+      expect(icsBuffer.byteLength).toBe(5_000_001);
+
+      const res = await request(app)
+        .post('/api/events/import/ics')
+        .set('x-user-id', testUserId)
+        .attach('file', icsBuffer, 'exact-5000001.ics');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toBeDefined();
+      expect(res.body.data.totalEvents).toBe(1);
+    });
+
+    it('TC-124 (BR-06): từ chối tệp .ics có VEVENT thiếu thuộc tính UID với 422 FILE_INVALID và đúng số dòng VEVENT', async () => {
+      const missingUidIcs = Buffer.from(
+        [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//StudySync//TC-124//VI',
+          'BEGIN:VEVENT', // dòng 4
+          'SUMMARY:Sự kiện thiếu UID',
+          'DTSTART:20261116T010000Z',
+          'DTEND:20261116T030000Z',
+          'END:VEVENT',
+          'END:VCALENDAR',
+        ].join('\r\n'),
+        'utf-8',
+      );
+
+      const res = await request(app)
+        .post('/api/events/import/ics')
+        .set('x-user-id', testUserId)
+        .attach('file', missingUidIcs, 'missing-uid.ics');
+
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('FILE_INVALID');
+      expect(res.body.error.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ line: 4 })]),
+      );
+      expect(eventsMap.size).toBe(0);
+    });
+
+    it('TC-125 (BR-06): tệp .ics thiếu cả DTEND và DURATION trả 422; có DURATION:PT90M trả 200 và endsAt = startsAt + 90 phút', async () => {
+      const missingBoth = Buffer.from(
+        [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'BEGIN:VEVENT',
+          'UID:tc125-none@hcmus.edu.vn',
+          'SUMMARY:Thiếu DTEND và DURATION',
+          'DTSTART:20261116T010000Z',
+          'END:VEVENT',
+          'END:VCALENDAR',
+        ].join('\r\n'),
+        'utf-8',
+      );
+
+      const errRes = await request(app)
+        .post('/api/events/import/ics')
+        .set('x-user-id', testUserId)
+        .attach('file', missingBoth, 'missing-end-duration.ics');
+
+      expect(errRes.status).toBe(422);
+      expect(errRes.body.error.code).toBe('FILE_INVALID');
+      expect(eventsMap.size).toBe(0);
+
+      const withDuration = Buffer.from(
+        [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'BEGIN:VEVENT',
+          'UID:tc125-pt90m@hcmus.edu.vn',
+          'SUMMARY:Học với DURATION PT90M',
+          'DTSTART:20261116T010000Z',
+          'DURATION:PT90M',
+          'END:VEVENT',
+          'END:VCALENDAR',
+        ].join('\r\n'),
+        'utf-8',
+      );
+
+      const okRes = await request(app)
+        .post('/api/events/import/ics')
+        .set('x-user-id', testUserId)
+        .attach('file', withDuration, 'duration-pt90m.ics');
+
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.data.totalEvents).toBe(1);
+      const saved = Array.from(eventsMap.values())[0];
+      expect(saved?.starts_at).toBe('2026-11-16T01:00:00.000Z');
+      expect(saved?.ends_at).toBe('2026-11-16T02:30:00.000Z');
+    });
+
+    it('TC-127 (BR-06): tệp .ics có RRULE kèm EXDATE loại trừ đúng 2 ngày nghỉ lễ khỏi fixed_events', async () => {
+      const exdateIcs = Buffer.from(
+        [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'BEGIN:VEVENT',
+          'UID:tc127-exdate@hcmus.edu.vn',
+          'SUMMARY:Lớp lặp có EXDATE',
+          'DTSTART;TZID=Asia/Ho_Chi_Minh:20261102T080000',
+          'DTEND;TZID=Asia/Ho_Chi_Minh:20261102T100000',
+          'RRULE:FREQ=WEEKLY;COUNT=4;BYDAY=MO',
+          'EXDATE;TZID=Asia/Ho_Chi_Minh:20261109T080000,20261123T080000',
+          'END:VEVENT',
+          'END:VCALENDAR',
+        ].join('\r\n'),
+        'utf-8',
+      );
+
+      const res = await request(app)
+        .post('/api/events/import/ics')
+        .set('x-user-id', testUserId)
+        .attach('file', exdateIcs, 'rrule-exdate.ics');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.totalEvents).toBe(2);
+      const starts = Array.from(eventsMap.values()).map((r) => r.starts_at);
+      expect(starts).toEqual(['2026-11-02T01:00:00.000Z', '2026-11-16T01:00:00.000Z']);
+    });
+
+    it('TC-128 (BR-06, BR-07): sự kiện cả ngày VALUE=DATE mở rộng thành 00:00–23:59:59.999 giờ VN (lưu UTC) và kind = "other"', async () => {
+      const allDayIcs = Buffer.from(
+        [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'BEGIN:VEVENT',
+          'UID:tc128-allday@hcmus.edu.vn',
+          'SUMMARY:Ngày hội học thuật',
+          'DTSTART;VALUE=DATE:20261116',
+          'END:VEVENT',
+          'END:VCALENDAR',
+        ].join('\r\n'),
+        'utf-8',
+      );
+
+      const res = await request(app)
+        .post('/api/events/import/ics')
+        .set('x-user-id', testUserId)
+        .attach('file', allDayIcs, 'allday.ics');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.totalEvents).toBe(1);
+      const saved = Array.from(eventsMap.values())[0];
+      expect(saved?.kind).toBe('other');
+      expect(saved?.starts_at).toBe('2026-11-15T17:00:00.000Z');
+      expect(saved?.ends_at).toBe('2026-11-16T16:59:59.999Z');
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -572,6 +745,7 @@ describe('TV2 End-to-End API Integration', () => {
 
       expect(errRes.status).toBe(413);
       expect(errRes.body.error.code).toBe('FILE_TOO_LARGE');
+      expect(errRes.body.data).toBeUndefined();
       expect(errRes.body.error.message).not.toContain('BR-05');
       expect(eventsMap.size).toBe(0);
       expect(importedFilesMap.size).toBe(0);
@@ -754,6 +928,31 @@ describe('TV2 End-to-End API Integration', () => {
 
       expect(errRes.status).toBe(422);
       expect(errRes.body.error.code).toBe('FILE_INVALID');
+    });
+
+    it('TC-76 (BR-06, BR-08): từ chối toàn bộ tệp .csv khi dòng 2-3 hợp lệ và dòng 4 có tên 201 code point sau NFC và trim', async () => {
+      const over200Title = `  ${'e\u0323\u0302'.repeat(201)}  `;
+      const csv = Buffer.from(
+        [
+          csvHeader,
+          'Môn hợp lệ dòng 2,Hai,07/09/2026,07/09/2026,07:30,09:30,GĐ1,',
+          'Môn hợp lệ dòng 3,Ba,08/09/2026,08/09/2026,07:30,09:30,GĐ2,',
+          `${over200Title},Tư,09/09/2026,09/09/2026,07:30,09:30,C.31,`,
+        ].join('\r\n'),
+        'utf-8',
+      );
+
+      const res = await request(app)
+        .post('/api/events/import/csv')
+        .set('x-user-id', testUserId)
+        .attach('file', csv, 'row4-over200.csv');
+
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('FILE_INVALID');
+      expect(res.body.error.details).toHaveLength(1);
+      expect(res.body.error.details[0]?.line).toBe(4);
+      expect(eventsMap.size).toBe(0);
+      expect(importedFilesMap.size).toBe(0);
     });
 
     it('BR-01: không cảnh báo khi hai buổi học nối tiếp nhau (11:30 -> 11:30) và trả cảnh báo FIXED_EVENT_OVERLAP khi trùng giờ', async () => {
@@ -1093,6 +1292,41 @@ describe('TV2 End-to-End API Integration', () => {
       expect(fetched.status).toBe(200);
       expect(fetched.body.data.title).toBe(nfcTitle);
       expect(fetched.body.data.title).not.toBe(nfdTitle);
+    });
+
+    it('TC-75 (BR-08): biên NFD tại POST /api/tasks: 200 chữ "ệ" tổ hợp nhận 201 dạng NFC, 201 bị từ chối 400', async () => {
+      const nfd200 = 'e\u0323\u0302'.repeat(200);
+      const nfd201 = 'e\u0323\u0302'.repeat(201);
+      const nfc200 = 'ệ'.repeat(200);
+
+      const okRes = await request(app).post('/api/tasks').set('x-user-id', testUserId).send({
+        title: nfd200,
+        dueAt: '2099-01-01T10:00:00.000Z',
+      });
+
+      expect(okRes.status).toBe(201);
+      expect(okRes.body.data.title).toBe(nfc200);
+      expect([...(okRes.body.data.title as string)].length).toBe(200);
+
+      const errRes = await request(app).post('/api/tasks').set('x-user-id', testUserId).send({
+        title: nfd201,
+        dueAt: '2099-01-01T10:00:00.000Z',
+      });
+
+      expect(errRes.status).toBe(400);
+      expect(errRes.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('TC-78 (BR-08): POST /api/tasks tự cắt NBSP, tab và xuống dòng ở hai đầu tên trước khi lưu', async () => {
+      const res = await request(app).post('/api/tasks').set('x-user-id', testUserId).send({
+        title: '\u00A0\tÔn tập\n\u00A0',
+        dueAt: '2099-01-01T10:00:00.000Z',
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.title).toBe('Ôn tập');
+      const saved = tasksMap.get(res.body.data.id as string);
+      expect(saved?.title).toBe('Ôn tập');
     });
   });
 });
