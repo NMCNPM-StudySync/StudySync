@@ -1,0 +1,12 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//StudySync//Module TV2 Sample Generator//VI
+BEGIN:VEVENT
+UID:event-allday-value-date@hcmus.edu.vn
+SUMMARY:Ngày hội việc làm (Sự kiện cả ngày VALUE=DATE)
+DTSTART;VALUE=DATE:20261120
+LOCATION:Sân trường cơ sở 1
+DESCRIPTION:Sự kiện cả ngày định dạng RFC 5545 VALUE=DATE được tiếp nhận theo Phương án A (docs/api.md, TC-128), mở rộng thành 00:00:00.000 đến 23:59:59.999 giờ Việt Nam (lưu UTC) và gán kind = other.
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR

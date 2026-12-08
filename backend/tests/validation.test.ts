@@ -312,6 +312,49 @@ describe('validateAndNormalizeName', () => {
       expect(result201.error).toBe('NAME_TOO_LONG');
       expect(result201.length).toBe(201);
     });
+
+    it('TC-55 (BR-08): emoji ghép có skin tone (2 code point) ở sát biên 100 và 200', () => {
+      const skinToneEmoji = '👍🏽';
+      expect(countCodePoints(skinToneEmoji)).toBe(2);
+
+      // Ngưỡng 100 code point (displayName, groupName)
+      const valid100 = `${'a'.repeat(98)}${skinToneEmoji}`;
+      const invalid101 = `${'a'.repeat(99)}${skinToneEmoji}`;
+      expect(validateDisplayName(valid100)).toMatchObject({ isValid: true, length: 100 });
+      expect(validateGroupName(valid100)).toMatchObject({ isValid: true, length: 100 });
+      expect(validateDisplayName(invalid101)).toMatchObject({
+        isValid: false,
+        error: 'NAME_TOO_LONG',
+        length: 101,
+      });
+      expect(validateGroupName(invalid101)).toMatchObject({
+        isValid: false,
+        error: 'NAME_TOO_LONG',
+        length: 101,
+      });
+
+      // Ngưỡng 200 code point (task, fixedEvent, kanbanCard)
+      const valid200 = `${'a'.repeat(198)}${skinToneEmoji}`;
+      const invalid201 = `${'a'.repeat(199)}${skinToneEmoji}`;
+      expect(validateTaskTitle(valid200)).toMatchObject({ isValid: true, length: 200 });
+      expect(validateFixedEventTitle(valid200)).toMatchObject({ isValid: true, length: 200 });
+      expect(validateKanbanCardTitle(valid200)).toMatchObject({ isValid: true, length: 200 });
+      expect(validateTaskTitle(invalid201)).toMatchObject({
+        isValid: false,
+        error: 'NAME_TOO_LONG',
+        length: 201,
+      });
+      expect(validateFixedEventTitle(invalid201)).toMatchObject({
+        isValid: false,
+        error: 'NAME_TOO_LONG',
+        length: 201,
+      });
+      expect(validateKanbanCardTitle(invalid201)).toMatchObject({
+        isValid: false,
+        error: 'NAME_TOO_LONG',
+        length: 201,
+      });
+    });
   });
 });
 

@@ -12,7 +12,7 @@
 
 1. **Phục vụ kiểm thử và demo:** Cung cấp bộ dữ liệu mẫu giả định (mock data) đầy đủ cho cả hai định dạng tệp lịch phổ biến: **iCalendar (`.ics`)** và **Bảng tính (`.csv`)**.
 2. **Bảo mật thông tin sinh viên:** Toàn bộ tên môn học, mã lớp, phòng học, giảng viên và thời gian đều là **dữ liệu giả lập 100%**, không sử dụng dữ liệu hay thời khóa biểu cá nhân của bất kỳ bạn học nào.
-3. **Quy chuẩn bắt buộc về thời gian cố định:** Để phục vụ thuật toán tự động xếp lịch học (Module TV3) và phát hiện khung giờ rảnh chung (Module TV4), **mọi sự kiện cố định nạp vào hệ thống bắt buộc phải có mốc giờ bắt đầu và giờ kết thúc cụ thể** (`DTEND > DTSTART`). Các sự kiện kéo dài cả ngày hoặc để trống mốc giờ sẽ bị từ chối theo quy định **BR-06** kèm câu hướng dẫn tường minh.
+3. **Quy chuẩn xử lý mốc thời gian và sự kiện cả ngày:** Mọi sự kiện có mốc giờ bắt buộc thỏa mãn `DTEND > DTSTART`. Đối với tệp `.ics`, sự kiện cả ngày chuẩn RFC 5545 (`DTSTART;VALUE=DATE`) được tiếp nhận theo Phương án A (`docs/api.md`, `TC-128`), tự động mở rộng thành `[00:00:00.000, 23:59:59.999]` giờ Việt Nam (lưu UTC) và gán `kind = "other"`. Đối với tệp `.csv` (US-15), hai cột `Giờ bắt đầu` và `Giờ kết thúc` là cột bắt buộc nên dòng bỏ trống giờ bị từ chối `422 FILE_INVALID` theo **BR-06**.
 4. **Tuân thủ chuẩn kỹ thuật & hiển thị:**
    - **Tệp `.ics`:** Tuân thủ chuẩn quốc tế **RFC 5545**, sử dụng ngắt dòng CRLF (`\r\n`), mã hóa UTF-8, hỗ trợ cả 3 định dạng thời gian: UTC (hậu tố Z), kèm múi giờ (`TZID=Asia/Ho_Chi_Minh` có/không ngoặc kép), và mốc thời gian không kèm định danh múi giờ (Floating Time quy đổi về UTC+7 theo **BR-07**). Hỗ trợ thẻ `DURATION` thay cho `DTEND`, thẻ `EXDATE` loại trừ ngày nghỉ lễ, và kiểm soát ngắt dòng dài (Line Folding) bằng cả khoảng trắng lẫn ký tự Tab ngang (`\t`) mà không làm đứt gãy ký tự đa byte UTF-8 tiếng Việt.
    - **Tệp `.csv`:** Tệp hợp lệ được lưu kèm **UTF-8 BOM (`\uFEFF`)** để Microsoft Excel trên Windows tự động nhận diện tiếng Việt có dấu mà không bị lỗi font (Mojibake), hỗ trợ trường dữ liệu chứa dấu phẩy đặt trong cặp ngoặc kép theo **RFC 4180**, đồng thời tương thích hoàn toàn với Google Sheets.
@@ -51,6 +51,7 @@ samples/import/
 │   │   ├── 00_valid_standard.ics       # Lịch học chuẩn: RRULE, VTIMEZONE, Floating Time, DURATION, EXDATE
 │   │   ├── 00_valid_line_folding.ics   # Kiểm tra ngắt dòng RFC 5545 (bằng khoảng trắng, Tab, không đứt gãy UTF-8)
 │   │   ├── 00_valid_escape_chars.ics   # Kiểm tra giải mã ký tự thoát (\,, \;, \\, \n) (RFC 5545 mục 3.3.11)
+│   │   ├── valid_D7_allday_value_date.ics # Sự kiện cả ngày VALUE=DATE mở rộng 00:00–23:59:59.999 giờ VN, kind = "other" (TC-128)
 │   │   ├── valid_F1_nfd_exact_200.ics  # Chuỗi NFD 532 code points, sau NFC đúng 200 ký tự (hợp lệ theo BR-08)
 │   │   └── valid_F6_unbounded_rrule.ics# Chuỗi lặp không giới hạn COUNT/UNTIL, tự giới hạn tối đa 150 buổi (US-11 AC11)
 │   │
@@ -79,8 +80,7 @@ samples/import/
 │   │   ├── err_D3_feb29_non_leap.ics   # Ngày 29/02 của năm 2026 (năm không nhuận) (dòng 6)
 │   │   ├── err_D4_hour_over_23.ics     # Giờ bắt đầu 24:00:00 (vượt quá 23) (dòng 6)
 │   │   ├── err_D5_minute_over_59.ics   # Phút bắt đầu 60 (vượt quá 59) (dòng 6)
-│   │   ├── err_D6_allday_feb30.ics     # Sự kiện cả ngày có ngày 30/02 không tồn tại (dòng 6)
-│   │   └── err_D7_allday_missing_time.ics # Sự kiện chỉ có VALUE=DATE thiếu mốc giờ cụ thể (dòng 7)
+│   │   └── err_D6_allday_feb30.ics     # Sự kiện cả ngày có ngày 30/02 không tồn tại (dòng 6)
 │   │
 │   ├── NHÓM 5 - LỖI LOGIC THỜI GIAN (Temporal Logic Errors)
 │   │   ├── err_E1_dtend_before_dtstart.ics # Giờ kết thúc DTEND sớm hơn DTSTART (dòng 7)
@@ -104,7 +104,7 @@ samples/import/
     │   ├── err_A3_missing_required_cols.csv # Tiêu đề thiếu cột bắt buộc (Tên môn học, Giờ kết thúc)
     │   ├── err_A4_column_mismatch.csv  # Dòng dữ liệu thừa/thiếu số lượng cột (dấu phẩy)
     │   ├── err_A5_unbalanced_quotes.csv# Dấu ngoặc kép không đóng làm vỡ parser
-    │   └── err_A6_missing_time_values.csv # Ô giờ bắt đầu/kết thúc để trống (sự kiện cả ngày)
+    │   └── err_A6_missing_time_values.csv # Bỏ trống giá trị cột bắt buộc Giờ bắt đầu / Giờ kết thúc
     │
     ├── NHÓM 2 - LỖI LOGIC THỜI GIAN (Temporal Logic Errors)
     │   ├── err_B1_dtend_before_dtstart.csv # Giờ kết thúc sớm hơn giờ bắt đầu (11:30 -> 07:30) (dòng 2)
@@ -134,6 +134,7 @@ samples/import/
 | `00_valid_standard.ics` | Hợp lệ (Baseline) | Gồm 7 sự kiện chuẩn: lý thuyết lặp hàng tuần, lab thực hành cách tuần, thi giữa kỳ, họp online, Floating Time, sự kiện dùng `DURATION:PT1H50M` thay `DTEND`, sự kiện có thẻ `EXDATE` loại trừ ngày nghỉ lễ. | `200` | **Thành công:** Nạp đủ 7 sự kiện, nhận diện đúng cả giờ UTC, TZID, DURATION và EXDATE. | RFC 5545, BR-07, US-11 AC8 |
 | `00_valid_line_folding.ics` | Hợp lệ (Line Folding) | Ngắt dòng dài RFC 5545 bằng cả khoảng trắng đơn và ký tự Tab (`\t`), kiểm tra không đứt gãy ký tự tiếng Việt đa byte UTF-8. | `200` | **Thành công:** Nạp 2 sự kiện, gộp đúng dòng dài, không làm mất chữ hay mất dấu tiếng Việt. | RFC 5545 mục 3.1 |
 | `00_valid_escape_chars.ics` | Hợp lệ (Escaping) | Chứa các ký tự `\,`, `\;`, `\\`, `\n`, `\N` trong tiêu đề, địa điểm và mô tả. | `200` | **Thành công:** Nạp 1 sự kiện, giải mã đúng ký tự hiển thị (dấu phẩy, chấm phẩy, xuống dòng). | RFC 5545 mục 3.3.11 |
+| `valid_D7_allday_value_date.ics` | Hợp lệ (Sự kiện cả ngày) | Sự kiện cả ngày `DTSTART;VALUE=DATE:20261120` theo chuẩn RFC 5545. | `200` | **Thành công:** Mở rộng thành `[00:00:00.000, 23:59:59.999]` ngày 20/11/2026 giờ VN (`2026-11-19T17:00:00.000Z` – `2026-11-20T16:59:59.999Z`), gán `kind = "other"`. | `docs/api.md` (Phương án A), BR-07, TC-128 |
 | `valid_F1_nfd_exact_200.ics` | Hợp lệ (Chuẩn hóa NFC) | Tiêu đề dạng Unicode NFD gồm 532 code points, sau khi chuẩn hóa NFC đúng **200 ký tự**. | `200` | **Thành công:** Tiếp nhận và nạp sự kiện (chứng minh hệ thống chuẩn hóa NFC trước khi đếm độ dài). | BR-08, US-11 |
 | `valid_F6_unbounded_rrule.ics` | Hợp lệ (Giới hạn chuỗi lặp) | Sự kiện lặp hàng ngày thiếu tham số giới hạn `COUNT` hoặc `UNTIL` (Unbounded RRULE). | `200` | **Thành công:** Tiếp nhận tệp và tự động giới hạn chỉ bung tối đa 150 buổi học (hoặc 24 tuần học kỳ) nhằm tránh vòng lặp vô hạn và bảo vệ tài nguyên bộ nhớ. | US-11 AC11 |
 | `err_A0_empty_file.ics` | Cấu trúc tệp | Dung lượng tệp 0 bytes. | `422` | **Từ chối:** *"Tệp không đúng định dạng hoặc tệp rỗng"* | US-11 AC7, BR-06 |
@@ -142,7 +143,7 @@ samples/import/
 | `err_A3_orphan_end_vevent.ics` | Cấu trúc tệp | Gặp thẻ `END:VEVENT` mồ côi tại dòng 3 khi không có khối sự kiện nào đang mở. | `422` | **Từ chối:** *"Tệp lỗi cú pháp: Gặp thẻ đóng END:VEVENT mồ côi (dòng 3)"* | BR-06 |
 | `err_A4_unclosed_vevent.ics` | Cấu trúc tệp | Tệp bị ngắt quãng giữa chừng, thiếu thẻ `END:VEVENT` cuối cùng. | `422` | **Từ chối:** *"Tệp .ics bị cắt cụt: Sự kiện thiếu thẻ đóng END:VEVENT"* | RFC 5545, BR-06 |
 | `err_A5_unclosed_valarm.ics` | Cấu trúc tệp | Khối con `BEGIN:VALARM` không có `END:VALARM` trước khi gặp `END:VEVENT` (dòng 12). | `422` | **Từ chối:** *"Tệp lỗi cấu trúc: Khối con chưa đóng (thiếu END:VALARM) trước END:VEVENT (dòng 12)"* | RFC 5545, BR-06 |
-| `err_A6_empty_vcalendar.ics` | Cấu trúc tệp | Có `BEGIN:VCALENDAR` nhưng bên trong không có bất kỳ khối `VEVENT` nào. | `422` | **Từ chối:** *"Tệp lịch không chứa bất kỳ sự kiện nào"* | BR-06 |
+| `err_A6_empty_vcalendar.ics` | Cấu trúc tệp | Có `BEGIN:VCALENDAR` nhưng bên trong không có bất kỳ khối `VEVENT` nào. | `422` | **Từ chối:** *"Tệp không chứa sự kiện nào để nạp"* | BR-06, TC-11 |
 | `err_B1_missing_dtstart.ics` | Thiếu trường bắt buộc | Sự kiện có `SUMMARY`, `DTEND` nhưng thiếu `DTSTART` (khối sự kiện bắt đầu tại dòng 3). | `422` | **Từ chối:** *"Sự kiện thiếu thuộc tính bắt buộc DTSTART (dòng 3)"* | RFC 5545, US-11 AC4 |
 | `err_B2_missing_summary.ics` | Thiếu trường bắt buộc | Sự kiện có ngày giờ nhưng thiếu trường `SUMMARY` (khối sự kiện bắt đầu tại dòng 3). | `422` | **Từ chối:** *"Sự kiện thiếu tiêu đề bắt buộc (SUMMARY) (dòng 3)"* | BR-06 |
 | `err_B3_missing_uid.ics` | Thiếu trường bắt buộc | Sự kiện thiếu thuộc tính nhận dạng duy nhất `UID` (khối sự kiện bắt đầu tại dòng 3). | `422` | **Từ chối:** *"Sự kiện thiếu thuộc tính bắt buộc UID (dòng 3)"* | RFC 5545, BR-06 |
@@ -155,7 +156,6 @@ samples/import/
 | `err_D4_hour_over_23.ics` | Giá trị lịch pháp | `DTSTART:20260907T240000Z` tại dòng 6 (giờ 24:00:00 vượt quá 23). | `422` | **Từ chối:** *"Chuỗi thời gian không hợp lệ: Giờ phải từ 00 đến 23 (dòng 6)"* | BR-06 |
 | `err_D5_minute_over_59.ics` | Giá trị lịch pháp | `DTSTART:20260907T086000Z` tại dòng 6 (phút 60 vượt quá 59). | `422` | **Từ chối:** *"Chuỗi thời gian không hợp lệ: Phút phải từ 00 đến 59 (dòng 6)"* | BR-06 |
 | `err_D6_allday_feb30.ics` | Giá trị lịch pháp | Sự kiện cả ngày `DTSTART;VALUE=DATE:20260230` tại dòng 6 (ngày 30/02 không tồn tại). | `422` | **Từ chối:** *"Chuỗi thời gian không hợp lệ: Ngày 30/02 không tồn tại (dòng 6)"* | BR-06 |
-| `err_D7_allday_missing_time.ics` | Quy định giờ cụ thể | Sự kiện cả ngày `DTSTART;VALUE=DATE:20261120` tại dòng 7 thiếu mốc giờ cụ thể. | `422` | **Từ chối:** *"Dòng 7: Sự kiện cả ngày không được hỗ trợ để xếp lịch. Vui lòng bổ sung giờ bắt đầu - kết thúc cụ thể"* | BR-06, TV3 |
 | `err_E1_dtend_before_dtstart.ics` | Logic thời gian | `DTSTART: 11:30`, `DTEND: 07:30` tại dòng 7 (giờ kết thúc trước giờ bắt đầu). | `422` | **Từ chối:** *"Tệp không hợp lệ. Lỗi tại dòng 7: Thời gian kết thúc phải sau thời gian bắt đầu"* | BR-06, US-11 AC5 |
 | `err_E2_dtend_equals_dtstart.ics` | Logic thời gian | `DTSTART: 08:00`, `DTEND: 08:00` tại dòng 7 (sự kiện thời lượng bằng 0 phút). | `422` | **Từ chối:** *"Tệp không hợp lệ. Lỗi tại dòng 7: Thời gian kết thúc phải sau thời gian bắt đầu"* | BR-06, US-11 AC5 |
 | `err_F1_summary_over_200.ics` | Quy định nghiệp vụ | Tên sự kiện NFD gồm 535 code points, sau NFC là **201 ký tự** (vượt 1 ký tự). | `422` | **Từ chối:** *"Tệp không hợp lệ. Lỗi tại dòng 6: Tên sự kiện không được vượt quá 200 ký tự"* | BR-08, US-11 |
@@ -182,7 +182,7 @@ samples/import/
 | `err_A3_missing_required_cols.csv` | Cấu trúc tệp | Tiêu đề cột thiếu 2 cột bắt buộc: `Tên môn học` và `Giờ kết thúc` (cột thứ vẫn giữ đúng `Thứ trong tuần`). | `422` | **Từ chối:** *"Tệp không hợp lệ: Thiếu cột bắt buộc 'Giờ kết thúc'"* | US-15 AC3, BR-06 |
 | `err_A4_column_mismatch.csv` | Cấu trúc tệp | Dòng 3 chỉ có 8 cột, dòng 4 có 12 cột (lệch số lượng dấu phẩy). | `422` | **Từ chối toàn bộ:** Báo lỗi sai số lượng cột tại dòng 3 và dòng 4. | BR-06, RFC 4180 |
 | `err_A5_unbalanced_quotes.csv` | Cú pháp CSV | Dòng 2 chứa dấu ngoặc kép `"` mở ở đầu ô nhưng không đóng lại. | `422` | **Từ chối:** *"Lỗi cú pháp CSV tại dòng 2: Dấu ngoặc kép không đóng"* | RFC 4180 |
-| `err_A6_missing_time_values.csv` | Quy định giờ cụ thể | Ô `Giờ bắt đầu` và `Giờ kết thúc` để trống (sự kiện cả ngày không có giờ). | `422` | **Từ chối:** *"Dòng 2: Sự kiện cả ngày không được hỗ trợ để xếp lịch. Vui lòng bổ sung giờ bắt đầu - kết thúc cụ thể"* | US-15 AC3, BR-06 |
+| `err_A6_missing_time_values.csv` | Thiếu cột giờ bắt buộc | Ô `Giờ bắt đầu` và `Giờ kết thúc` để trống (hai cột bắt buộc của định dạng bảng tính US-15). | `422` | **Từ chối:** *"Dòng 2: Thiếu giá trị bắt buộc ở cột Giờ bắt đầu hoặc Giờ kết thúc"* | US-15 AC1, BR-06 |
 | `err_B1_dtend_before_dtstart.csv` | Logic thời gian | Giờ bắt đầu `11:30`, giờ kết thúc `07:30` tại dòng 2. | `422` | **Từ chối:** *"Tệp không hợp lệ. Lỗi tại dòng 2: Thời gian kết thúc phải sau thời gian bắt đầu"* | BR-06, US-15 AC4 |
 | `err_B2_dtend_equals_dtstart.csv` | Logic thời gian | Giờ bắt đầu `08:00`, giờ kết thúc `08:00` (thời lượng 0 phút). | `422` | **Từ chối:** *"Tệp không hợp lệ. Lỗi tại dòng 2: Thời gian kết thúc phải sau thời gian bắt đầu"* | BR-06, US-15 AC4 |
 | `err_C1_invalid_time_format.csv` | Định dạng giờ | Dòng 2 chứa giờ `25:00`, dòng 3 chứa phút `13:65`, dòng 4 chứa chữ `8h30`. | `422` | **Từ chối toàn bộ:** Báo chi tiết số dòng và lý do sai định dạng giờ (yêu cầu `HH:mm`). | BR-06, BR-07 |

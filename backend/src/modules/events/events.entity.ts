@@ -1,6 +1,62 @@
 import { BaseEntity } from '../../shared/base-entity';
 import { type TimeInterval, hasOverlap } from '../../utils/interval';
 
+export const MAX_IMPORT_FILE_SIZE = 5 * 1024 * 1024; // 5.242.880 bytes (BR-05)
+
+export type ImportedFileFormat = 'ics' | 'csv';
+export type ImportedFileStatus = 'success' | 'failed';
+
+export interface ImportedFileParams {
+  id: string;
+  userId: string;
+  fileName: string;
+  fileFormat: ImportedFileFormat;
+  fileSizeBytes: number;
+  totalEvents: number;
+  status: ImportedFileStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * Thực thể miền thuần đại diện nhật ký tệp nạp thời khóa biểu (imported_files).
+ */
+export class ImportedFile extends BaseEntity {
+  public readonly userId: string;
+  public readonly fileName: string;
+  public readonly fileFormat: ImportedFileFormat;
+  public readonly fileSizeBytes: number;
+  public readonly totalEvents: number;
+  public readonly status: ImportedFileStatus;
+
+  constructor(params: ImportedFileParams) {
+    super({
+      id: params.id,
+      createdAt: params.createdAt,
+      updatedAt: params.updatedAt,
+    });
+    this.userId = params.userId;
+    this.fileName = params.fileName;
+    this.fileFormat = params.fileFormat;
+    this.fileSizeBytes = params.fileSizeBytes;
+    this.totalEvents = params.totalEvents;
+    this.status = params.status;
+  }
+
+  /**
+   * Kiểm tra dung lượng tệp nạp có nằm trong giới hạn cho phép (mặc định 5 MB = 5.242.880 byte).
+   */
+  public static isSizeAllowed(bytes: number, maxBytes: number = MAX_IMPORT_FILE_SIZE): boolean {
+    return (
+      Number.isFinite(bytes) &&
+      Number.isFinite(maxBytes) &&
+      maxBytes > 0 &&
+      bytes >= 0 &&
+      bytes <= maxBytes
+    );
+  }
+}
+
 export type FixedEventKind = 'class' | 'exam' | 'work_shift' | 'other';
 export type FixedEventSource = 'manual' | 'ics' | 'csv';
 

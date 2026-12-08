@@ -911,4 +911,78 @@ describe('KanbanPage Integration Tests', () => {
       expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
     });
   });
+
+  it('TC-KB-23 (BR-04): thẻ Kanban bắt buộc hạn chót, cảnh báo mềm khi hạn quá khứ nhưng vẫn lưu và không có trường thời lượng ước tính', async () => {
+    const overdueCard: KanbanCard = {
+      id: 'card-overdue-br04',
+      groupId: 'test-group',
+      title: 'Thẻ Kanban trễ hạn',
+      status: 'todo',
+      dueAt: '2020-01-01T02:00:00.000Z',
+      assignedToUserId: null,
+      assignedToDisplayName: null,
+      createdByUserId: 'user-001',
+      createdByDisplayName: 'Trung Kiên',
+      createdAt: '2026-11-24T10:00:00.000Z',
+      updatedAt: '2026-11-24T10:00:00.000Z',
+    };
+
+    vi.mocked(kanbanService.createCard).mockResolvedValueOnce({
+      data: overdueCard,
+      warnings: [
+        {
+          code: 'DEADLINE_PASSED',
+          message: 'Hạn hoàn thành đã qua so với thời điểm hiện tại',
+        },
+      ],
+    });
+
+    renderKanbanPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Bảng Kanban công việc nhóm')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo thẻ' }));
+    const dialog = screen.getByRole('dialog');
+
+    // BR-04: thẻ Kanban không áp dụng trường thời lượng ước tính
+    expect(within(dialog).queryByLabelText(/Thời lượng/i)).not.toBeInTheDocument();
+
+    // Thiếu hạn chót -> chặn tạo thẻ
+    fireEvent.change(within(dialog).getByLabelText(/Tên thẻ công việc/i), {
+      target: { value: 'Thẻ Kanban trễ hạn' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Hạn chót/i), {
+      target: { value: '' },
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo thẻ' }));
+    });
+    expect(
+      within(dialog).getByText('Vui lòng chọn đầy đủ ngày và giờ cho hạn chót'),
+    ).toBeInTheDocument();
+    expect(kanbanService.createCard).not.toHaveBeenCalled();
+
+    // Nhập hạn chót trong quá khứ -> hiện cảnh báo mềm, vẫn lưu được và hiện toast cảnh báo
+    fireEvent.change(within(dialog).getByLabelText(/Hạn chót/i), {
+      target: { value: '2020-01-01T09:00' },
+    });
+    expect(within(dialog).getByText(/Hạn chót đã qua thời điểm hiện tại/i)).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/BR-04/i);
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo thẻ' }));
+    });
+
+    await waitFor(() => {
+      expect(kanbanService.createCard).toHaveBeenCalledWith('test-group', {
+        title: 'Thẻ Kanban trễ hạn',
+        dueAt: '2020-01-01T02:00:00.000Z',
+      });
+      expect(
+        screen.getByText('Đã tạo thẻ mới thành công (Lưu ý: Hạn chót đã qua thời điểm hiện tại)'),
+      ).toBeInTheDocument();
+    });
+  });
 });

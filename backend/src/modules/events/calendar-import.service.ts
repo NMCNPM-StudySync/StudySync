@@ -5,22 +5,12 @@ import { env } from '../../config/env';
 import type { Queryable } from '../../shared/base-repository';
 import { FileInvalidError, FileTooLargeError } from '../../shared/errors';
 import type { ApiWarning } from '../../shared/response';
-import { FixedEvent } from './events.entity';
+import { FixedEvent, ImportedFile, MAX_IMPORT_FILE_SIZE } from './events.entity';
 import { FixedEventRepository } from './events.repository';
 import { CsvParser } from './parsers/csv-parser';
 import { IcsParser } from './parsers/ics-parser';
 
-export const MAX_IMPORT_FILE_SIZE = 5 * 1024 * 1024; // 5.242.880 bytes (BR-05)
-
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-function formatVietnamDateDdMmYyyy(date: Date): string {
-  const vn = new Date(date.getTime() + VN_OFFSET_MS);
-  const dd = String(vn.getUTCDate()).padStart(2, '0');
-  const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
-  const yyyy = vn.getUTCFullYear();
-  return `${dd}/${mm}/${yyyy}`;
-}
+export { ImportedFile, MAX_IMPORT_FILE_SIZE };
 
 /**
  * Trả về giới hạn dung lượng tệp nạp tối đa tính theo MB (mặc định 5 MB).
@@ -30,9 +20,12 @@ export function getMaxImportFileMb(maxMb?: number): number {
     return maxMb;
   }
   if (process.env.MAX_IMPORT_FILE_MB !== undefined) {
-    const parsed = Number(process.env.MAX_IMPORT_FILE_MB);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed;
+    const raw = process.env.MAX_IMPORT_FILE_MB.trim();
+    if (raw.length > 0) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return parsed;
+      }
     }
   }
   return env.maxImportFileMb;
@@ -46,10 +39,20 @@ export function getMaxImportFileBytes(maxMb?: number): number {
 }
 
 /**
- * Kiểm tra dung lượng tệp nạp có nằm trong ngưỡng cho phép hay không.
+ * Kiểm tra dung lượng tệp nạp có nằm trong ngưỡng cấu hình cho phép hay không.
  */
 export function isImportFileSizeAllowed(byteLength: number, maxMb?: number): boolean {
-  return byteLength >= 0 && byteLength <= getMaxImportFileBytes(maxMb);
+  return ImportedFile.isSizeAllowed(byteLength, getMaxImportFileBytes(maxMb));
+}
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function formatVietnamDateDdMmYyyy(date: Date): string {
+  const vn = new Date(date.getTime() + VN_OFFSET_MS);
+  const dd = String(vn.getUTCDate()).padStart(2, '0');
+  const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = vn.getUTCFullYear();
+  return `${dd}/${mm}/${yyyy}`;
 }
 
 export interface ImportResultData {
@@ -83,7 +86,7 @@ export class CalendarImportService {
     fileBuffer: Buffer,
     fileName: string,
   ): Promise<CalendarImportResult> {
-    if (!isImportFileSizeAllowed(fileBuffer.byteLength)) {
+    if (!ImportedFile.isSizeAllowed(fileBuffer.byteLength, getMaxImportFileBytes())) {
       const limitMb = getMaxImportFileMb();
       throw new FileTooLargeError(
         `Dung lượng tệp vượt quá giới hạn tối đa ${limitMb} MB, vui lòng kiểm tra lại`,
@@ -104,7 +107,7 @@ export class CalendarImportService {
     }
 
     if (parseResult.events.length === 0) {
-      throw new FileInvalidError('Tệp lịch không chứa bất kỳ sự kiện nào', undefined, 1);
+      throw new FileInvalidError('Tệp không chứa sự kiện nào để nạp', undefined, 1);
     }
 
     // 3. Quét kiểm tra trùng lịch (Batch Conflict Detection) theo BR-01
@@ -125,7 +128,7 @@ export class CalendarImportService {
     fileBuffer: Buffer,
     fileName: string,
   ): Promise<CalendarImportResult> {
-    if (!isImportFileSizeAllowed(fileBuffer.byteLength)) {
+    if (!ImportedFile.isSizeAllowed(fileBuffer.byteLength, getMaxImportFileBytes())) {
       const limitMb = getMaxImportFileMb();
       throw new FileTooLargeError(
         `Dung lượng tệp vượt quá giới hạn tối đa ${limitMb} MB, vui lòng kiểm tra lại`,
@@ -241,9 +244,17 @@ export class CalendarImportService {
       }
     }
 
-    const importedFileId = randomUUID();
-    const now = new Date();
-    const safeFileName = fileName.length > 255 ? fileName.slice(0, 255) : fileName;
+    const importedFile = new ImportedFile({
+      id: randomUUID(),
+      userId,
+      fileName: fileName.length > 255 ? fileName.slice(0, 255) : fileName,
+      fileFormat,
+      fileSizeBytes,
+      totalEvents: extractedEvents.length,
+      status: 'success',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
     const entitiesToInsert = extractedEvents.map(
       (e) =>
@@ -256,11 +267,11 @@ export class CalendarImportService {
           endsAt: e.endsAt,
           location: e.location,
           notes: e.notes,
-          source: fileFormat,
+          source: importedFile.fileFormat,
           recurringRuleId: null,
-          importedFileId,
-          createdAt: now,
-          updatedAt: now,
+          importedFileId: importedFile.id,
+          createdAt: importedFile.createdAt,
+          updatedAt: importedFile.updatedAt,
         }),
     );
 
@@ -269,8 +280,16 @@ export class CalendarImportService {
       await txClient.query(
         `INSERT INTO imported_files (
            id, user_id, file_name, file_format, file_size_bytes, total_events, status, created_at, updated_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, 'success', now(), now())`,
-        [importedFileId, userId, safeFileName, fileFormat, fileSizeBytes, entitiesToInsert.length],
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, now(), now())`,
+        [
+          importedFile.id,
+          importedFile.userId,
+          importedFile.fileName,
+          importedFile.fileFormat,
+          importedFile.fileSizeBytes,
+          importedFile.totalEvents,
+          importedFile.status,
+        ],
       );
 
       await this.eventRepo.createMany(entitiesToInsert, txClient);
@@ -287,10 +306,10 @@ export class CalendarImportService {
 
     return {
       data: {
-        importedFileId,
-        fileName: safeFileName,
-        totalEvents: entitiesToInsert.length,
-        message: `Nạp lịch thành công ${entitiesToInsert.length} sự kiện`,
+        importedFileId: importedFile.id,
+        fileName: importedFile.fileName,
+        totalEvents: importedFile.totalEvents,
+        message: `Nạp lịch thành công ${importedFile.totalEvents} sự kiện`,
       },
       warnings: warnings.length > 0 ? warnings : undefined,
     };
