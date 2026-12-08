@@ -83,7 +83,7 @@ Bảng 2: Các phụ thuộc chéo module được phép
 
 - Service là tầng duy nhất mở transaction, qua hàm dùng chung `withTransaction(work)` đặt cạnh `config/db.ts`. Hàm lấy một `PoolClient` từ `pool`, chạy `BEGIN`, gọi `work(client)`, rồi `COMMIT`, hoặc `ROLLBACK` nếu `work` ném lỗi, và luôn trả client về pool.
 - Mọi phương thức Repository nhận tham số cuối là `db: Queryable` (kiểu chung của `Pool` và `PoolClient`). Khi chạy trong transaction, Service truyền client của transaction, nhờ vậy nhiều Repository của nhiều module cùng ghi trong một transaction mà không Repository nào tự mở transaction.
-- Khóa dòng là phương thức riêng của Repository, ví dụ `GroupRepository.lockForUpdate(groupId, db)` (`SELECT id FROM groups WHERE id = $1 FOR UPDATE`), `ScheduleProposalRepository.lockById`. Service quyết định khi nào khóa, theo đúng thứ tự ở các bảng Giao dịch của từ điển dữ liệu.
+- Khóa dòng là phương thức riêng của Repository, ví dụ `GroupRepository.lockForUpdate(groupId, db)` (`SELECT id FROM groups WHERE id = $1 FOR UPDATE`), `ScheduleProposalRepository.lockById`, hoặc khóa theo người dùng khi chưa có dòng để khóa như `ScheduleProposalRepository.lockPlanning(userId, db)` (`pg_advisory_xact_lock`, Issue #251). Service quyết định khi nào khóa, theo đúng thứ tự ở các bảng Giao dịch của từ điển dữ liệu.
 
 ### 1.5 Xử lý lỗi
 
@@ -858,6 +858,7 @@ classDiagram
     }
     class ScheduleProposalRepository {
         +insert(proposal: ScheduleProposal) ScheduleProposal
+        +lockPlanning(userId: string) void
         +lockById(id: string) ScheduleProposal | null
         +findPendingByUser(userId: string) ScheduleProposal | null
         +updateStatus(proposal: ScheduleProposal) void
