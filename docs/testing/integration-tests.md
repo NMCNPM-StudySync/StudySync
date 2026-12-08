@@ -39,7 +39,7 @@ Mọi kịch bản nằm trong một tệp `backend/tests/integration/api.test.t
 | Mã | Module | Nội dung kiểm tra chính | Quy định | Nguồn |
 | --- | --- | --- | --- | --- |
 | API-IT-01 | TV1, TV2, TV3 | Tạo 2 sự kiện + việc 120 phút -> `auto-plan` (pending, không giao sự kiện cố định, lịch tuần chưa đổi) -> `confirm accept` -> `GET /api/schedule/week` đủ sự kiện và khung `scheduled`, thời gian UTC có mili giây | BR-01, BR-03, BR-07 | IT-01, TC-143 |
-| API-IT-02 | TV2, TV3 | Luồng lỗi xếp lịch: không có việc (`NO_TASKS_TO_SCHEDULE`), việc quá hạn (`DEADLINE_PASSED`, `overdue`), lịch kín (`not_enough_time`), `confirm` sai `proposalId`/`action` (404/400), `reject` không đổi lịch, lượt cũ bị thay (409 `CONFLICT`) | BR-01, BR-03, BR-04 | IT-01 (luồng lỗi) |
+| API-IT-02 | TV2, TV3 | Luồng lỗi xếp lịch: không có việc (`NO_TASKS_TO_SCHEDULE`), việc quá hạn (`DEADLINE_PASSED`, `overdue`), lịch kín (`not_enough_time`), `confirm` sai `proposalId`/`action` (404/400), `reject` không đổi lịch, lượt cũ bị thay (409 `CONFLICT`); `replan` đề xuất dời khung bị sự kiện mới giao, lịch tuần chỉ đổi sau `confirm` (`TC-95`); khung `missed` bị sự kiện mới giao không bị `replan` dời (`TC-191`) | BR-01, BR-03, BR-04 | IT-01 (luồng lỗi), TC-95, TC-191 |
 | API-IT-03 | TV2, TV3 | Báo lỡ `missed-session` -> 1-2 khung bù (không đè lịch cố định, trong 7 ngày, trước hạn chót) -> `confirm` 1 chạm, chạm lặp idempotent; báo lỡ khung chưa đến giờ / đã học (400); `NO_MAKEUP_SLOT` | BR-01, BR-03 | IT-02, TC-144 |
 | API-IT-04 | TV1, TV2, TV4 | Nhóm 5 người nạp `.ics`, tìm giờ họp chung (không lộ tên sự kiện/email), gửi lời mời (`invitationsSent = 4`), phản hồi/đổi phản hồi, xem `summary` và `viewScope` (`all`/`self`) | BR-02, BR-07 | IT-03, TC-145 |
 | API-IT-05 | TV1, TV4 | Phân quyền tổ chức họp (cấp quyền động), tìm giờ khi nhóm 1 người/khoảng quá khứ (400), lời mời bị `superseded` (409), phản hồi lời mời người khác (403), phản hồi sau `startsAt` (409) | BR-02 | IT-03 (luồng lỗi) |
@@ -218,20 +218,21 @@ Không đưa chuỗi kết nối Supabase vào job này.
 
 ## 8. Kết quả chạy kiểm thử
 
-> **Kết quả chạy mới nhất ngày 07/12/2026 (PostgreSQL 18 cục bộ `studysync_test`, nhánh `test/tv1-core-testcases`, commit `437836a`, Vitest v5.0.5):**
-> - **Chạy toàn bộ 10 kịch bản (`npm run test:integration`):** **32/32 Pass (100%)** (`10.04s`), dọn dữ liệu sau test (`afterAll` + `globalSetup`) sạch hoàn toàn, không còn dữ liệu rác.
+> **Kết quả chạy mới nhất ngày 08/12/2026 (PostgreSQL 18 cục bộ `studysync_test`, nhánh `test/tv3-core-testcases` sau khi rebase lên `main` tại `2d94ac4`, commit `20e5f17`, Vitest v5.0.5):**
+> - **Chạy toàn bộ 10 kịch bản (`npm run test:integration`):** **33/33 Pass (100%)**, gồm 32 ca đã có trên `main` và ca mới `TC-191` trong `API-IT-02`; dữ liệu do bộ test tạo được dọn sạch sau khi chạy (`afterAll` + `globalSetup`). Lần chạy trước ngày 07/12/2026 (nhánh `test/tv1-core-testcases`, commit `437836a`): **32/32 Pass (100%)** (`10.04s`).
+> - **Cập nhật TV3 (Issue `#212`, PR `#249`):** chạy lại `API-IT-01` (`TC-143`) và `API-IT-03` (`TC-144`), trong đó `API-IT-03` kiểm chặt đúng 2 khung bù ở hai ngày khác nhau và khung bù còn lại bị xóa sau khi chọn (BR-03); bổ sung ca `TC-191` vào `API-IT-02` để kiểm bộ lọc trạng thái của `listBusyByUser` trên PostgreSQL thật (khung `missed` không bị `replan` dời).
 > - **Cập nhật TV1 (Issue `#211`):** `PATCH /api/users/me` đã tích hợp từ PR `#229` nên `API-IT-08` (`TC-147`) chuyển sang **Pass (100%)**; đồng thời đã bổ sung và xác minh trên PostgreSQL thật các ca `TC-41` (biên 1/100/101 code point `register` & `PATCH /api/users/me`), `TC-50` & `TC-84` (`CHECK` rỗng/chưa trim và `varchar(100/200)` trên cả 6 bảng), `TC-63` (bảo mật lịch cá nhân khi thành viên mới tham gia nhóm qua liên kết mời, BR-02) và `TC-69`/`TC-70` (chặn tên rỗng/khoảng trắng kể cả `\u00A0`).
 > - **Các điểm chặn trước đây đã được tháo gỡ hoàn toàn:**
 >   1. **Lỗi thiếu middleware `authenticate` trên TV2 & TV3 (`#189`):** Đã sửa tại PR `#190`; `helpers/http.ts` đã gỡ `createBearerHydrator` và `authMiddleware`, `getApp()` lắp giống `src/server.ts` và đi qua xác thực JWT thật. Không còn ca lỗi `401` ngoài dự kiến.
 >   2. **TV3 `POST /api/scheduler/confirm` & `replan`:** Đã tích hợp vào `main`.
 >   3. **TV1 nhóm, liên kết mời & `PATCH /api/users/me`:** Đã tích hợp đầy đủ (PR `#196` và PR `#229`), mở khóa trọn vẹn `API-IT-04`, `API-IT-05`, `API-IT-06` và toàn bộ `API-IT-08`.
-> - **Kiểm tra nền đi kèm:** Backend `npm test` đạt **31/31 file — 710/710 test Pass** (`11.66s`); Frontend `npm test` đạt **28/28 file — 401/401 test Pass** (`25.42s`).
+> - **Kiểm tra nền đi kèm:** Lần chạy 07/12/2026: Backend `npm test` đạt **31/31 file — 710/710 test Pass** (`11.66s`); Frontend `npm test` đạt **28/28 file — 401/401 test Pass** (`25.42s`). Lần chạy 08/12/2026 (commit `20e5f17`): Backend `npm test` đạt **31/31 file — 722/722 test Pass**.
 
 | Mã | Phụ thuộc module | Kết quả | Ngày chạy | Commit | Người chạy | Ghi chú / Điểm chặn |
 | --- | --- | --- | --- | --- | --- | --- |
-| API-IT-01 | TV1, TV2, TV3 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt trọn luồng `events` + `tasks` -> `auto-plan` -> `confirm` -> `schedule/week` (`246ms`) |
-| API-IT-02 | TV1, TV2, TV3 | **Pass (5/5)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt đủ cả 5 nhánh biên và lỗi xếp lịch, gồm `confirm` 400/404/`reject` và 409 `CONFLICT` |
-| API-IT-03 | TV1, TV2, TV3 | **Pass (2/2)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt trọn Demo 2 (`missed-session` -> khung bù -> `confirm` 1 chạm idempotent) và `NO_MAKEUP_SLOT` |
+| API-IT-01 | TV1, TV2, TV3 | **Pass (1/1)** | 08/12/2026 | `20e5f17` | Nhi | `TC-143`: đạt trọn luồng `events` + `tasks` -> `auto-plan` -> `confirm` -> `schedule/week` |
+| API-IT-02 | TV1, TV2, TV3 | **Pass (7/7)** | 08/12/2026 | `20e5f17` | Nhi | Đạt đủ 5 nhánh biên và lỗi xếp lịch (`confirm` 400/404/`reject`, 409 `CONFLICT`), thêm `TC-95` (`replan` dời khung bị sự kiện mới giao, lịch tuần chỉ đổi sau `confirm`) và `TC-191` (khung `missed` không bị `replan` dời) |
+| API-IT-03 | TV1, TV2, TV3 | **Pass (2/2)** | 08/12/2026 | `20e5f17` | Nhi | `TC-144`: đạt trọn Demo 2 (`missed-session` -> đúng 2 khung bù ở hai ngày khác nhau -> `confirm` 1 chạm, khung bù còn lại bị xóa, chạm lặp idempotent) và `NO_MAKEUP_SLOT` |
 | API-IT-04 | TV1, TV2, TV4 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt trọn Demo 1 nhóm 5 thành viên nạp `.ics`, tìm giờ họp bảo vệ BR-02, gửi & phản hồi lời mời (`236ms`) |
 | API-IT-05 | TV1, TV4 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt phân quyền tổ chức họp và toàn bộ nhánh lỗi 400/403/409 (`129ms`) |
 | API-IT-06 | TV1, TV3, TV5 | **Pass (1/1)** | 30/11/2026 | `7ba7d6e` | Thư Q.A. | Đạt trọn luồng Kanban 3 cột, phân quyền giao/sửa/xóa thẻ và thống kê giờ học tuần (`165ms`) |
