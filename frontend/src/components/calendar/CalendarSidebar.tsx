@@ -164,9 +164,12 @@ export function CalendarSidebar({
                         >
                           <div
                             className={[
-                              'text-xs font-bold leading-tight text-brand-navy',
+                              'truncate text-xs font-bold leading-tight text-brand-navy',
                               task.isDone ? 'line-through opacity-70' : '',
-                            ].join(' ')}
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                            title={task.title}
                           >
                             {task.title}
                           </div>
@@ -230,6 +233,7 @@ export function CalendarSidebar({
                           </div>
                           <div className="mt-0.5 truncate text-xs text-brand-muted">
                             {style.label}
+                            {entry.item.needsReschedule ? ' · Cần xếp lại' : ''}
                             {entry.item.location ? ` · ${entry.item.location}` : ''}
                             {` · ${durationLabel}`}
                           </div>

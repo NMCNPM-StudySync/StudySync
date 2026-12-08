@@ -1052,6 +1052,7 @@ describe('CalendarPage', () => {
     });
     const overlapNotice = await screen.findByText(/Đã thêm sự kiện "Lịch học bù trùng giờ"/i);
     expect(overlapNotice).toBeInTheDocument();
+    expect(overlapNotice).toHaveClass('line-clamp-2', 'break-words');
     expect(overlapNotice.textContent).not.toMatch(/BR-01/i);
   });
 
@@ -1451,5 +1452,256 @@ describe('CalendarPage', () => {
     expect(screen.getByText('2 sự kiện')).toBeInTheDocument();
     expect(screen.getAllByText('Thi giữa kỳ Giải tích').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Hẹn bác sĩ định kỳ').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('TC-31 (BR-07): biên ngày và tuần 23:59 Chủ Nhật (16:59Z) vào tuần trước và 00:00 Thứ Hai (17:00Z) vào đầu tuần mới', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-02T03:00:00.000Z'));
+    tokenStorage.setAuth(
+      'mock-jwt-token',
+      { id: 'u1', email: 'kien@student.hcmus.edu.vn', displayName: 'Trung Kiên' },
+      '2026-11-09T03:00:00.000Z',
+    );
+
+    try {
+      const prevWeekStart = '2026-10-25T17:00:00.000Z';
+      const nextWeekStart = '2026-11-01T17:00:00.000Z';
+      const eventA = {
+        id: 'ev-sun-2359',
+        title: 'Nộp bài cuối tuần',
+        kind: 'other' as const,
+        startsAt: '2026-11-01T16:59:00.000Z', // 23:59 Chủ Nhật 01/11 giờ VN
+        endsAt: '2026-11-01T17:00:00.000Z', // 00:00 Thứ Hai 02/11 giờ VN
+        location: null,
+        notes: null,
+        source: 'manual' as const,
+        hasOverlap: false,
+      };
+      const eventB = {
+        id: 'ev-mon-0000',
+        title: 'Mở đầu tuần mới',
+        kind: 'class' as const,
+        startsAt: '2026-11-01T17:00:00.000Z', // 00:00 Thứ Hai 02/11 giờ VN
+        endsAt: '2026-11-01T18:00:00.000Z', // 01:00 Thứ Hai 02/11 giờ VN
+        location: null,
+        notes: null,
+        source: 'manual' as const,
+        hasOverlap: false,
+      };
+
+      globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        const isPrev = url.includes(encodeURIComponent(prevWeekStart));
+        const data: WeekScheduleData = isPrev
+          ? {
+              weekStart: prevWeekStart,
+              weekEnd: nextWeekStart,
+              fixedEvents: [eventA],
+              tasks: [],
+              studySlots: [],
+            }
+          : {
+              weekStart: nextWeekStart,
+              weekEnd: '2026-11-08T17:00:00.000Z',
+              fixedEvents: [eventB],
+              tasks: [],
+              studySlots: [],
+            };
+        return Promise.resolve(
+          new Response(JSON.stringify({ data }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      });
+
+      render(
+        <MemoryRouter>
+          <CalendarPage />
+        </MemoryRouter>,
+      );
+
+      // Tuần mới (02-08/11/2026): Sự kiện B (17:00Z) nằm ở cột Thứ Hai 02/11
+      const mondayCol = await screen.findByTestId('day-column-2026-11-02');
+      expect(mondayCol).toHaveTextContent('Mở đầu tuần mới');
+      expect(mondayCol).toHaveTextContent('00:00-01:00');
+      expect(mondayCol).not.toHaveTextContent('Nộp bài cuối tuần');
+
+      // Chuyển về Tuần trước (26/10-01/11/2026): Sự kiện A (16:59Z) nằm ở cột Chủ Nhật 01/11
+      fireEvent.click(screen.getByRole('button', { name: /Tuần trước/i }));
+      const sundayCol = await screen.findByTestId('day-column-2026-11-01');
+      expect(sundayCol).toHaveTextContent('Nộp bài cuối tuần');
+      expect(sundayCol).toHaveTextContent('23:59-00:00');
+      expect(sundayCol).not.toHaveTextContent('Mở đầu tuần mới');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('TC-97 (BR-01): hiển thị biểu tượng cảnh báo trùng lịch trên sự kiện cố định và nhãn "Cần xếp lại" trên khung giờ học', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const startMs = new Date(currentWeekStart).getTime();
+    const isoAtOffset = (dayOffset: number, hourVn: number, minuteVn = 0) =>
+      new Date(
+        startMs + dayOffset * 86400 * 1000 + hourVn * 3600 * 1000 + minuteVn * 60 * 1000,
+      ).toISOString();
+
+    const data: WeekScheduleData = {
+      weekStart: currentWeekStart,
+      weekEnd: shiftWeekStartIso(currentWeekStart, 1),
+      fixedEvents: [
+        {
+          id: 'ev-overlap-a',
+          title: 'Lớp Thực hành CNPM',
+          kind: 'class',
+          startsAt: isoAtOffset(0, 8, 0),
+          endsAt: isoAtOffset(0, 10, 0),
+          location: 'C42',
+          notes: null,
+          source: 'manual',
+          hasOverlap: true,
+        },
+        {
+          id: 'ev-overlap-b',
+          title: 'Thi giữa kỳ CNPM',
+          kind: 'exam',
+          startsAt: isoAtOffset(0, 9, 0),
+          endsAt: isoAtOffset(0, 11, 0),
+          location: 'Hội trường I',
+          notes: null,
+          source: 'manual',
+          hasOverlap: true,
+        },
+      ],
+      tasks: [],
+      studySlots: [
+        {
+          id: 'slot-reschedule',
+          taskId: 'task-1',
+          taskTitle: 'Ôn thi CSDL',
+          startsAt: isoAtOffset(2, 14, 0),
+          endsAt: isoAtOffset(2, 16, 0),
+          status: 'scheduled',
+          needsReschedule: true,
+        },
+      ],
+    };
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Lớp Thực hành CNPM').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Cảnh báo trùng lịch trên sự kiện cố định và dải trạng thái lưới
+    expect(screen.getAllByLabelText('Trùng giờ').length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getByText(
+        'Phát hiện sự kiện cố định trùng khung giờ: hệ thống vẫn lưu và hiển thị cạnh nhau kèm nhãn cảnh báo vàng.',
+      ),
+    ).toBeInTheDocument();
+
+    // Nhãn "Cần xếp lại" trên khung giờ học tương ứng
+    const wedColumn = screen.getByTestId(
+      `day-column-${getWeekDaysInVietnam(currentWeekStart)[2]!.dayKey}`,
+    );
+    expect(within(wedColumn).getByLabelText('Cần xếp lại')).toHaveTextContent('Cần xếp lại');
+
+    // Chuyển sang chế độ Theo buổi vẫn giữ nhãn Trùng và Cần xếp lại
+    fireEvent.click(screen.getByRole('button', { name: 'Theo buổi' }));
+    expect(screen.getAllByText('Cần xếp lại').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Trùng').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('TC-121 (BR-04 - TaskForm): chặn submit khi thiếu hạn chót và cho phép lưu kèm cảnh báo tiếng Việt khi hạn chót đã qua', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const sampleData = createSampleSchedule(currentWeekStart);
+
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (method === 'POST' && url.endsWith('/tasks')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: { id: 'task-past-1' },
+              warnings: [
+                {
+                  code: 'DEADLINE_PASSED',
+                  message: 'Hạn chót đã qua thời điểm hiện tại (BR-04)',
+                },
+              ],
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: sampleData }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+    globalThis.fetch = fetchMock;
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Nhập môn Công nghệ phần mềm').length).toBeGreaterThanOrEqual(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm việc' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Tên việc/i), {
+      target: { value: 'Nộp bài kiểm thử hạn cũ' },
+    });
+
+    // 1. Để trống hạn chót -> chặn submit, báo lỗi tại ô hạn chót
+    const deadlineInput = within(dialog).getByLabelText(/Hạn chót/i);
+    fireEvent.change(deadlineInput, { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm việc' }));
+
+    expect(
+      within(dialog).getByText(
+        'Hạn chót phải đúng định dạng dd/mm/yyyy · hh:mm theo giờ Việt Nam.',
+      ),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/tasks'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    // 2. Chọn hạn chót đã qua -> hiện cảnh báo tiếng Việt nhưng vẫn cho phép lưu
+    fireEvent.change(deadlineInput, { target: { value: '01/01/2020 · 10:00' } });
+    expect(within(dialog).getByText(/Hạn chót đã qua thời điểm hiện tại/i)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm việc' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/tasks'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+    const notice = await screen.findByText(/Đã thêm việc "Nộp bài kiểm thử hạn cũ" vào lịch\./i);
+    expect(notice).toHaveClass('line-clamp-2', 'break-words');
+    expect(notice).toHaveTextContent(/Hạn chót đã qua thời điểm hiện tại/i);
+    expect(notice.textContent).not.toMatch(/BR-04|DEADLINE_PASSED/i);
   });
 });

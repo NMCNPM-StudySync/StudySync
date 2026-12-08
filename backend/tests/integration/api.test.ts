@@ -279,6 +279,51 @@ describe('API-IT-02: các nhánh lỗi và biên của xếp lịch (TV2 + TV3)'
       [proposal.slots[0].id, proposal.slots[0].startsAt],
     ]);
   });
+
+  it('TC-191: khung missed bị sự kiện mới giao không bị replan dời (lọc ở listBusyByUser, CSDL thật)', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it02-replan-missed');
+    await createTask(u, { title: 'Ôn tập', dueAt: T.FRI_DUE, durationMinutes: 60 });
+    await createTask(u, { title: 'Ôn Xác suất', dueAt: T.FRI_DUE, durationMinutes: 60 });
+    const saved = (await planAndAccept(u)).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    expect(saved).toHaveLength(2);
+    const [missed, scheduled] = saved as [(typeof saved)[number], (typeof saved)[number]];
+
+    // Báo lỡ khung sớm hơn sau giờ bắt đầu của nó
+    freezeAt(addMinutes(missed.startsAt, 5));
+    expectStatus(await as(u).post('/api/scheduler/missed-session', { slotId: missed.id }), 200);
+
+    // Lùi giờ về trước cả hai khung để khung missed còn ở tương lai: nếu Repository không lọc
+    // missed thì engine sẽ coi nó là khung bị giao và đề xuất dời.
+    freezeAt(T.MON_0600_VN);
+    await createFixedEvent(u, 'Lịch thi đột xuất', {
+      startsAt: missed.startsAt,
+      endsAt: scheduled.endsAt,
+    });
+
+    const res = await as(u).post('/api/scheduler/replan', {});
+    expectStatus(res, 200);
+    const proposal = res.body.data.proposal;
+    expect(
+      proposal.slots.map((s: { replacesSlot: { id: string } | null }) => s.replacesSlot?.id),
+    ).toEqual([scheduled.id]);
+    expect(proposal.slots.map((s: { taskId: string }) => s.taskId)).not.toContain(missed.taskId);
+    expect(proposal.removedSlots.map((s: { id: string }) => s.id)).toEqual([scheduled.id]);
+
+    const confirm = await as(u).post('/api/scheduler/confirm', {
+      proposalId: proposal.id,
+      action: 'accept',
+    });
+    expectStatus(confirm, 200);
+    expect(confirm.body.data.removedSlotIds).toEqual([scheduled.id]);
+    const week = await getWeek(u, T.WEEK_START_UTC);
+    const kept = week.studySlots.find((s) => s.id === missed.id);
+    expect(kept).toMatchObject({
+      status: 'missed',
+      startsAt: missed.startsAt,
+      endsAt: missed.endsAt,
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -308,8 +353,9 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     const proposal = res.body.data.proposal;
     expect(proposal.kind).toBe('makeup');
     expect(proposal.status).toBe('pending');
-    expect(proposal.slots.length).toBeGreaterThanOrEqual(1);
-    expect(proposal.slots.length).toBeLessThanOrEqual(2);
+    // Hạn chót Thứ Sáu, cả tuần còn trống: luôn có đủ 2 khung bù ở hai ngày khác nhau (mục 5.1.8)
+    expect(proposal.slots).toHaveLength(2);
+    expect(vnDate(proposal.slots[0].startsAt)).not.toBe(vnDate(proposal.slots[1].startsAt));
     for (const slot of proposal.slots as Array<{ startsAt: string; endsAt: string }>) {
       for (const fixed of FIXED) expect(overlaps(slot, fixed)).toBe(false); // BR-01
       expect(slot.startsAt >= now).toBe(true);
@@ -357,9 +403,7 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     const byId = new Map(weekAfter.studySlots.map((s) => [s.id, s]));
     expect(byId.get(missed.id)?.status).toBe('missed');
     expect(byId.get(chosen.id)?.status).toBe('scheduled');
-    if (proposal.slots.length === 2) {
-      expect(byId.has(proposal.slots[1].id)).toBe(false); // khung bù còn lại bị xóa (BR-03)
-    }
+    expect(byId.has(proposal.slots[1].id)).toBe(false); // khung bù còn lại bị xóa (BR-03)
 
     // luồng lỗi: khung chưa đến giờ bắt đầu -> 400
     expectError(

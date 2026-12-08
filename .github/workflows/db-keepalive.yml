@@ -26,6 +26,7 @@ jobs:
         working-directory: backend
 
       - name: Run keepalive query
+        working-directory: backend
         run: |
           node -e "
           const { Pool } = require('pg');

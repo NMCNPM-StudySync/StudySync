@@ -313,13 +313,18 @@ export function GroupDetailPanel({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-heading text-xl font-bold text-brand-navy">{detail.name}</h2>
+        <div className="min-w-0 flex-1">
+          <h2
+            title={detail.name}
+            className="truncate font-heading text-xl font-bold text-brand-navy"
+          >
+            {detail.name}
+          </h2>
           <p className="text-xs text-brand-muted">
             Tạo ngày {toVietnamDateString(detail.createdAt)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           <Link to={`/groups/${encodeURIComponent(detail.id)}/meetings`} className={linkClass}>
             Giờ chung
           </Link>
