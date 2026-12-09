@@ -1,0 +1,19 @@
+{
+  "name": "studysync-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bộ kiểm thử End-to-End Playwright cho 2 kịch bản Demo StudySync (E2E-01, E2E-02)",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
+    "dotenv": "^18.0.9",
+    "pg": "^8.23.1",
+    "typescript": "^5.9.3"
+  }
+}

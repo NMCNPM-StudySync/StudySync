@@ -726,4 +726,75 @@ describe('nhắc việc (U035)', () => {
     job.stop();
     expect(calls).toBe(1);
   });
+  it('TC-169: hai lượt dispatchDue đồng thời chỉ gửi mỗi mốc đúng 1 lần nhờ SKIP LOCKED', async () => {
+    // Mô phỏng hai transaction song song chia sẻ bảng reminders với hành vi FOR UPDATE OF r SKIP LOCKED
+    const pending = new Set(['rem-1', 'rem-2', 'rem-3']);
+    const locked = new Set<string>();
+    const sent: string[] = [];
+    let releaseFirstTx!: () => void;
+    let firstLocked!: () => void;
+    const firstLockedPromise = new Promise<void>((r) => {
+      firstLocked = r;
+    });
+    const firstHoldPromise = new Promise<void>((r) => {
+      releaseFirstTx = r;
+    });
+    let txSeq = 0;
+
+    const repo = {
+      lockDueBatch: async (_now: Date, limit: number) => {
+        const claimed = [...pending].filter((id) => !locked.has(id)).slice(0, limit);
+        for (const id of claimed) locked.add(id);
+        return claimed;
+      },
+      markSentBatch: async (ids: string[]) => {
+        if (ids.length > 0 && txSeq === 1) {
+          firstLocked();
+          await firstHoldPromise;
+        }
+        for (const id of ids) {
+          pending.delete(id);
+          locked.delete(id);
+          sent.push(id);
+        }
+        return ids.length;
+      },
+    };
+    const svc = new ReminderService({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      reminders: repo as any,
+      db,
+      runTransaction: async (fn) => {
+        txSeq += 1;
+        return fn(db);
+      },
+      clock: () => NOW,
+    });
+
+    const first = svc.dispatchDue(NOW);
+    await firstLockedPromise;
+    // Lượt thứ hai chạy trong lúc lượt đầu đang giữ khóa dòng -> SKIP LOCKED bỏ qua toàn bộ dòng đang khóa
+    const second = svc.dispatchDue(NOW);
+    expect(await second).toBe(0);
+    releaseFirstTx();
+    expect(await first).toBe(3);
+    expect(sent).toEqual(['rem-1', 'rem-2', 'rem-3']);
+  });
+  it('TC-169: ReminderRepository.lockDueBatch dùng truy vấn FOR UPDATE OF r SKIP LOCKED', async () => {
+    const { ReminderRepository } = await import('../src/modules/meetings/reminder.repository');
+    let capturedSql = '';
+    const mockDb = {
+      query: async (sql: string) => {
+        capturedSql = sql;
+        return { rows: [{ id: 'rem-1' }], rowCount: 1 };
+      },
+    };
+    const ids = await new ReminderRepository().lockDueBatch(
+      NOW,
+      500,
+      mockDb as unknown as Queryable,
+    );
+    expect(ids).toEqual(['rem-1']);
+    expect(capturedSql).toMatch(/FOR\s+UPDATE\s+OF\s+r\s+SKIP\s+LOCKED/i);
+  });
 });

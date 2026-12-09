@@ -2,7 +2,7 @@ import { Client } from 'pg';
 import { cleanupTestData, closeTestPool } from './helpers/db';
 import { resolveTestDatabase } from './helpers/safety';
 
-// Đủ toàn bộ 14 bảng theo migration init-tv1-tables + create-remaining-tables.
+// Đủ toàn bộ 15 bảng theo migration init-tv1-tables + create-remaining-tables + create-notifications-table.
 const REQUIRED_TABLES = [
   'users',
   'groups',
@@ -18,13 +18,14 @@ const REQUIRED_TABLES = [
   'meeting_invitations',
   'reminders',
   'kanban_cards',
+  'notifications',
 ];
 
 /**
  * Chạy 1 lần trước toàn bộ integration test:
  * 1. Kiểm tra TEST_DATABASE_URL an toàn (localhost, tên *_test, khác DATABASE_URL).
  * 2. Kết nối thật (ssl: false cho Postgres cục bộ) và xác nhận current_database() kết thúc bằng "_test".
- * 3. Xác nhận đã chạy đủ migration (14 bảng); dọn dữ liệu test còn sót của lần chạy trước.
+ * 3. Xác nhận đã chạy đủ migration (15 bảng); dọn dữ liệu test còn sót của lần chạy trước.
  */
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const info = resolveTestDatabase();
