@@ -100,9 +100,9 @@ Hoạt động kiểm thử cho một bản phát hành được coi là hoàn t
 
 Lỗi phát hiện khi kiểm thử được tạo GitHub Issue nhãn `bug`, ghi rõ môi trường, các bước tái hiện, kết quả mong đợi, kết quả thực tế, mức độ lỗi (Blocker, High, Normal, Low), mã test case và mã quy định nghiệp vụ liên quan.
 
-### Tình trạng thực hiện (chốt đợt kiểm thử TV4 & E2E Demo ngày 07/12/2026)
+### Tình trạng thực hiện (chốt số liệu ngày 09/12/2026)
 
-- **Tab Test case (Google Sheets):** 193 test case (`TC-01` đến `TC-193`), gồm **167 Đạt (86,5%)**, **0 Không đạt**, **3 Hoãn** (`TC-06`, `TC-28`, `TC-83` – *Hoãn theo phạm vi US-16 (Could)*) và **23 Chưa chạy** ngoài phạm vi chốt `#214` (19 ca chi tiết TV2, 3 ca chi tiết TV3, 1 ca kiểm tra mắt trình duyệt `TC-56` TV5 đã đạt 100% RTL; **0 ca mức Blocker**). Riêng TV4 đạt **24/24 (100%)**, TV1 đạt **13/13 (100%)**, 29 ca cốt lõi Mục 2.1 đạt **28/29** (`TC-56` đã đạt toàn bộ RTL).
+- **Tab Test case (Google Sheets):** 193 test case (`TC-01` đến `TC-193`), gồm **189 Đạt (97,9% tổng số ca; 99,5% trên 190 ca trong phạm vi thực thi)**, **0 Không đạt**, **3 Hoãn (US-16 Could)** (`TC-06`, `TC-28`, `TC-83` – *Hoãn theo phạm vi US-16 (Could)*) và **1 Chưa chạy** (`TC-56` TV5, mức `Low`, đã đạt 100% kiểm thử tự động RTL, chỉ chờ soát mắt dấu `"..."` trên trình duyệt). Toàn bộ **21/21 ca mức Blocker (100%)** và **150/150 ca mức High (100%)** đều đã đạt; TV1 (`13/13`), TV2 trong phạm vi (`86/86`), TV3 (`56/56`) và TV4 (`24/24`) đều đạt **100%**; 29 ca cốt lõi Mục 2.1 đạt **28/29** (`TC-56` đã đạt toàn bộ RTL).
 - **Unit Test backend (`npm test`):** **31/31 tệp — 724/724 test Pass** (gồm bộ TV4 101/101 test Pass, ca kiểm tra khóa đồng thời `ReminderJob` / `FOR UPDATE OF r SKIP LOCKED`, bộ TV1 từ `#211` và bộ TV3 từ `#212`).
 - **Frontend UI Test (`npm test`):** **30/30 tệp — 433/433 test Pass** (gồm bộ TV5 PR `#248`, bộ TV3 PR `#249` và `MeetingsPage.test.tsx` 16/16 test Pass với ca kiểm tra bảo mật giao diện `TC-106` BR-02).
 - **Integration Test backend (`npm run test:integration`, PostgreSQL 16 `studysync_test`):** **2/2 tệp — 44/44 test Pass (100%)**, gồm `api.test.ts` (33/33 Pass, trọn bộ `API-IT-01` đến `API-IT-10` gồm cả 8/8 ca `API-IT-08` TV1 từ `#211`, 7/7 ca `API-IT-02` với `TC-95` và `TC-191` từ `#212`) và `tv4-core.test.ts` (11/11 Pass cho `TC-13`, `TC-64`, `TC-65`, `TC-81`, `TC-169`).
@@ -141,18 +141,18 @@ Cập nhật lại % đóng góp từ tab Đóng góp ngay trước khi nộp M5
 
 Bảng 2.1 liệt kê 29 test case cốt lõi gồm 21 kịch bản nhãn `[Scenario]` trên Sheets (19 kịch bản `[Scenario - Unit]`, `[Scenario - API]` và 2 kịch bản End-to-End `[Scenario - Playwright]`) cùng 8 ca biên, giao diện và xử lý đồng thời cho BR-05 đến BR-08 và module TV4.
 
-**Bảng 2.1a: Thống kê tổng hợp 193 test case trên tab Test case (chốt ngày 07/12/2026)**
+**Bảng 2.1a: Thống kê tổng hợp 193 test case trên tab Test case (chốt ngày 09/12/2026)**
 
-| **Module** | **Tổng số ca** | **Đạt** | **Không đạt** | **Hoãn (US-16 Could)** | **Chưa chạy ngoài phạm vi #214** | **Tỉ lệ Đạt** |
+| **Module** | **Tổng số ca** | **Đạt** | **Không đạt** | **Hoãn (US-16 Could)** | **Chưa chạy** | **Tỉ lệ Đạt** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | TV1 (Xác thực, Nhóm, Hồ sơ) | 13 | 13 | 0 | 0 | 0 | 100,0% |
-| TV2 (Lịch cố định, Việc cần làm, Nạp tệp) | 89 | 67 | 0 | 3 | 19 | 75,3% |
-| TV3 (Xếp lịch tự động, Bù & Tái xếp lịch) | 56 | 53 | 0 | 0 | 3 | 94,6% |
+| TV2 (Lịch cố định, Việc cần làm, Nạp tệp) | 89 | 86 | 0 | 3 | 0 | 96,6% |
+| TV3 (Xếp lịch tự động, Bù & Tái xếp lịch) | 56 | 56 | 0 | 0 | 0 | 100,0% |
 | TV4 (Họp nhóm, Lời mời, Nhắc việc, E2E-01) | 24 | 24 | 0 | 0 | 0 | 100,0% |
 | TV5 (Kanban 3 cột, Thống kê tuần) | 11 | 10 | 0 | 0 | 1 | 90,9% |
-| **Tổng cộng** | **193** | **167** | **0** | **3** | **23** | **86,5%** |
+| **Tổng cộng** | **193** | **189** | **0** | **3** | **1** | **97,9%** |
 
-*Ghi chú phạm vi:* 3 ca `TC-06`, `TC-28`, `TC-83` được đánh dấu **Hoãn** (*Hoãn theo phạm vi US-16 (Could)*). Trong 23 ca chưa chạy ngoài phạm vi chốt `#214` không có ca mức Blocker nào (19 ca mức High, 3 ca mức Normal, 1 ca mức Low là `TC-56` đã đạt 100% RTL, chỉ chờ soát hiển thị dấu `...` bằng mắt trên trình duyệt).
+*Ghi chú phạm vi:* 3 ca `TC-06`, `TC-28`, `TC-83` (đều mức `Normal`) được đánh dấu **Hoãn (US-16 Could)** (*Hoãn theo phạm vi US-16 (Could)*); tính trên 190 ca trong phạm vi thực thi, tỉ lệ đạt là **189/190 (99,5%)**. Duy nhất 1 ca ở trạng thái Chưa chạy là `TC-56` (TV5, mức `Low`, đã đạt 100% kiểm thử tự động RTL, chỉ chờ soát hiển thị dấu `"..."` bằng mắt trên trình duyệt). Toàn bộ **21/21 ca Blocker** và **150/150 ca High** đều đạt **100%**.
 
 **Bảng 2.1b: Thống kê lỗi phát hiện và trạng thái xử lý theo mức độ**
 
