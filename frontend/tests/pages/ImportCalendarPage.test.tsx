@@ -505,7 +505,7 @@ describe('ImportCalendarPage', () => {
           JSON.stringify({
             error: {
               code: 'FILE_INVALID',
-              message: 'Tệp lịch không chứa bất kỳ sự kiện nào (BR-06)',
+              message: 'Tệp không chứa sự kiện nào để nạp',
               totalErrors: 1,
             },
           }),
@@ -540,7 +540,7 @@ describe('ImportCalendarPage', () => {
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Tệp lịch không chứa bất kỳ sự kiện nào');
+      expect(screen.getByRole('alert')).toHaveTextContent('Tệp không chứa sự kiện nào để nạp');
     });
     expect(screen.getByText('Tệp bị từ chối')).toBeInTheDocument();
     expect(screen.queryByText('1 lỗi')).not.toBeInTheDocument();
