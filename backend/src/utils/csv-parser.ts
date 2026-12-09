@@ -452,7 +452,7 @@ export class CsvParser {
       if (!startTimeRaw || !endTimeRaw) {
         addError(
           physLine,
-          `Dòng ${physLine}: Sự kiện cả ngày không được hỗ trợ để xếp lịch. Vui lòng bổ sung giờ bắt đầu - kết thúc cụ thể`,
+          `Dòng ${physLine}: Thiếu giá trị bắt buộc ở cột Giờ bắt đầu hoặc Giờ kết thúc`,
         );
         continue;
       }

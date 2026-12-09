@@ -95,7 +95,7 @@ function parseUtcDate(value: unknown, fieldName: string): Date {
   }
 
   if (typeof value !== 'string') {
-    throw new ValidationError(`Trường ${fieldName} phải là chuỗi thời gian ISO 8601 UTC (BR-07)`, [
+    throw new ValidationError(`Trường ${fieldName} phải là chuỗi thời gian ISO 8601 UTC`, [
       { field: fieldName, issue: 'phải là chuỗi thời gian' },
     ]);
   }
@@ -104,7 +104,7 @@ function parseUtcDate(value: unknown, fieldName: string): Date {
   const ISO_UTC_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
   if (!ISO_UTC_REGEX.test(value)) {
     throw new ValidationError(
-      `Trường ${fieldName} phải theo định dạng ISO 8601 UTC có hậu tố 'Z' (BR-07)`,
+      `Trường ${fieldName} phải theo định dạng ISO 8601 UTC có hậu tố 'Z'`,
       [{ field: fieldName, issue: 'phải theo chuẩn ISO 8601 UTC kết thúc bằng Z' }],
     );
   }
@@ -211,12 +211,12 @@ export class FixedEventService {
     const valTitle = validateFixedEventTitle(input.title);
     if (!valTitle.isValid) {
       if (valTitle.error === 'EMPTY_NAME') {
-        throw new ValidationError('Tên sự kiện không được để trống (BR-08)', [
+        throw new ValidationError('Tên sự kiện không được để trống', [
           { field: 'title', issue: 'không được để trống' },
         ]);
       }
       if (valTitle.error === 'NAME_TOO_LONG') {
-        throw new ValidationError('Tên sự kiện không được vượt quá 200 ký tự (BR-08)', [
+        throw new ValidationError('Tên sự kiện không được vượt quá 200 ký tự', [
           { field: 'title', issue: 'vượt quá 200 ký tự' },
         ]);
       }
@@ -240,7 +240,7 @@ export class FixedEventService {
 
     // 4. Ràng buộc logic thời gian: DTEND > DTSTART (BR-01, BR-06)
     if (endsAt.getTime() <= startsAt.getTime()) {
-      throw new ValidationError('Thời gian kết thúc phải sau thời gian bắt đầu (BR-01, BR-06)', [
+      throw new ValidationError('Thời gian kết thúc phải sau thời gian bắt đầu', [
         { field: 'endsAt', issue: 'phải sau startsAt' },
       ]);
     }
@@ -331,12 +331,12 @@ export class FixedEventService {
       const valTitle = validateFixedEventTitle(input.title);
       if (!valTitle.isValid) {
         if (valTitle.error === 'EMPTY_NAME') {
-          throw new ValidationError('Tên sự kiện không được để trống (BR-08)', [
+          throw new ValidationError('Tên sự kiện không được để trống', [
             { field: 'title', issue: 'không được để trống' },
           ]);
         }
         if (valTitle.error === 'NAME_TOO_LONG') {
-          throw new ValidationError('Tên sự kiện không được vượt quá 200 ký tự (BR-08)', [
+          throw new ValidationError('Tên sự kiện không được vượt quá 200 ký tự', [
             { field: 'title', issue: 'vượt quá 200 ký tự' },
           ]);
         }
@@ -363,7 +363,7 @@ export class FixedEventService {
       input.endsAt !== undefined ? parseUtcDate(input.endsAt, 'endsAt') : existing.endsAt;
 
     if (endsAt.getTime() <= startsAt.getTime()) {
-      throw new ValidationError('Thời gian kết thúc phải sau thời gian bắt đầu (BR-01, BR-06)', [
+      throw new ValidationError('Thời gian kết thúc phải sau thời gian bắt đầu', [
         { field: 'endsAt', issue: 'phải sau startsAt' },
       ]);
     }
