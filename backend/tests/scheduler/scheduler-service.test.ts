@@ -498,6 +498,18 @@ describe('SchedulerService.confirm (US-18, US-20, BR-03)', () => {
     expect(store.state.slots.map((s) => s.status)).toEqual(['scheduled']);
   });
 
+  it('accept lượt nhiều khung: ghi trạng thái mọi khung bằng một lần gọi, không ghi từng khung', async () => {
+    store.addTask({ id: TASK, userId: USER, durationMinutes: 240 });
+    store.addTask({ id: TASK2, userId: USER, durationMinutes: 120 });
+    const proposal = (await service('2026-11-23 06:00').autoPlan(USER)).data.proposal!;
+    expect(proposal.slots.length).toBeGreaterThanOrEqual(3);
+
+    await service('2026-11-23 06:30').confirm(USER, { proposalId: proposal.id, action: 'accept' });
+
+    expect(store.queries).toEqual({ updateStatus: 0, updateStatuses: 1 });
+    expect(store.state.slots.map((s) => s.status)).toEqual(proposal.slots.map(() => 'scheduled'));
+  });
+
   it('TC-TV3-36: bấm Chấp nhận hai lần -> 200 với đúng kết quả lần đầu, không nhân đôi khung', async () => {
     const proposalId = await planOneSlot();
     const first = await service('2026-11-23 06:30').confirm(USER, { proposalId, action: 'accept' });
@@ -897,6 +909,43 @@ describe('SchedulerService.replan (U023, US-21, BR-01, BR-03)', () => {
     await expect(service(NOW).replan(USER)).rejects.toThrow('lỗi ghi');
     expect(store.proposal(OLD_PROPOSAL)?.status).toBe('pending');
     expect(store.state.proposals).toHaveLength(1);
+  });
+});
+
+describe('Khóa xếp lịch theo sinh viên (Issue #251)', () => {
+  // Hai yêu cầu đồng thời của cùng người phải chạy lần lượt: nếu đọc trước khi khóa, yêu cầu sau
+  // tính trên lịch cũ (khung vừa xác nhận chưa thấy) hoặc chèn lượt pending thứ hai (lỗi 500).
+  it('auto-plan, confirm, replan và báo lỡ khóa đúng một lần, trước mọi lần đọc hay khóa dòng', async () => {
+    const lock = `lock:planning:${USER}`;
+    store.addTask({ id: TASK, userId: USER, durationMinutes: 120 });
+    store.addSlot({
+      id: SLOT,
+      userId: USER,
+      taskId: TASK,
+      ...range('2026-11-23', '07:00', '08:00'),
+    });
+    const expectLockedFirst = () => {
+      expect(store.events[0]).toBe(lock);
+      expect(store.events.filter((e) => e === lock)).toHaveLength(1);
+      store.events = [];
+    };
+
+    const proposal = (await service('2026-11-23 06:00').autoPlan(USER)).data.proposal!;
+    expectLockedFirst();
+    await service('2026-11-23 06:30').confirm(USER, { proposalId: proposal.id, action: 'accept' });
+    expectLockedFirst();
+    await service('2026-11-23 06:40').replan(USER);
+    expectLockedFirst();
+    await service('2026-11-23 07:05').reportMissed(USER, SLOT);
+    expectLockedFirst();
+  });
+
+  it('lỗi giữa chừng vẫn đi qua runTransaction nên khóa được nhả cùng ROLLBACK', async () => {
+    await expect(service('2026-11-23 06:00').reportMissed(USER, SLOT)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(store.events).toEqual([`lock:planning:${USER}`, 'lock:slot']);
+    expect(store.transactions).toEqual({ committed: 0, rolledBack: 1 });
   });
 });
 

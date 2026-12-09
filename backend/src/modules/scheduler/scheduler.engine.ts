@@ -108,6 +108,17 @@ interface PendingTask {
   required: number;
 }
 
+/** Slack của một hạn chót T trước khi đặt khung, kèm số liệu để tính lại nhanh (mục 5.1.5). */
+interface DeadlineSlack {
+  deadline: number;
+  /** Slack(T) = Cap(T) − Dem(T). */
+  slack: number;
+  /** Số phút trống trong [t0, T) theo từng ngày giờ Việt Nam. */
+  freeByDay: Map<number, number>;
+  /** Số việc khác việc đang xếp có cùng hạn chót T và còn phần thiếu. */
+  others: number;
+}
+
 export class SchedulerEngine {
   private readonly stepMs: number;
 
@@ -266,18 +277,14 @@ export class SchedulerEngine {
         const left = rem.get(taskId) ?? 0;
         const target = Math.min(cfg.maxSlotMinutes, left);
         const minLen = Math.min(cfg.minPartMinutes, left);
-        const before = this.slackAll(pending, free, used, rem, t0, end);
+        const before = this.slackAll(pending, free, used, rem, t0, end, taskId);
 
         let best: { start: number; minutes: number } | null = null;
         outer: for (const span of free) {
           for (let s = span.start; s + this.stepMs <= span.end; s += this.stepMs) {
             const minutes = this.maxLength(s, span, current.deadline, target, used, own);
             if (minutes < minLen) continue;
-            if (
-              !this.keepsDeadlines(before, pending, free, used, rem, t0, end, taskId, s, minutes)
-            ) {
-              continue;
-            }
+            if (!this.keepsDeadlines(before, used, current, left, s, minutes)) continue;
             if (minutes === target) {
               best = { start: s, minutes };
               break outer;
@@ -558,6 +565,7 @@ export class SchedulerEngine {
 
   /**
    * Slack(T) = Cap(T) − Dem(T) cho mọi hạn chót T ≤ end của việc còn rem > 0 (mục 5.1.5).
+   * Tính một lần trước mỗi lần tìm vị trí; keepsDeadlines dùng lại số liệu này cho từng vị trí.
    */
   private slackAll(
     pending: readonly PendingTask[],
@@ -566,17 +574,14 @@ export class SchedulerEngine {
     rem: Map<string, number>,
     t0: number,
     end: number,
-  ): Map<number, number> {
-    const deadlines = [
-      ...new Set(
-        pending
-          .filter((p) => (rem.get(p.task.id) ?? 0) > 0 && p.task.dueAt.getTime() <= end)
-          .map((p) => p.deadline),
-      ),
-    ].sort((a, b) => a - b);
+    currentId: string,
+  ): DeadlineSlack[] {
+    const open = pending.filter(
+      (p) => (rem.get(p.task.id) ?? 0) > 0 && p.task.dueAt.getTime() <= end,
+    );
+    const deadlines = [...new Set(open.map((p) => p.deadline))].sort((a, b) => a - b);
 
-    const slack = new Map<number, number>();
-    for (const T of deadlines) {
+    return deadlines.map((T) => {
       const freeByDay = new Map<number, number>();
       for (const span of free) {
         const start = Math.max(span.start, t0);
@@ -593,36 +598,42 @@ export class SchedulerEngine {
       for (const p of pending) {
         if (p.deadline <= T) dem += rem.get(p.task.id) ?? 0;
       }
-      slack.set(T, cap - dem);
-    }
-    return slack;
+      const others = open.filter((p) => p.deadline === T && p.task.id !== currentId).length;
+      return { deadline: T, slack: cap - dem, freeByDay, others };
+    });
   }
 
-  /** Phép kiểm tra gộp theo hạn chót (mục 5.1.5, keepsDeadlines ở mục 5.1.7). */
+  /**
+   * Phép kiểm tra gộp theo hạn chót (mục 5.1.5, keepsDeadlines ở mục 5.1.7).
+   *
+   * Đặt khung [s, s + ℓ) chỉ đổi Cap(T) ở đúng ngày của s (bớt phần trống trước T và bớt ℓ phút
+   * của giới hạn ngày) và chỉ đổi Dem(T) ở các T không sớm hơn hạn chót của việc đang xếp. Vì vậy
+   * Slack sau khi đặt tính được từ Slack trước khi đặt trong O(K), không phải dựng lại khoảng trống
+   * cho từng vị trí. Kết quả giống hệt cách tính lại toàn bộ ở mã giả mục 5.1.7.
+   */
   private keepsDeadlines(
-    before: Map<number, number>,
-    pending: readonly PendingTask[],
-    free: readonly Span[],
+    before: readonly DeadlineSlack[],
     used: Map<number, number>,
-    rem: Map<string, number>,
-    t0: number,
-    end: number,
-    taskId: string,
+    current: PendingTask,
+    left: number,
     s: number,
     minutes: number,
   ): boolean {
-    if (before.size === 0) return true;
-    const slot: Span = { start: s, end: s + minutes * MS_PER_MINUTE };
-    const free2 = subtractSpans(free, slot);
-    const used2 = new Map(used);
     const day = this.dayOf(s);
-    used2.set(day, (used2.get(day) ?? 0) + minutes);
-    const rem2 = new Map(rem);
-    rem2.set(taskId, (rem2.get(taskId) ?? 0) - minutes);
-    const after = this.slackAll(pending, free2, used2, rem2, t0, end);
-    for (const [T, value] of before) {
-      if (value < 0) continue;
-      if ((after.get(T) ?? 0) < 0) return false;
+    const room = this.config.maxDailyMinutes - (used.get(day) ?? 0);
+    const slotEnd = s + minutes * MS_PER_MINUTE;
+    for (const d of before) {
+      // Hạn chót đã thiếu chỗ từ đầu không chặn vị trí nào.
+      if (d.slack < 0) continue;
+      // Việc đang xếp đủ phần thiếu và là việc duy nhất có hạn chót T: T không còn cần kiểm tra.
+      if (d.deadline === current.deadline && d.others === 0 && left - minutes <= 0) continue;
+
+      const taken = Math.max(0, Math.min(slotEnd, d.deadline) - s) / MS_PER_MINUTE;
+      const freeOfDay = d.freeByDay.get(day) ?? 0;
+      const capBefore = Math.max(0, Math.min(freeOfDay, room));
+      const capAfter = Math.max(0, Math.min(freeOfDay - taken, room - minutes));
+      const demandDrop = current.deadline <= d.deadline ? minutes : 0;
+      if (d.slack - capBefore + capAfter + demandDrop < 0) return false;
     }
     return true;
   }

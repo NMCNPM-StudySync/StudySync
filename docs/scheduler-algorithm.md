@@ -1,6 +1,6 @@
 # Thiết kế giải thuật xếp lịch TV3
 
-Trạng thái: Chờ review · Người viết: Nhi · Người review: Hưng · Issue: #112 · Cập nhật: 21/11/2026 (sửa theo review của Hưng)
+Trạng thái: Chờ review · Người viết: Nhi · Người review: Hưng · Issue: #112 · Cập nhật: 21/11/2026 (sửa theo review của Hưng); 08/12/2026 (mục 4.3.3, khóa xếp lịch theo sinh viên; mục 5.1.10, đo và tối ưu phép kiểm tra gộp theo hạn chót; Issue #251)
 
 Tài liệu này là bản trong repo của mục 4.3 (phần 4.3.1 đến 4.3.4) và mục 5.1, 5.3 (bảng TV3) của báo cáo M3. Số hình và số bảng giữ đúng như trong báo cáo để hai nơi tra chéo được. Thiết kế dựa trên `docs/api.md` (vùng TV3), `docs/data-dictionary.md` (vùng TV3), `docs/architecture.md` (Hình 6, Hình 11) và thư viện `backend/src/utils/interval.ts`. Đây là đặc tả cho Issue #119 (cài đặt `SchedulerEngine` và `SchedulerService`).
 
@@ -92,6 +92,8 @@ Báo lỡ (`reportMissed`, U022):
 Xác nhận (`confirm`): không tính lại khung mà chỉ kiểm tra lại. Sau khi khóa lượt đề xuất, Service nạp lại sự kiện cố định và khung `scheduled`, `studied` hiện có. Với mỗi khung của lượt (hoặc khung được chạm với lượt `makeup`): `startsAt <= now` thì lượt thành `outdated`, trả 409 `proposal_expired`; `hasOverlap` với một khoảng bận (trừ khung cũ mà chính lượt sẽ gỡ), hoặc khung cũ cần dời đã bắt đầu hay đã "Đã học", thì lượt thành `outdated`, trả 409 `schedule_changed`. Hai bước ghi tiếp theo đúng bảng "Giao dịch TV3 nhiều bảng" của từ điển dữ liệu.
 
 Tái xếp (`replan`, U023): Service nạp như `autoPlan`, thêm việc mới nếu có `taskId`, rồi gọi `SchedulerEngine.planReplan` (mục 5.1.9). Không có khung bị ảnh hưởng và không có việc mới: trả `data.proposal = null`, không tạo lượt.
+
+Yêu cầu đồng thời của cùng một sinh viên (Issue #251, 08/12/2026, bổ sung sau báo cáo M3): `autoPlan`, `replan`, `reportMissed` và `confirm` mở transaction rồi gọi `ScheduleProposalRepository.lockPlanning` (`pg_advisory_xact_lock`) trước khi đọc dữ liệu, nên các yêu cầu này chạy lần lượt theo từng người. Phép thử trên PostgreSQL thật trước khi thêm khóa cho thấy hai lỗi. Thứ nhất, năm lần `auto-plan` gửi cùng lúc có lần trả 500 do vi phạm `uq_schedule_proposals_user_id_pending`. Thứ hai, khi `confirm` và `auto-plan` chạy cùng lúc, lượt mới được tính trên lịch cũ nên đề xuất đúng khung vừa được xếp. Có khóa thì yêu cầu sau đọc được kết quả của yêu cầu trước: năm lần `auto-plan` đều trả 200, chỉ lượt cuối còn `pending`, xác nhận các lượt kia trả 409 `proposal_closed` như mọi lượt đã bị thay; khung của lượt mới không đè khung vừa xếp. `markCompleted` không lấy khóa này vì chỉ đổi `scheduled` sang `studied`, cả hai đều là khoảng bận khi xếp.
 
 ### 4.3.4 Truy vết
 
@@ -431,7 +433,7 @@ Bảng 5.1c: Độ phức tạp của các bước
 | :-- | :-- | :-- |
 | Dựng W, gộp khoảng bận, lấy phần bù (mục 5.1.3) | O(m log m) do `mergeIntervals` sắp; O(m) nếu CSDL trả theo `starts_at` | O(m) |
 | Tính R và sắp việc (mục 5.1.4, 5.1.5) | O(n log n + m) | O(n) |
-| Đặt khung (mục 5.1.6), bản cài đặt đề xuất | O((S + n) · P · (G + K)) | O(n + G) |
+| Đặt khung (mục 5.1.6), bản cài đặt đề xuất (bản cài đặt hiện tại: xem cuối mục này) | O((S + n) · P · (G + K)) | O(n + G) |
 | `planSlots` tổng cộng | O(m log m + n log n + (S + n) · P · (G + K)) | O(n + m) |
 | `findMakeupSlots` | O(m log m + G + P) | O(m) |
 | `planReplan` | O(c) lần `planSlots`, c là số khung ứng viên bị nhả (c ≤ S) | O(n + m) |
@@ -445,6 +447,19 @@ Cận dưới. Bài toán cần ít nhất Ω(m log m + n log n) phép so sánh:
 - Việc có hạn chót sau phạm vi 7 ngày không vào phép kiểm tra, nên K thường nhỏ hơn n nhiều.
 
 Nếu phép đo ở Issue #119 cho thấy chậm, có thể thay việc tính lại Slack bằng cập nhật theo đoạn: đặt một khung làm Cap giảm đúng ℓ với mọi T sau ngày của khung (khung dùng đồng thời ℓ phút trống và ℓ phút của giới hạn ngày), nên với cây phân đoạn mỗi lần kiểm tra còn O(log K) trong trường hợp mọi Slack đều không âm (đủ chỗ cho mọi việc). Trường hợp có Slack âm từ đầu thì vẫn phải duyệt các hạn chót. Nhóm chọn cài bản mảng ở bảng trên vì dễ đọc và dễ test hơn.
+
+Đo và tối ưu sau khi cài đặt (Issue #251, 08/12/2026, phần này bổ sung sau báo cáo M3). Bản cài đặt ở Issue #119 tính lại toàn bộ Slack ở từng mốc thử: trừ khung khỏi Free, chép `used`, `rem` rồi gọi lại `slackAll`, nên mỗi mốc tốn O(K · (G + n)) thay vì O(G + K) như bảng trên. Bản hiện tại không dựng lại Free mà tính Slack sau khi đặt từ Slack trước khi đặt. Đặt khung `[s, s + ℓ)` ở ngày d chỉ làm đổi phần đóng góp của ngày d vào Cap(T): bớt phần trống của khung nằm trước T và bớt ℓ phút của giới hạn ngày. Dem(T) chỉ giảm ℓ ở các T không sớm hơn hạn chót của việc đang xếp. `slackAll` lưu thêm số phút trống trước T của từng ngày, nhờ đó mỗi mốc thử còn O(K). Hạn chót T mà chỉ còn việc đang xếp và việc này vừa đủ phần thiếu thì không kiểm tra, đúng như `after.get(T) ?? 0` trong mã giả. Thời gian đặt khung còn O((S + n) · K · (G + n + P)).
+
+Bảng 5.1c1: Thời gian chạy `planSlots` trước và sau khi tối ưu (một lần đo trên máy của nhóm, Node 24)
+
+| Bộ dữ liệu | Trước | Sau |
+| :-- | --: | --: |
+| Tuần dày: 46 sự kiện cố định (mỗi ngày 2 lớp, 1 ca làm, sự kiện lệch lưới), 50 việc | 40 ms | 4 ms |
+| Lịch bất lợi, không có sự kiện cố định, mỗi việc 30 phút, hạn chót rải đều trong 7 ngày, việc hạn muộn có độ ưu tiên cao hơn: 50 việc (tổng bằng 89% sức chứa 7 ngày × 240 phút) | 223 ms | 9 ms |
+| Như trên, 80 việc (vượt sức chứa) | 670 ms | 16 ms |
+| Như trên, 120 việc (vượt sức chứa) | 1.530 ms | 40 ms |
+
+Kết quả đặt khung không đổi. Nhóm chạy hai bản cài đặt trên cùng đầu vào và so sánh toàn bộ kết quả: 6.000 bộ dữ liệu ngẫu nhiên cho `planSlots`, 6.000 bộ cho `planReplan` và 72 bộ dữ liệu bất lợi, không có khác biệt nào. Bộ test của Engine (gồm `TC-TV3-11`, `TC-TV3-12` kiểm phép kiểm tra gộp theo hạn chót) vẫn đạt.
 
 ### 5.1.11 Ví dụ minh họa
 
