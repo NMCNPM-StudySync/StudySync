@@ -10,7 +10,7 @@
 
 # TÀI LIỆU KIỂM THỬ (M5)
 
-**Đồ án:** StudySync: Ứng dụng hỗ trợ quản lý lịch học và tối ưu thời gian cho sinh viên  
+**Đồ án:** StudySync - Ứng dụng hỗ trợ quản lý lịch học và tối ưu thời gian cho sinh viên  
 **Nhóm thực hiện:** Nhóm 04  
 **Mã số sinh viên:** 24120143 - 24120195 - 24120226 - 24120319 - 24120404  
 
