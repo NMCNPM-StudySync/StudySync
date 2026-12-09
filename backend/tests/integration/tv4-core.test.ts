@@ -1,0 +1,353 @@
+/**
+ * Kiểm thử tích hợp các ca cốt lõi TV4 còn tồn (Issue #214), chạy trên PostgreSQL thật dành riêng cho test:
+ *   - TC-13  (BR-06): từ chối nguyên tử tệp có dòng cuối bị lỗi, 0 bản ghi mới trong `fixed_events`.
+ *   - TC-64  (BR-03): đề xuất xếp lịch, giờ bù, tái xếp ở trạng thái chờ không làm đổi lịch tuần.
+ *   - TC-65  (BR-03): xác nhận 1 chạm chỉ lưu 1 lần; đề xuất cũ bị chặn bằng 409 CONFLICT.
+ *   - TC-169 (US-28): hai lượt quét `ReminderJob` chạy đồng thời chỉ gửi mỗi mốc đúng 1 lần (SKIP LOCKED).
+ *
+ * Căn cứ: docs/testing/strategy.md (mục 6, mục 7) và docs/testing/integration-tests.md.
+ */
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { closePool } from '../../src/config/db';
+import { createMeetingsModule } from '../../src/modules/meetings/meetings.module';
+import { cleanupTestData, closeTestPool, countFixedEventsOfUser, getTestPool } from './helpers/db';
+import {
+  RUN_ID,
+  autoPlan,
+  buildIcs,
+  createFixedEvent,
+  createTask,
+  getWeek,
+  importFile,
+  planAndAccept,
+  registerActor,
+} from './helpers/fixtures';
+import { as, expectError, expectStatus } from './helpers/http';
+import { T, addMinutes, freezeAt, unfreeze } from './helpers/time';
+
+afterEach(() => {
+  unfreeze();
+});
+
+afterAll(async () => {
+  await cleanupTestData();
+  await closeTestPool();
+  await closePool();
+});
+
+// ---------------------------------------------------------------------------------------------
+// TC-13 (BR-06): dừng ngắt nguyên tử trên CSDL thật
+// ---------------------------------------------------------------------------------------------
+describe('TC-13: tệp 99 dòng hợp lệ và dòng thứ 100 lỗi bị từ chối nguyên tử (BR-06)', () => {
+  it('.ics: 99 VEVENT hợp lệ + VEVENT thứ 100 thiếu DTSTART -> 422 FILE_INVALID, 0 bản ghi mới', async () => {
+    const u = await registerActor('tc13-ics');
+    const events = Array.from({ length: 99 }, (_, i) => {
+      const day = new Date(Date.UTC(2030, 2, 1 + (i % 28), 1 + Math.floor(i / 28), 0, 0));
+      return {
+        uid: `tc13-${RUN_ID}-${i}@test`,
+        summary: `Môn hợp lệ ${i + 1}`,
+        startsAt: day.toISOString(),
+        endsAt: addMinutes(day.toISOString(), 45),
+      };
+    });
+    const valid = buildIcs(events).replace('END:VCALENDAR\r\n', '');
+    const bad = [
+      'BEGIN:VEVENT',
+      `UID:tc13-${RUN_ID}-bad@test`,
+      'SUMMARY:Sự kiện thứ 100 thiếu DTSTART',
+      'DTEND:20300401T030000Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+    const content = `${valid}${bad}`;
+    const badLine = content.split('\r\n').lastIndexOf('BEGIN:VEVENT') + 1;
+
+    const before = await countFixedEventsOfUser(u.id);
+    const res = await importFile(u, 'ics', content, 'atomic-100.ics');
+    expectError(res, 422, 'FILE_INVALID');
+    expect(res.body.error.details.some((d: { line: number }) => d.line === badLine)).toBe(true);
+    expect(await countFixedEventsOfUser(u.id)).toBe(before);
+    expect(before).toBe(0);
+  });
+
+  it('.csv: 99 dòng hợp lệ + dòng thứ 100 có ngày 31/02 -> 422 FILE_INVALID, 0 bản ghi mới', async () => {
+    const u = await registerActor('tc13-csv');
+    const lines = [
+      'Mã môn,Tên môn học,Thứ trong tuần,Ngày bắt đầu,Ngày kết thúc,Giờ bắt đầu,Giờ kết thúc,Phòng học,Giảng viên,Ghi chú',
+    ];
+    for (let i = 0; i < 99; i += 1) {
+      lines.push(`CSC${i},Môn học ${i + 1},Hai,07/09/2026,07/09/2026,07:30,09:30,C.31,,`);
+    }
+    lines.push('CSC999,Môn lỗi cuối,Ba,31/02/2026,31/02/2026,07:30,09:30,C.31,,');
+
+    const res = await importFile(u, 'csv', lines.join('\r\n'), 'atomic-100.csv');
+    expectError(res, 422, 'FILE_INVALID');
+    expect(res.body.error.totalErrors).toBe(1);
+    expect(res.body.error.details[0].line).toBe(101);
+    expect(await countFixedEventsOfUser(u.id)).toBe(0);
+  });
+
+  it('TC-81 (BR-05): từ chối tệp .csv vượt 5 MB đúng 1 byte (5.242.881 byte) với 413 FILE_TOO_LARGE', async () => {
+    const u = await registerActor('tc81-csv-5mb');
+    const header =
+      'Mã môn,Tên môn học,Thứ trong tuần,Ngày bắt đầu,Ngày kết thúc,Giờ bắt đầu,Giờ kết thúc,Phòng học,Giảng viên,Ghi chú\r\n';
+    const row = 'CSC1,Môn học mẫu,Hai,07/09/2026,07/09/2026,07:30,09:30,C.31,,\r\n';
+    const targetBytes = 5 * 1024 * 1024 + 1;
+    const chunks = [header];
+    let byteLen = Buffer.byteLength(header, 'utf8');
+    const rowBytes = Buffer.byteLength(row, 'utf8');
+    while (byteLen + rowBytes < targetBytes) {
+      chunks.push(row);
+      byteLen += rowBytes;
+    }
+    const padLen = targetBytes - byteLen;
+    if (padLen > 0) chunks.push('a'.repeat(padLen));
+    const oversize = Buffer.from(chunks.join(''), 'utf8');
+    expect(oversize.length).toBe(targetBytes);
+
+    const res = await importFile(u, 'csv', oversize, 'qua-5mb.csv');
+    expectError(res, 413, 'FILE_TOO_LARGE');
+    expect(await countFixedEventsOfUser(u.id)).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// TC-64 và TC-65 (BR-03)
+// ---------------------------------------------------------------------------------------------
+async function scheduledCount(u: Parameters<typeof getWeek>[0]): Promise<number> {
+  const week = await getWeek(u, T.WEEK_START_UTC);
+  return week.studySlots.filter((s) => s.status === 'scheduled').length;
+}
+
+describe('TC-64: đề xuất, giờ bù, tái xếp ở trạng thái chờ không làm đổi lịch tuần (BR-03)', () => {
+  it('auto-plan (U021): từ chối hoặc bỏ qua không xác nhận -> lịch tuần giữ nguyên', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('tc64-auto');
+    await createFixedEvent(u, 'Lớp Toán', T.MON_CLASS_MATH);
+    await createTask(u, { title: 'Ôn thi CSDL', dueAt: T.FRI_DUE, durationMinutes: 120 });
+    const before = await getWeek(u, T.WEEK_START_UTC);
+
+    const pending = (await autoPlan(u)).data.proposal!;
+    expect(pending.status).toBe('pending');
+    expect(pending.slots.length).toBeGreaterThan(0);
+    // đóng màn hình mà không xác nhận: tuần chưa có khung scheduled nào
+    expect(await getWeek(u, T.WEEK_START_UTC)).toMatchObject({
+      fixedEvents: before.fixedEvents,
+      studySlots: [],
+    });
+
+    // bấm "Từ chối"
+    const rejected = await as(u).post('/api/scheduler/confirm', {
+      proposalId: pending.id,
+      action: 'reject',
+    });
+    expectStatus(rejected, 200);
+    expect(rejected.body.data.status).toBe('rejected');
+    expect((await getWeek(u, T.WEEK_START_UTC)).studySlots).toEqual([]);
+  });
+
+  it('missed-session (U022) và replan (U023): lịch tuần chỉ đổi sau khi xác nhận', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('tc64-flows');
+    await createFixedEvent(u, 'Lớp Toán', T.MON_CLASS_MATH);
+    await createTask(u, { title: 'Ôn tập', dueAt: T.FRI_DUE, durationMinutes: 120 });
+    const saved = await planAndAccept(u);
+    const first = saved[0]!;
+
+    // giờ bù: sau khi báo lỡ chỉ có khung cũ đổi sang missed, khung bù chưa vào lịch
+    freezeAt(addMinutes(first.startsAt, 5));
+    const missed = await as(u).post('/api/scheduler/missed-session', { slotId: first.id });
+    expectStatus(missed, 200);
+    const makeup = missed.body.data.proposal;
+    expect(makeup).toMatchObject({ kind: 'makeup', status: 'pending' });
+    const weekAfterMissed = await getWeek(u, T.WEEK_START_UTC);
+    expect(weekAfterMissed.studySlots.map((s) => s.id)).not.toContain(makeup.slots[0].id);
+    expect(weekAfterMissed.studySlots.find((s) => s.id === first.id)?.status).toBe('missed');
+
+    // bấm "Từ chối" đề xuất giờ bù: lịch tuần giữ nguyên
+    const snapshot = await getWeek(u, T.WEEK_START_UTC);
+    expectStatus(
+      await as(u).post('/api/scheduler/confirm', { proposalId: makeup.id, action: 'reject' }),
+      200,
+    );
+    expect(await getWeek(u, T.WEEK_START_UTC)).toEqual(snapshot);
+
+    // tái xếp: thêm sự kiện đè 1 khung còn lại, đề xuất replan chưa đổi lịch khi chưa xác nhận
+    freezeAt(T.MON_0600_VN);
+    const u2 = await registerActor('tc64-replan');
+    await createTask(u2, { title: 'Ôn tập 2', dueAt: T.FRI_DUE, durationMinutes: 60 });
+    const [old] = await planAndAccept(u2);
+    await createFixedEvent(u2, 'Lịch thi đột xuất', {
+      startsAt: old!.startsAt,
+      endsAt: old!.endsAt,
+    });
+    const replan = await as(u2).post('/api/scheduler/replan', {});
+    expectStatus(replan, 200);
+    expect(replan.body.data.proposal).toMatchObject({ kind: 'replan', status: 'pending' });
+    const beforeConfirm = await getWeek(u2, T.WEEK_START_UTC);
+    expect(beforeConfirm.studySlots.map((s) => s.id)).toEqual([old!.id]);
+  });
+});
+
+describe('TC-65: xác nhận 1 chạm chỉ lưu 1 lần, chặn đề xuất cũ (BR-03)', () => {
+  it('bấm "Chấp nhận" nhiều lần liên tiếp (kể cả song song) chỉ lưu đúng 1 lần', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('tc65-once');
+    await createTask(u, { title: 'Ôn thi', dueAt: T.FRI_DUE, durationMinutes: 120 });
+    const proposal = (await autoPlan(u)).data.proposal!;
+
+    const body = { proposalId: proposal.id, action: 'accept' };
+    const results = await Promise.all([
+      as(u).post('/api/scheduler/confirm', body),
+      as(u).post('/api/scheduler/confirm', body),
+      as(u).post('/api/scheduler/confirm', body),
+    ]);
+    for (const r of results) expectStatus(r, 200);
+    const week = await getWeek(u, T.WEEK_START_UTC);
+    const scheduled = week.studySlots.filter((s) => s.status === 'scheduled');
+    expect(scheduled).toHaveLength(proposal.slots.length);
+    expect(new Set(scheduled.map((s) => s.id)).size).toBe(proposal.slots.length);
+    // lần chạm thứ 4 sau khi đã xong: vẫn 200, không thêm khung
+    expectStatus(await as(u).post('/api/scheduler/confirm', body), 200);
+    expect(await scheduledCount(u)).toBe(proposal.slots.length);
+  });
+
+  it('thêm sự kiện cố định đè đề xuất rồi mới xác nhận -> 409 CONFLICT schedule_changed, lịch không đổi', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('tc65-changed');
+    await createTask(u, { title: 'Ôn thi', dueAt: T.FRI_DUE, durationMinutes: 120 });
+    const proposal = (await autoPlan(u)).data.proposal!;
+    const slot = proposal.slots[0]!;
+    await createFixedEvent(u, 'Lịch đột xuất đè đề xuất', {
+      startsAt: slot.startsAt,
+      endsAt: slot.endsAt,
+    });
+
+    const res = await as(u).post('/api/scheduler/confirm', {
+      proposalId: proposal.id,
+      action: 'accept',
+    });
+    expectError(res, 409, 'CONFLICT');
+    expect(res.body.error.details).toEqual([{ field: 'proposalId', issue: 'schedule_changed' }]);
+    expect(await scheduledCount(u)).toBe(0);
+
+    // giao diện tự đề xuất lại: lượt mới không đè sự kiện vừa thêm (BR-01) và xác nhận được
+    const fresh = (await autoPlan(u)).data.proposal!;
+    for (const s of fresh.slots) {
+      expect(s.startsAt < slot.endsAt && slot.startsAt < s.endsAt).toBe(false);
+    }
+    expectStatus(
+      await as(u).post('/api/scheduler/confirm', { proposalId: fresh.id, action: 'accept' }),
+      200,
+    );
+  });
+
+  it('để qua giờ bắt đầu rồi mới xác nhận -> 409 CONFLICT proposal_expired', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('tc65-expired');
+    await createTask(u, { title: 'Ôn thi', dueAt: T.FRI_DUE, durationMinutes: 60 });
+    const proposal = (await autoPlan(u)).data.proposal!;
+
+    freezeAt(addMinutes(proposal.slots[0]!.startsAt, 1));
+    const res = await as(u).post('/api/scheduler/confirm', {
+      proposalId: proposal.id,
+      action: 'accept',
+    });
+    expectError(res, 409, 'CONFLICT');
+    expect(res.body.error.details).toEqual([{ field: 'proposalId', issue: 'proposal_expired' }]);
+    expect(await scheduledCount(u)).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// TC-169: khóa đồng thời ReminderJob (FOR UPDATE OF r SKIP LOCKED)
+// ---------------------------------------------------------------------------------------------
+interface ReminderCounts {
+  total: number;
+  sent: number;
+}
+
+async function remindersOf(userId: string): Promise<ReminderCounts> {
+  const res = await getTestPool().query<{ total: string; sent: string }>(
+    `SELECT count(*)::text AS total, count(*) FILTER (WHERE is_sent)::text AS sent
+       FROM reminders WHERE user_id = $1`,
+    [userId],
+  );
+  return { total: Number(res.rows[0]?.total ?? 0), sent: Number(res.rows[0]?.sent ?? 0) };
+}
+
+/** Số mốc đang đến hạn trong toàn CSDL kiểm thử (cùng điều kiện với `lockDueBatch`). */
+async function globalDueCount(now: Date): Promise<number> {
+  const res = await getTestPool().query<{ n: string }>(
+    `SELECT count(*)::text AS n
+       FROM reminders r JOIN tasks t ON t.id = r.task_id
+      WHERE r.is_sent = false AND r.remind_at <= $1 AND t.is_done = false AND t.due_at > $1`,
+    [now],
+  );
+  return Number(res.rows[0]?.n ?? 0);
+}
+
+describe('TC-169: hai lượt quét ReminderJob chạy đồng thời chỉ gửi mỗi mốc đúng 1 lần', () => {
+  // Việc hạn 10/05/2030 10:00Z: mốc 24 giờ = 09/05 10:00Z, mốc 1 giờ = 10/05 09:00Z.
+  const CREATED_AT = '2030-05-01T00:00:00.000Z';
+  const DUE_AT = '2030-05-10T10:00:00.000Z';
+  const DUE_24H = new Date('2030-05-09T12:00:00.000Z');
+
+  it('2 lượt ReminderService.dispatchDue qua Promise.all: tổng số mốc gửi bằng đúng 1', async () => {
+    freezeAt(CREATED_AT);
+    const u = await registerActor('tc169-one');
+    await createTask(u, { title: 'Nộp báo cáo', dueAt: DUE_AT, durationMinutes: 60 });
+    unfreeze();
+    expect(await remindersOf(u.id)).toEqual({ total: 2, sent: 0 });
+
+    const expected = await globalDueCount(DUE_24H);
+    expect(expected).toBeGreaterThanOrEqual(1);
+    const { services } = createMeetingsModule(() => DUE_24H);
+    const [a, b] = await Promise.all([
+      services.reminders.dispatchDue(DUE_24H),
+      services.reminders.dispatchDue(DUE_24H),
+    ]);
+
+    expect(a + b).toBe(expected); // không gửi lặp: tổng 2 lượt = số mốc đến hạn
+    expect(await remindersOf(u.id)).toEqual({ total: 2, sent: 1 }); // chỉ mốc 24 giờ, mốc 1 giờ chưa tới
+  });
+
+  it('nhiều mốc và 4 lượt quét song song: mỗi mốc gửi đúng 1 lần, lượt chạy lại trả 0', async () => {
+    freezeAt(CREATED_AT);
+    const u = await registerActor('tc169-many');
+    for (let i = 0; i < 12; i += 1) {
+      await createTask(u, { title: `Việc ${i + 1}`, dueAt: DUE_AT, durationMinutes: 60 });
+    }
+    unfreeze();
+    expect(await remindersOf(u.id)).toEqual({ total: 24, sent: 0 });
+
+    const expected = await globalDueCount(DUE_24H);
+    const { services } = createMeetingsModule(() => DUE_24H);
+    const counts = await Promise.all(
+      Array.from({ length: 4 }, () => services.reminders.dispatchDue(DUE_24H)),
+    );
+
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(expected);
+    expect(await remindersOf(u.id)).toEqual({ total: 24, sent: 12 });
+    expect(await services.reminders.dispatchDue(DUE_24H)).toBe(0);
+  });
+
+  it('2 ReminderJob.runOnce đồng thời: thông báo chỉ sinh 1 lần cho mỗi mốc', async () => {
+    freezeAt(CREATED_AT);
+    const u = await registerActor('tc169-job');
+    await createTask(u, { title: 'Nộp bài tập lớn', dueAt: DUE_AT, durationMinutes: 60 });
+    unfreeze();
+
+    const first = createMeetingsModule(() => DUE_24H).reminderJob;
+    const second = createMeetingsModule(() => DUE_24H).reminderJob;
+    await Promise.all([first.runOnce(), second.runOnce()]);
+
+    const notifications = await getTestPool().query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM notifications WHERE user_id = $1`,
+      [u.id],
+    );
+    expect(Number(notifications.rows[0]?.n)).toBe(1);
+    expect((await remindersOf(u.id)).sent).toBe(1);
+  });
+});

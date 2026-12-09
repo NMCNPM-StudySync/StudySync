@@ -920,4 +920,100 @@ describe('MeetingsPage (TV4)', () => {
     });
     expect(await screen.findByText('Đã từ chối lời mời họp.')).toBeInTheDocument();
   });
+
+  it('TC-106 (BR-02): màn hình tìm giờ họp nhóm 5 người chỉ hiện số người rảnh và tên hiển thị, tuyệt đối không lộ tên sự kiện cá nhân', async () => {
+    const fiveMemberGroup: GroupDetail = {
+      ...sampleGroupDetail,
+      members: [
+        ...sampleGroupDetail.members,
+        {
+          userId: '11111111-1111-4111-8111-111111111114',
+          displayName: 'Đào Ngọc Hưng',
+          role: 'member',
+          canOrganizeMeetings: false,
+          joinedAt: '2026-11-02T00:00:00.000Z',
+        },
+        {
+          userId: '11111111-1111-4111-8111-111111111115',
+          displayName: 'Lê Huỳnh Anh Thư',
+          role: 'member',
+          canOrganizeMeetings: false,
+          joinedAt: '2026-11-02T00:00:00.000Z',
+        },
+      ],
+    };
+
+    const privateEventTitle = 'Khám nha sĩ riêng tư của Nhi';
+    const privateLocation = 'Phòng khám bí mật Q1';
+
+    mockedApi.getGroupDetail.mockResolvedValueOnce({ data: fiveMemberGroup, warnings: [] });
+    mockedApi.searchMeetingSlots
+      .mockResolvedValueOnce({
+        data: {
+          allFreeSlots: [
+            {
+              startsAt: futureIso(1, 2),
+              endsAt: futureIso(1, 3),
+              availableCount: 5,
+              totalMembers: 5,
+              busyMembers: [],
+              score: 98,
+              rank: 1,
+            },
+          ],
+          partialSlots: [],
+        },
+        warnings: [],
+      })
+      .mockResolvedValueOnce({
+        data: {
+          allFreeSlots: [],
+          partialSlots: [
+            {
+              startsAt: futureIso(1, 7),
+              endsAt: futureIso(1, 8),
+              availableCount: 4,
+              totalMembers: 5,
+              busyMembers: [
+                // Kể cả trường hợp phản hồi bất ngờ dư trường riêng tư, UI vẫn không được phép hiển thị
+                {
+                  displayName: 'Huỳnh Nhi',
+                  title: privateEventTitle,
+                  location: privateLocation,
+                } as { displayName: string },
+              ],
+              score: 72,
+              rank: 1,
+            },
+          ],
+        },
+        warnings: [],
+      });
+
+    const { container } = renderMeetingsPage();
+
+    const heatmap = await screen.findByRole('table', {
+      name: /Bản đồ nhiệt giờ rảnh chung của nhóm/i,
+    });
+    expect(within(heatmap).getByText('5/5')).toBeInTheDocument();
+    expect(screen.getByText(/Cả 5 người rảnh/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nhóm chỉ thấy trạng thái bận hoặc rảnh, không thấy tên sự kiện riêng tư/i),
+    ).toBeInTheDocument();
+
+    // Tìm lại với kết quả chỉ có khung rảnh một phần (4/5): chỉ hiện tên hiển thị người bận, không lộ tên sự kiện
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm giờ họp' }));
+    const partialHeatmap = await screen.findByRole('table', {
+      name: /Bản đồ nhiệt giờ rảnh chung của nhóm/i,
+    });
+    expect(await within(partialHeatmap).findByText('4/5')).toBeInTheDocument();
+    expect(screen.getByText(/4\/5 thành viên rảnh · Bận:/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Huỳnh Nhi/).length).toBeGreaterThan(0);
+
+    // Kiểm tra toàn bộ DOM không chứa bất kỳ thông tin sự kiện cá nhân nào (BR-02)
+    expect(container.textContent).not.toContain(privateEventTitle);
+    expect(container.textContent).not.toContain(privateLocation);
+    expect(screen.queryByText(privateEventTitle)).not.toBeInTheDocument();
+    expect(screen.queryByText(privateLocation)).not.toBeInTheDocument();
+  });
 });
