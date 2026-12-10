@@ -260,13 +260,12 @@ function parseIcsDateTimeString(
     }
 
     const utcDate = convertLocalToUtc(y, m, d, h, min, s, tzRes.ianaTz as string);
-    const dateKey = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     return {
       success: true,
       value: {
         date: utcDate,
         isAllDay: false,
-        dateKey,
+        dateKey: toVietnamDateKey(utcDate),
         localParts: { y, m, d, h, min, s, timeZone: tzRes.ianaTz as string },
       },
     };
@@ -475,7 +474,7 @@ export class IcsParser {
     if (totalEventCount === 0 && rawErrorCount === 0) {
       return {
         events: [],
-        errors: [{ issue: 'Tệp lịch không chứa bất kỳ sự kiện nào' }],
+        errors: [{ issue: 'Tệp không chứa sự kiện nào để nạp' }],
         totalErrors: 1,
       };
     }
@@ -569,7 +568,7 @@ export class IcsParser {
     }
 
     // 1. Kiểm tra thiếu thuộc tính bắt buộc (báo dòng BEGIN:VEVENT theo quy ước)
-    if (!uidProp) {
+    if (!uidProp || uidProp.value.trim().length === 0) {
       recordError(eventStartLine, 'Sự kiện thiếu thuộc tính bắt buộc UID');
       return;
     }
@@ -586,7 +585,7 @@ export class IcsParser {
     const normalizedSummary = normalizeName(unescapeIcsText(summaryProp.value));
     const titleLen = countCodePoints(normalizedSummary);
     if (titleLen < 1) {
-      recordError(summaryProp.line, 'Sự kiện thiếu tiêu đề (SUMMARY)');
+      recordError(eventStartLine, 'Sự kiện thiếu tiêu đề (SUMMARY)');
       return;
     }
     if (titleLen > 200) {
@@ -596,7 +595,7 @@ export class IcsParser {
 
     // 3. Phân tích DTSTART
     const tzidStart = dtStartProp.params.TZID;
-    const isValDateStart = dtStartProp.params.VALUE === 'DATE';
+    const isValDateStart = dtStartProp.params.VALUE?.toUpperCase() === 'DATE';
 
     const parsedStart = parseIcsDateTimeString(dtStartProp.value, tzidStart);
     if (!parsedStart.success) {
@@ -604,31 +603,35 @@ export class IcsParser {
       return;
     }
 
-    // Kiểm tra sự kiện cả ngày không có mốc giờ cụ thể theo err_D7
-    if (parsedStart.value.isAllDay || isValDateStart) {
-      recordError(
-        dtStartProp.line,
-        'Sự kiện cả ngày không được hỗ trợ để xếp lịch. Vui lòng bổ sung giờ bắt đầu - kết thúc cụ thể',
-      );
-      return;
-    }
+    const isAllDayEvent = parsedStart.value.isAllDay || isValDateStart;
+    const eventKind: ExtractedEvent['kind'] = isAllDayEvent ? 'other' : 'class';
 
     const startUtc = parsedStart.value.date;
     let endUtc: Date;
 
-    // 4. Phân tích DTEND hoặc DURATION
+    // 4. Phân tích DTEND hoặc DURATION (hỗ trợ sự kiện cả ngày VALUE=DATE mở rộng 00:00–23:59:59.999 giờ VN)
     if (dtEndProp) {
       const parsedEnd = parseIcsDateTimeString(dtEndProp.value, dtEndProp.params.TZID);
       if (!parsedEnd.success) {
         recordError(dtEndProp.line, parsedEnd.reason);
         return;
       }
-      endUtc = parsedEnd.value.date;
+      const rawEndUtc = parsedEnd.value.date;
 
       // Ràng buộc thời gian kết thúc phải sau thời gian bắt đầu
-      if (endUtc.getTime() <= startUtc.getTime()) {
+      if (rawEndUtc.getTime() <= startUtc.getTime()) {
         recordError(dtEndProp.line, 'Thời gian kết thúc phải sau thời gian bắt đầu');
         return;
+      }
+
+      if (
+        isAllDayEvent &&
+        (parsedEnd.value.isAllDay || dtEndProp.params.VALUE?.toUpperCase() === 'DATE')
+      ) {
+        // RFC 5545: DTEND với VALUE=DATE là ngày kế tiếp (exclusive) -> lùi 1ms để kết thúc lúc 23:59:59.999 giờ VN
+        endUtc = new Date(rawEndUtc.getTime() - 1);
+      } else {
+        endUtc = rawEndUtc;
       }
     } else if (durationProp) {
       const durMs = parseIcsDuration(durationProp.value);
@@ -636,7 +639,12 @@ export class IcsParser {
         recordError(durationProp.line, 'Thời lượng DURATION không hợp lệ');
         return;
       }
-      endUtc = new Date(startUtc.getTime() + durMs);
+      endUtc = isAllDayEvent
+        ? new Date(startUtc.getTime() + durMs - 1)
+        : new Date(startUtc.getTime() + durMs);
+    } else if (isAllDayEvent) {
+      // Sự kiện cả ngày (VALUE=DATE) không kèm DTEND/DURATION: mở rộng trọn ngày [00:00:00.000, 23:59:59.999] giờ VN
+      endUtc = new Date(startUtc.getTime() + 24 * 60 * 60 * 1000 - 1);
     } else {
       recordError(
         eventStartLine,
@@ -739,7 +747,7 @@ export class IcsParser {
     if (!rruleConfig) {
       outEvents.push({
         title: normalizedSummary,
-        kind: 'class',
+        kind: eventKind,
         startsAt: startUtc,
         endsAt: endUtc,
         location: location || null,
@@ -869,7 +877,7 @@ export class IcsParser {
         const occEnd = new Date(occStart.getTime() + durationMs);
         outEvents.push({
           title: normalizedSummary,
-          kind: 'class',
+          kind: eventKind,
           startsAt: occStart,
           endsAt: occEnd,
           location: location || null,

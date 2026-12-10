@@ -160,9 +160,10 @@ export class SchedulerService {
   public async autoPlan(
     userId: string,
   ): Promise<ServiceResult<{ proposal: ProposalDto | null; freeMinutes: number }>> {
-    const { engine, slotRepo, runTransaction, clock } = this.deps;
+    const { engine, slotRepo, proposalRepo, runTransaction, clock } = this.deps;
 
     return runTransaction(async (tx) => {
+      await proposalRepo.lockPlanning(userId, tx);
       const now = clock();
       const window = engine.planWindow(now);
       const ctx = await this.loadContext(userId, window, tx);
@@ -202,9 +203,10 @@ export class SchedulerService {
     userId: string,
     input: ReplanInput = {},
   ): Promise<ServiceResult<{ proposal: ProposalDto | null; freeMinutes: number }>> {
-    const { engine, slotRepo, taskRepo, runTransaction, clock } = this.deps;
+    const { engine, slotRepo, proposalRepo, taskRepo, runTransaction, clock } = this.deps;
 
     return runTransaction(async (tx) => {
+      await proposalRepo.lockPlanning(userId, tx);
       const now = clock();
       if (input.taskId !== undefined) {
         const task = await taskRepo.findById(input.taskId, tx);
@@ -267,6 +269,7 @@ export class SchedulerService {
       ): Promise<
         { kind: 'ok'; data: ConfirmResultDto } | { kind: 'stale'; issue: ProposalConflictIssue }
       > => {
+        await proposalRepo.lockPlanning(userId, tx);
         const now = clock();
         const proposal = await proposalRepo.lockById(input.proposalId, tx);
         // Lượt của người khác trả 404 như lượt không tồn tại (BR-02).
@@ -327,10 +330,8 @@ export class SchedulerService {
           return { kind: 'stale', issue };
         }
 
-        for (const slot of chosen) {
-          slot.confirm();
-          await slotRepo.updateStatus(slot, tx);
-        }
+        for (const slot of chosen) slot.confirm();
+        await slotRepo.updateStatuses(chosen, tx);
         // Lượt makeup: khung bù còn lại bị bỏ. Lượt khác: không còn khung proposed nào.
         await slotRepo.deleteProposedOf(proposal.id, tx);
 
@@ -404,9 +405,11 @@ export class SchedulerService {
     userId: string,
     slotId: string,
   ): Promise<ServiceResult<{ missedSlot: StudySlotDto; proposal: ProposalDto | null }>> {
-    const { engine, slotRepo, taskRepo, fixedEventRepo, runTransaction, clock } = this.deps;
+    const { engine, slotRepo, proposalRepo, taskRepo, fixedEventRepo, runTransaction, clock } =
+      this.deps;
 
     return runTransaction(async (tx) => {
+      await proposalRepo.lockPlanning(userId, tx);
       const now = clock();
       const slot = await this.lockOwnSlot(userId, slotId, tx);
       const task = slot.taskId ? await taskRepo.findById(slot.taskId, tx) : null;

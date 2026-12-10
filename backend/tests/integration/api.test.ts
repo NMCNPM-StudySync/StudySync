@@ -41,6 +41,7 @@ import { as, expectError, expectStatus, withQuery } from './helpers/http';
 import {
   ISO_UTC_MS,
   T,
+  type Range,
   addMinutes,
   expectAllTimesIsoUtcMs,
   freezeAt,
@@ -246,6 +247,88 @@ describe('API-IT-02: các nhánh lỗi và biên của xếp lịch (TV2 + TV3)'
       action: 'accept',
     });
     expectStatus(fresh, 200);
+  });
+
+  it('5 lần auto-plan đồng thời của cùng sinh viên -> đều 200, chỉ còn một lượt chờ, lượt cũ trả 409 (Issue #251)', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it02-parallel');
+    await createTask(u, { title: 'Bấm liên tục', dueAt: T.FRI_DUE, durationMinutes: 120 });
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => as(u).post('/api/scheduler/auto-plan', {})),
+    );
+    for (const res of responses) expectStatus(res, 200);
+    const ids = responses.map((res) => res.body.data.proposal.id as string);
+    expect(new Set(ids).size).toBe(5);
+
+    const pool = getTestPool();
+    const pending = await pool.query<{ id: string }>(
+      `SELECT id FROM schedule_proposals WHERE user_id = $1 AND status = 'pending'`,
+      [u.id],
+    );
+    expect(pending.rows).toHaveLength(1);
+    const winner = pending.rows[0]!.id;
+    // Khung proposed chỉ còn của lượt đang chờ; lượt outdated đã bị xóa khung.
+    const proposed = await pool.query<{ proposal_id: string }>(
+      `SELECT proposal_id FROM study_slots WHERE user_id = $1 AND status = 'proposed'`,
+      [u.id],
+    );
+    expect(proposed.rows.length).toBeGreaterThan(0);
+    expect(proposed.rows.every((row) => row.proposal_id === winner)).toBe(true);
+
+    for (const id of ids.filter((id) => id !== winner)) {
+      const stale = await as(u).post('/api/scheduler/confirm', {
+        proposalId: id,
+        action: 'accept',
+      });
+      expectError(stale, 409, 'CONFLICT');
+      expect(stale.body.error.details).toEqual([{ field: 'proposalId', issue: 'proposal_closed' }]);
+    }
+    expectStatus(
+      await as(u).post('/api/scheduler/confirm', { proposalId: winner, action: 'accept' }),
+      200,
+    );
+  });
+
+  it('confirm chạy cùng lúc với auto-plan mới -> khung đề xuất mới không đè khung vừa xếp (Issue #251)', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it02-race');
+    await createTask(u, { title: 'Ôn đua', dueAt: T.FRI_DUE, durationMinutes: 240 });
+    const pool = getTestPool();
+
+    for (let round = 0; round < 5; round += 1) {
+      const current = (await autoPlan(u)).data.proposal!;
+      const [confirmRes, planRes] = await Promise.all([
+        as(u).post('/api/scheduler/confirm', { proposalId: current.id, action: 'accept' }),
+        as(u).post('/api/scheduler/auto-plan', {}),
+      ]);
+      // Tùy thứ tự: confirm trước thì 200, auto-plan trước thì lượt cũ đã outdated nên 409.
+      expect([200, 409], JSON.stringify(confirmRes.body)).toContain(confirmRes.status);
+      expectStatus(planRes, 200);
+
+      const scheduled = await pool.query<{ starts_at: Date; ends_at: Date }>(
+        `SELECT starts_at, ends_at FROM study_slots WHERE user_id = $1 AND status = 'scheduled'`,
+        [u.id],
+      );
+      const proposed = await pool.query<{ starts_at: Date; ends_at: Date }>(
+        `SELECT s.starts_at, s.ends_at FROM study_slots s
+           JOIN schedule_proposals p ON p.id = s.proposal_id
+          WHERE s.user_id = $1 AND s.status = 'proposed' AND p.status = 'pending'`,
+        [u.id],
+      );
+      const toRange = (row: { starts_at: Date; ends_at: Date }): Range => ({
+        startsAt: row.starts_at.toISOString(),
+        endsAt: row.ends_at.toISOString(),
+      });
+      for (const p of proposed.rows.map(toRange)) {
+        for (const s of scheduled.rows.map(toRange)) {
+          expect(overlaps(p, s), `vòng ${round}: ${JSON.stringify({ p, s })}`).toBe(false);
+        }
+      }
+      // Dọn để vòng sau bắt đầu lại từ lịch trống.
+      await pool.query(`DELETE FROM study_slots WHERE user_id = $1`, [u.id]);
+      await pool.query(`DELETE FROM schedule_proposals WHERE user_id = $1`, [u.id]);
+    }
   });
 
   it('TC-95: sự kiện mới đè khung đã xếp -> replan đề xuất dời, lịch tuần chỉ đổi sau khi xác nhận (BR-01, BR-03)', async () => {
@@ -458,6 +541,131 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     expect(res.body.data.proposal).toBeNull();
     expect(res.body.warnings?.map((w: { code: string }) => w.code)).toContain('NO_MAKEUP_SLOT');
     expect(res.body.data.missedSlot.status).toBe('missed');
+  });
+
+  it('Demo 2 trên tuần dày: auto-plan, replan, báo lỡ, chọn khung bù không vi phạm BR-01, BR-03, mỗi yêu cầu TV3 dưới 500 ms', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it03-dense');
+    const vnAt = (day: number, hour: number, minute = 0) =>
+      addMinutes(T.MON_0000_VN, day * 24 * 60 + hour * 60 + minute);
+
+    // Tuần dày: 7 ngày, mỗi ngày 2 lớp, 1 buổi họp lệch lưới 15 phút và 1 ca làm thêm (28 sự kiện).
+    const fixed: Range[] = [];
+    for (let day = 0; day < 7; day += 1) {
+      const events: Array<[string, Range]> = [
+        ['Lớp sáng', { startsAt: vnAt(day, 7, 30), endsAt: vnAt(day, 9, 30) }],
+        ['Họp câu lạc bộ', { startsAt: vnAt(day, 10, 10), endsAt: vnAt(day, 10, 50) }],
+        ['Lớp chiều', { startsAt: vnAt(day, 13), endsAt: vnAt(day, 15) }],
+        ['Ca làm thêm', { startsAt: vnAt(day, 18), endsAt: vnAt(day, 21) }],
+      ];
+      for (const [title, range] of events) {
+        await createFixedEvent(u, `${title} ngày ${day + 1}`, range);
+        fixed.push(range);
+      }
+    }
+    // 12 việc cần làm, độ ưu tiên và độ khó khác nhau, hạn chót rải từ Thứ Hai đến Chủ Nhật.
+    const priorities = ['high', 'medium', 'low'] as const;
+    const difficulties = ['hard', 'medium', 'easy'] as const;
+    for (let i = 0; i < 12; i += 1) {
+      await createTask(u, {
+        title: `Việc tuần dày ${i + 1}`,
+        dueAt: vnAt(i % 7, 17 + (i % 3)),
+        durationMinutes: 60 + (i % 4) * 30,
+        priority: priorities[i % 3],
+        difficulty: difficulties[(i * 2) % 3],
+      });
+    }
+
+    const elapsed: Array<[string, number]> = [];
+    const timed = async <R>(label: string, send: () => PromiseLike<R>): Promise<R> => {
+      const started = performance.now();
+      const res = await send();
+      elapsed.push([label, performance.now() - started]);
+      return res;
+    };
+    const expectNoFixedOverlap = (slots: readonly Range[]) => {
+      for (const slot of slots) {
+        for (const f of fixed) {
+          expect(overlaps(slot, f), `${slot.startsAt} trùng ${f.startsAt}`).toBe(false);
+        }
+      }
+    };
+    const weekSlots = async () =>
+      (await getWeek(u, T.WEEK_START_UTC)).studySlots
+        .map((s) => `${s.id} ${s.status} ${s.startsAt}`)
+        .sort();
+
+    // 1. auto-plan: đề xuất đang chờ không đè sự kiện cố định (BR-01), lịch tuần chưa đổi (BR-03).
+    const plan = await timed('auto-plan', () => as(u).post('/api/scheduler/auto-plan', {}));
+    expectStatus(plan, 200);
+    const proposal = plan.body.data.proposal;
+    expect(proposal.slots.length).toBeGreaterThan(0);
+    expectNoFixedOverlap(proposal.slots);
+    expect(await weekSlots()).toEqual([]);
+    const accept = await timed('confirm auto-plan', () =>
+      as(u).post('/api/scheduler/confirm', { proposalId: proposal.id, action: 'accept' }),
+    );
+    expectStatus(accept, 200);
+    const saved = [...(accept.body.data.savedSlots as Array<Range & { id: string }>)].sort((a, b) =>
+      a.startsAt.localeCompare(b.startsAt),
+    );
+    expect(saved.map((s) => s.id).sort()).toEqual(
+      proposal.slots.map((s: { id: string }) => s.id).sort(),
+    );
+
+    // 2. replan: lịch thi đột xuất đè đúng khung muộn nhất.
+    const target = saved[saved.length - 1]!;
+    const exam = { startsAt: target.startsAt, endsAt: target.endsAt };
+    await createFixedEvent(u, 'Lịch thi đột xuất', exam);
+    fixed.push(exam);
+    const beforeReplan = await weekSlots();
+    const replan = await timed('replan', () => as(u).post('/api/scheduler/replan', {}));
+    expectStatus(replan, 200);
+    const moved = replan.body.data.proposal;
+    expect(
+      moved.slots.map((s: { replacesSlot: { id: string } | null }) => s.replacesSlot?.id),
+    ).toContain(target.id);
+    expectNoFixedOverlap(moved.slots);
+    expect(await weekSlots()).toEqual(beforeReplan);
+    const acceptReplan = await timed('confirm replan', () =>
+      as(u).post('/api/scheduler/confirm', { proposalId: moved.id, action: 'accept' }),
+    );
+    expectStatus(acceptReplan, 200);
+    expect(acceptReplan.body.data.removedSlotIds).toContain(target.id);
+    expectNoFixedOverlap(acceptReplan.body.data.savedSlots);
+
+    // 3. Demo 2: báo lỡ khung sớm nhất, nhận 2 khung bù, chạm chọn một khung.
+    const missed = saved[0]!;
+    const now = addMinutes(missed.startsAt, 5);
+    freezeAt(now);
+    const report = await timed('missed-session', () =>
+      as(u).post('/api/scheduler/missed-session', { slotId: missed.id }),
+    );
+    expectStatus(report, 200);
+    const makeup = report.body.data.proposal;
+    expect(makeup.slots).toHaveLength(2);
+    expectNoFixedOverlap(makeup.slots);
+    for (const slot of makeup.slots as Range[]) expect(slot.startsAt >= now).toBe(true);
+    const beforePick = await weekSlots();
+    for (const slot of makeup.slots as Array<{ id: string }>) {
+      expect(beforePick.some((line) => line.startsWith(slot.id))).toBe(false); // BR-03
+    }
+    const chosen = makeup.slots[0];
+    const pick = await timed('confirm makeup', () =>
+      as(u).post('/api/scheduler/confirm', {
+        proposalId: makeup.id,
+        action: 'accept',
+        slotId: chosen.id,
+      }),
+    );
+    expectStatus(pick, 200);
+    const after = await getWeek(u, T.WEEK_START_UTC);
+    expect(after.studySlots.find((s) => s.id === chosen.id)?.status).toBe('scheduled');
+    expect(after.studySlots.find((s) => s.id === missed.id)?.status).toBe('missed');
+    expect(after.studySlots.some((s) => s.id === makeup.slots[1].id)).toBe(false);
+
+    for (const [label, ms] of elapsed)
+      expect(ms, `${label}: ${ms.toFixed(0)} ms`).toBeLessThan(500);
   });
 });
 
@@ -1040,7 +1248,11 @@ describe('API-IT-07: nạp tệp lịch, biên 5 MB, dừng ngắt nguyên tử,
     expect(ok.body.data.totalEvents).toBe(2);
     expect(ok.body.warnings).toBeUndefined();
 
-    // Biên trên BR-05: đúng 5 MiB được chấp nhận, thừa 1 byte bị từ chối
+    // Biên trên BR-05: 5.000.001 byte (TC-02) và đúng 5 MiB được chấp nhận, thừa 1 byte bị từ chối
+    expectStatus(
+      await importFile(u, 'ics', icsOfExactSize(5_000_001), 'hon-5-trieu-byte.ics'),
+      200,
+    );
     expectStatus(await importFile(u, 'ics', icsOfExactSize(MB5), 'dung-5mb.ics'), 200);
     expectError(
       await importFile(u, 'ics', icsOfExactSize(MB5 + 1), 'qua-5mb.ics'),
@@ -1124,6 +1336,135 @@ describe('API-IT-07: nạp tệp lịch, biên 5 MB, dừng ngắt nguyên tử,
     expectError(await importFile(u, 'csv', csvBad, 'thieu-cot.csv'), 422, 'FILE_INVALID');
     const csvOk = fs.readFileSync(path.join(SAMPLES, 'csv/00_valid_standard.csv'));
     expectStatus(await importFile(u, 'csv', csvOk, '00_valid_standard.csv'), 200);
+  });
+
+  it('TC-76, TC-81, TC-124, TC-125, TC-127, TC-128: kiểm thử biên .ics/.csv trên PostgreSQL', async () => {
+    const u = await registerActor('it07-ext');
+    const pool = getTestPool();
+    const csvHeader =
+      'Tên môn học,Thứ trong tuần,Ngày bắt đầu,Ngày kết thúc,Giờ bắt đầu,Giờ kết thúc,Phòng học,Ghi chú';
+
+    // TC-81 (BR-05): .csv 5.242.881 byte -> 413 FILE_TOO_LARGE, không có data
+    const csvPrefix = `\uFEFF${csvHeader}\r\nMôn quá dung lượng,Hai,07/09/2026,07/09/2026,07:30,09:30,C.31,`;
+    const over5MbCsv = Buffer.from(
+      `${csvPrefix}${'A'.repeat(MB5 + 1 - Buffer.byteLength(csvPrefix, 'utf-8'))}`,
+      'utf-8',
+    );
+    expect(over5MbCsv.byteLength).toBe(MB5 + 1);
+    const tc81Res = await importFile(u, 'csv', over5MbCsv, 'over-5mb.csv');
+    expectError(tc81Res, 413, 'FILE_TOO_LARGE');
+    expect(tc81Res.body.data).toBeUndefined();
+    expect(await countFixedEventsOfUser(u.id)).toBe(0);
+
+    // TC-76 (BR-06, BR-08): dòng 2-3 hợp lệ, dòng 4 dài 201 code point sau NFC + trim -> 422 tại line 4, 0 bản ghi lưu
+    const tc76Csv = [
+      csvHeader,
+      'Môn hợp lệ 1,Hai,07/09/2026,07/09/2026,07:30,09:30,GĐ1,',
+      'Môn hợp lệ 2,Ba,08/09/2026,08/09/2026,07:30,09:30,GĐ2,',
+      `  ${'e\u0323\u0302'.repeat(201)}  ,Tư,09/09/2026,09/09/2026,07:30,09:30,C.31,`,
+    ].join('\r\n');
+    const tc76Res = await importFile(u, 'csv', tc76Csv, 'tc76-over200.csv');
+    expectError(tc76Res, 422, 'FILE_INVALID');
+    expect(tc76Res.body.error.details).toEqual([expect.objectContaining({ line: 4 })]);
+    expect(await countFixedEventsOfUser(u.id)).toBe(0);
+
+    // TC-124 (BR-06): VEVENT thiếu UID -> 422 FILE_INVALID kèm dòng bắt đầu VEVENT
+    const tc124Ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT', // dòng 3
+      'SUMMARY:Thiếu UID',
+      'DTSTART:20300201T010000Z',
+      'DTEND:20300201T030000Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const tc124Res = await importFile(u, 'ics', tc124Ics, 'tc124-no-uid.ics');
+    expectError(tc124Res, 422, 'FILE_INVALID');
+    expect(tc124Res.body.error.details).toEqual([expect.objectContaining({ line: 3 })]);
+    expect(await countFixedEventsOfUser(u.id)).toBe(0);
+
+    // TC-125 (BR-06): thiếu cả DTEND và DURATION -> 422; có DURATION:PT90M -> 200 và endsAt = startsAt + 90 phút
+    const tc125ErrIcs = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      `UID:tc125-err-${RUN_ID}@test`,
+      'SUMMARY:Thiếu kết thúc',
+      'DTSTART:20300202T010000Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    expectError(await importFile(u, 'ics', tc125ErrIcs, 'tc125-missing.ics'), 422, 'FILE_INVALID');
+
+    const tc125OkIcs = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      `UID:tc125-ok-${RUN_ID}@test`,
+      'SUMMARY:Lớp DURATION PT90M',
+      'DTSTART:20300202T010000Z',
+      'DURATION:PT90M',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const tc125OkRes = await importFile(u, 'ics', tc125OkIcs, 'tc125-pt90m.ics');
+    expectStatus(tc125OkRes, 200);
+    const tc125Row = await pool.query<{ starts_at: Date; ends_at: Date }>(
+      "SELECT starts_at, ends_at FROM fixed_events WHERE user_id = $1 AND title = 'Lớp DURATION PT90M'",
+      [u.id],
+    );
+    expect(tc125Row.rows).toHaveLength(1);
+    expect(tc125Row.rows[0]?.starts_at.toISOString()).toBe('2030-02-02T01:00:00.000Z');
+    expect(tc125Row.rows[0]?.ends_at.toISOString()).toBe('2030-02-02T02:30:00.000Z');
+
+    // TC-127 (BR-06): RRULE kèm EXDATE loại trừ đúng 2 ngày nghỉ lễ
+    const tc127Ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      `UID:tc127-${RUN_ID}@test`,
+      'SUMMARY:Lớp EXDATE',
+      'DTSTART;TZID=Asia/Ho_Chi_Minh:20300304T080000',
+      'DTEND;TZID=Asia/Ho_Chi_Minh:20300304T100000',
+      'RRULE:FREQ=WEEKLY;COUNT=4;BYDAY=MO',
+      'EXDATE;TZID=Asia/Ho_Chi_Minh:20300311T080000,20300325T080000',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const tc127Res = await importFile(u, 'ics', tc127Ics, 'tc127-exdate.ics');
+    expectStatus(tc127Res, 200);
+    expect(tc127Res.body.data.totalEvents).toBe(2);
+    const tc127Rows = await pool.query<{ starts_at: Date }>(
+      "SELECT starts_at FROM fixed_events WHERE user_id = $1 AND title = 'Lớp EXDATE' ORDER BY starts_at ASC",
+      [u.id],
+    );
+    expect(tc127Rows.rows.map((r) => r.starts_at.toISOString())).toEqual([
+      '2030-03-04T01:00:00.000Z',
+      '2030-03-18T01:00:00.000Z',
+    ]);
+
+    // TC-128 (BR-06, BR-07): VALUE=DATE mở rộng [00:00:00.000, 23:59:59.999] giờ VN và kind = "other"
+    const tc128Ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      `UID:tc128-${RUN_ID}@test`,
+      'SUMMARY:Sự kiện cả ngày TC-128',
+      'DTSTART;VALUE=DATE:20261116',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const tc128Res = await importFile(u, 'ics', tc128Ics, 'tc128-allday.ics');
+    expectStatus(tc128Res, 200);
+    const tc128Row = await pool.query<{ kind: string; starts_at: Date; ends_at: Date }>(
+      "SELECT kind, starts_at, ends_at FROM fixed_events WHERE user_id = $1 AND title = 'Sự kiện cả ngày TC-128'",
+      [u.id],
+    );
+    expect(tc128Row.rows).toHaveLength(1);
+    expect(tc128Row.rows[0]?.kind).toBe('other');
+    expect(tc128Row.rows[0]?.starts_at.toISOString()).toBe('2026-11-15T17:00:00.000Z');
+    expect(tc128Row.rows[0]?.ends_at.toISOString()).toBe('2026-11-16T16:59:59.999Z');
   });
 });
 
@@ -1951,6 +2292,50 @@ describe('API-IT-09: xác thực JWT, cô lập dữ liệu cá nhân, BR-07 và
       expect(dbRes.rows[0]?.val).not.toBe(nfdTitle);
     },
   );
+
+  it('TC-75 & TC-78 (BR-08): biên NFD 200/201 và cắt NBSP/tab/newline cho tên việc cần làm trên PostgreSQL', async () => {
+    const u = await registerActor('tc75-78');
+    const pool = getTestPool();
+
+    // TC-75: 200 chữ "ệ" dạng NFD (600 code point thô) -> 201 dạng NFC; 201 -> 400 VALIDATION_ERROR
+    const nfd200 = 'e\u0323\u0302'.repeat(200);
+    const nfd201 = 'e\u0323\u0302'.repeat(201);
+    const nfc200 = 'ệ'.repeat(200);
+
+    const tc75Ok = await as(u).post('/api/tasks', {
+      title: nfd200,
+      dueAt: '2099-01-01T10:00:00.000Z',
+    });
+    expectStatus(tc75Ok, 201);
+    expect(tc75Ok.body.data.title).toBe(nfc200);
+    const tc75Db = await pool.query<{ title: string; len: number }>(
+      'SELECT title, char_length(title) AS len FROM tasks WHERE id = $1',
+      [tc75Ok.body.data.id],
+    );
+    expect(tc75Db.rows[0]?.title).toBe(nfc200);
+    expect(tc75Db.rows[0]?.len).toBe(200);
+
+    expectError(
+      await as(u).post('/api/tasks', { title: nfd201, dueAt: '2099-01-01T10:00:00.000Z' }),
+      400,
+      'VALIDATION_ERROR',
+    );
+
+    // TC-78: cắt NBSP (\u00A0), tab và newline ở hai đầu trước khi lưu PostgreSQL
+    const tc78Res = await as(u).post('/api/tasks', {
+      title: '\u00A0\tÔn tập\n\u00A0',
+      dueAt: '2099-01-01T10:00:00.000Z',
+    });
+    expectStatus(tc78Res, 201);
+    expect(tc78Res.body.data.title).toBe('Ôn tập');
+    const tc78Read = await as(u).get(`/api/tasks/${tc78Res.body.data.id}`);
+    expectStatus(tc78Read, 200);
+    expect(tc78Read.body.data.title).toBe('Ôn tập');
+    const tc78Db = await pool.query<{ title: string }>('SELECT title FROM tasks WHERE id = $1', [
+      tc78Res.body.data.id,
+    ]);
+    expect(tc78Db.rows[0]?.title).toBe('Ôn tập');
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

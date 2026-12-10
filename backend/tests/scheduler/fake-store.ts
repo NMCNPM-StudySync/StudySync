@@ -31,6 +31,10 @@ interface State {
 export class FakeStore {
   public state: State = { tasks: [], fixed: [], slots: [], proposals: [] };
   public transactions = { committed: 0, rolledBack: 0 };
+  /** Số lần gọi các hàm ghi trạng thái khung, để kiểm tra Service không ghi từng khung một. */
+  public queries = { updateStatus: 0, updateStatuses: 0 };
+  /** Thứ tự khóa và lần đọc đầu tiên trong transaction, để kiểm tra khóa xếp lịch đứng trước mọi lần đọc. */
+  public events: string[] = [];
   /** Đặt hàm này để giả lập lỗi khi ghi khung (kiểm tra rollback). */
   public failOnInsertSlots: (() => void) | null = null;
 
@@ -109,6 +113,7 @@ export class FakeStore {
   private slotRepo(): StudySlotRepository {
     const repo = {
       lockById: async (id: string) => {
+        this.events.push('lock:slot');
         const row = this.slot(id);
         return row ? new StudySlot({ ...row }) : null;
       },
@@ -146,8 +151,16 @@ export class FakeStore {
         }
       },
       updateStatus: async (slot: StudySlot) => {
+        this.queries.updateStatus += 1;
         const row = this.slot(slot.id);
         if (row) row.status = slot.status;
+      },
+      updateStatuses: async (slots: readonly StudySlot[]) => {
+        this.queries.updateStatuses += 1;
+        for (const slot of slots) {
+          const row = this.slot(slot.id);
+          if (row) row.status = slot.status;
+        }
       },
       listByProposal: async (proposalId: string) =>
         this.state.slots
@@ -172,7 +185,11 @@ export class FakeStore {
 
   private proposalRepo(): ScheduleProposalRepository {
     const repo = {
+      lockPlanning: async (userId: string) => {
+        this.events.push(`lock:planning:${userId}`);
+      },
       lockById: async (id: string) => {
+        this.events.push('lock:proposal');
         const row = this.proposal(id);
         return row ? new ScheduleProposal({ ...row }) : null;
       },
@@ -204,8 +221,12 @@ export class FakeStore {
 
   private taskRepo(): TaskRepository {
     const repo = {
-      listOpenByUser: async (userId: string) =>
-        this.state.tasks.filter((t) => t.userId === userId && !t.isDone).map((t) => ({ ...t })),
+      listOpenByUser: async (userId: string) => {
+        this.events.push('read:tasks');
+        return this.state.tasks
+          .filter((t) => t.userId === userId && !t.isDone)
+          .map((t) => ({ ...t }));
+      },
       findById: async (id: string) => {
         const t = this.state.tasks.find((x) => x.id === id);
         return t ? { ...t } : null;

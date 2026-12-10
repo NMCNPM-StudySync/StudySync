@@ -312,6 +312,48 @@ describe('SchedulerEngine.planSlots - trường hợp biên (Bảng 5.1, mục 5
     expect(r.taskResults.map((x) => x.taskId)).toEqual(['high', 'med', 'low1', 'low2', 'low3']);
   });
 
+  it('TC-TV3-11 (TC-175): Ví dụ 1 yêu cầu 3.2, việc Cao nhường buổi sáng cho việc Thấp hạn gấp hơn', () => {
+    // Bấm lúc 07:00 Thứ Hai; trong 7 ngày tới chỉ trống 08:00-10:00 và 14:00-16:00 Thứ Hai.
+    const fixed = [
+      span('2026-11-23', '07:00', '08:00'),
+      span('2026-11-23', '10:00', '14:00'),
+      span('2026-11-23', '16:00', '22:00'),
+      ...fullDays('2026-11-24', 6),
+    ];
+    const tasks = [
+      task({ id: 'A', priority: 'low', durationMinutes: 120, dueAt: vn('2026-11-23 12:00') }),
+      task({ id: 'B', priority: 'high', durationMinutes: 120, dueAt: vn('2026-11-24 20:00') }),
+    ];
+    const r = plan(tasks, fixed, vn('2026-11-23 07:00'));
+    // B ưu tiên cao được xét trước nhưng không lấy 08:00-10:00, vì khi đó A không còn chỗ trước 12:00.
+    expect(slotsOf(r, 'A')).toEqual(['23/11 08:00-10:00']);
+    expect(slotsOf(r, 'B')).toEqual(['23/11 14:00-16:00']);
+    expect(r.taskResults.map((x) => [x.taskId, x.result])).toEqual([
+      ['B', 'full'],
+      ['A', 'full'],
+    ]);
+  });
+
+  it('TC-TV3-12 (TC-176): Ví dụ 2 yêu cầu 3.2, hai việc hạn gấp cùng chiếm buổi sáng Thứ Hai', () => {
+    // Bấm lúc 07:00 Thứ Hai; trống 08:00-12:00 Thứ Hai và cả ngày Thứ Ba, các ngày sau kín.
+    const fixed = [
+      span('2026-11-23', '07:00', '08:00'),
+      span('2026-11-23', '12:00', '22:00'),
+      ...fullDays('2026-11-25', 5),
+    ];
+    const tasks = [
+      task({ id: 'A1', priority: 'low', durationMinutes: 120, dueAt: vn('2026-11-23 12:00') }),
+      task({ id: 'A2', priority: 'low', durationMinutes: 120, dueAt: vn('2026-11-23 12:00') }),
+      task({ id: 'B', priority: 'high', durationMinutes: 120, dueAt: vn('2026-11-24 20:00') }),
+    ];
+    const r = plan(tasks, fixed, vn('2026-11-23 07:00'));
+    // Thứ Hai vừa đủ 4 giờ cho A1, A2 nên B sang 07:00 Thứ Ba.
+    expect(slotsOf(r, 'A1')).toEqual(['23/11 08:00-10:00']);
+    expect(slotsOf(r, 'A2')).toEqual(['23/11 10:00-12:00']);
+    expect(slotsOf(r, 'B')).toEqual(['24/11 07:00-09:00']);
+    for (const id of ['A1', 'A2', 'B']) expect(resultOf(r, id)?.result).toBe('full');
+  });
+
   it('TC-TV3-13: việc 4 giờ, trống liền 08:00-13:00 -> 08:00-10:00 và 10:30-12:30', () => {
     const r = plan(
       [task({ id: 'a', durationMinutes: 240, dueAt: vn('2026-11-23 13:00') })],

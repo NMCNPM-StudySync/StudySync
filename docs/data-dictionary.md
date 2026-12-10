@@ -561,6 +561,8 @@ Ghi chú:
 
 #### Giao dịch TV3 nhiều bảng
 
+Các giao dịch tạo lượt đề xuất (`auto-plan`, `replan`, báo lỡ) và xác nhận lượt (chấp nhận, chọn khung giờ bù, từ chối) đều bắt đầu bằng khóa xếp lịch của sinh viên, đặt trước mọi bước trong bảng dưới: `SELECT pg_advisory_xact_lock(3, hashtext(user_id))` (`ScheduleProposalRepository.lockPlanning`, Issue #251). Khóa này làm các giao dịch TV3 của cùng một sinh viên chạy lần lượt. Không dùng `FOR UPDATE` được vì khi sinh viên chưa có lượt `pending` thì không có dòng nào để khóa, và khi đó hai lần `auto-plan` đồng thời sẽ cùng chèn lượt `pending`, khiến lần sau vi phạm `uq_schedule_proposals_user_id_pending` (lỗi 500). Khóa cấp transaction tự nhả khi COMMIT hoặc ROLLBACK nên dùng được qua Supabase Transaction Pooler. Số 3 là khóa đầu dành riêng cho TV3. Hai sinh viên trùng giá trị `hashtext` chỉ phải chờ nhau, không sai dữ liệu.
+
 | Nghiệp vụ | Thao tác trong một transaction |
 | --- | --- |
 | Tạo lượt đề xuất (US-17, US-20, US-21) | 1. Chuyển lượt `pending` cũ của sinh viên sang `outdated` và xóa các khung `proposed` của lượt đó.<br>2. INSERT `schedule_proposals` (`pending`).<br>3. INSERT các khung `study_slots` (`proposed`, có `proposal_id`). |

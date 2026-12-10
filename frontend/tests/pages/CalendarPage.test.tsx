@@ -1704,4 +1704,59 @@ describe('CalendarPage', () => {
     expect(notice).toHaveTextContent(/Hạn chót đã qua thời điểm hiện tại/i);
     expect(notice.textContent).not.toMatch(/BR-04|DEADLINE_PASSED/i);
   });
+
+  it('BR-04 (sửa việc cần làm): xóa trống ô thời lượng dự kiến khi chỉnh sửa tự động gán lại mặc định 60 phút (1 giờ)', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const sampleData = createSampleSchedule(currentWeekStart);
+
+    let capturedPatchBody: Record<string, unknown> | null = null;
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method || 'GET').toUpperCase();
+        if (method === 'PATCH' && url.includes('/tasks/task-1')) {
+          capturedPatchBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          return Promise.resolve(
+            new Response(JSON.stringify({ data: { id: 'task-1' } }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: sampleData }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      });
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Hoàn thiện giao diện lịch tuần').length).toBeGreaterThanOrEqual(
+        1,
+      );
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Hoàn thiện giao diện lịch tuần/i })[0]!);
+    const editDialog = screen.getByRole('dialog');
+    const durationField = within(editDialog).getByLabelText(/Thời lượng dự kiến/i);
+    expect(durationField).toHaveValue('2 giờ');
+
+    fireEvent.change(durationField, { target: { value: '' } });
+    fireEvent.click(within(editDialog).getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(capturedPatchBody).toMatchObject({
+      durationMinutes: 60,
+    });
+  });
 });
