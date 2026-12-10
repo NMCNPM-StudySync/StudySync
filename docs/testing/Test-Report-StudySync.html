@@ -105,7 +105,7 @@ summary::-webkit-details-marker { display: none; }
 .scope strong, .run-notes strong { display: block; margin-bottom: .25rem; color: var(--ink); }
 .chapter .run-notes { padding: 0; list-style: none; max-width: 74ch; display: grid; gap: .5rem; }
 .run-notes li + li { margin: 0; }
-code { font-size: .88em; overflow-wrap: anywhere; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+code { font-size: .88em; white-space: break-spaces; overflow-wrap: anywhere; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .table-wrap { margin: 1.15rem 0 1.4rem; overflow-x: auto; }
 .table-wrap.wide { scrollbar-color: #697287 var(--surface); margin-top: .5rem; }
 table { width: 100%; border-spacing: 0; font-size: .88rem; line-height: 1.45; overflow-wrap: anywhere; }
@@ -127,6 +127,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 .wide table { min-width: 53rem; }
 .wide th:first-child { min-width: 8rem; max-width: 12rem; }
 .scroll-hint { display: none; color: var(--muted); font-size: .8rem; }
+.matrix-note { margin: .45rem 0 .35rem; color: var(--muted); font-size: .8rem; }
 .find { display:grid; gap: .35rem; max-width: 29rem; margin-block-start: 1.25rem; }
 .find label { font-size: .88rem; font-weight: 650; }
 .find-controls { display: flex; align-items: center; gap: .7rem; }
@@ -360,7 +361,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
         </div>
         <h1 id="tài-liệu-kiểm-thử-m5">TÀI LIỆU <span class="title-unit">KIỂM THỬ (M5)</span></h1>
         <div class="cover-meta"><p><strong>Đồ án:</strong> StudySync - Ứng dụng hỗ trợ quản lý lịch học và tối ưu thời gian cho sinh viên</p><p><strong>Nhóm thực hiện:</strong> Nhóm 04</p><p><strong>Mã số sinh viên:</strong> 24120143 - 24120195 - 24120226 - 24120319 - 24120404</p></div>
-        <div class="hero-links"><a class="pill primary" href="#21-danh-sách-các-test-case">Xem kết quả kiểm thử</a><a class="pill secondary" href="#22-đặc-tả-các-test-case">Mở đặc tả</a></div>
+        <div class="hero-links"><a class="pill primary" href="#21-danh-sách-các-test-case">Xem kết quả kiểm thử</a><a class="pill secondary" href="#22-đặc-tả-các-test-case">Xem đặc tả</a></div>
       </div>
       <div class="score-frame">
         <figure class="scorecard">
@@ -524,7 +525,8 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
     <p class="section-lead"><a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1105#gid=1105">Danh mục TC-01 đến TC-193 trên Sheets</a> · Bản Compact giữ 35 ca cốt lõi và dùng ba trục tổng hợp: phân hệ, tầng kiểm thử và quy định nghiệp vụ.</p>
 <figure class="visual-pair"><div><figcaption>Số ca theo phân hệ</figcaption><strong class="feature-value">193</strong><p>Tổng số ca, gộp cả bốn trạng thái</p></div><dl class="plot"><div><dt>TV1</dt><dd>13</dd><i style="--w:14.444444444444443%" aria-hidden="true"></i></div><div><dt>TV2</dt><dd>89</dd><i style="--w:98.88888888888889%" aria-hidden="true"></i></div><div><dt>TV3</dt><dd>56</dd><i style="--w:62.22222222222222%" aria-hidden="true"></i></div><div><dt>TV4</dt><dd>24</dd><i style="--w:26.666666666666668%" aria-hidden="true"></i></div><div><dt>TV5</dt><dd>11</dd><i style="--w:12.222222222222221%" aria-hidden="true"></i></div></dl></figure>
       <p class="scroll-hint" aria-hidden="true">Cuộn ngang để xem các cột còn lại</p>
-      <div class="table-wrap wide" tabindex="0" role="region" aria-labelledby="bảng-2-1">
+      <p class="matrix-note" id="bảng-2-1-ghi-chu">Ở sáu cột tầng kiểm thử, ô sáng hơn biểu thị nhiều ca hơn trong cùng cột.</p>
+      <div class="table-wrap wide" tabindex="0" role="region" aria-labelledby="bảng-2-1" aria-describedby="bảng-2-1-ghi-chu">
         <table>
           <caption id="bảng-2-1">Bảng 2.1: Thống kê tổng hợp 193 test case theo Module, Tầng kiểm thử và kết quả thực hiện (chốt ngày 09/12/2026)</caption>
           <thead><tr><th scope="col">Module</th><th scope="col" class="matrix-label">Unit -<br> Vitest</th><th scope="col" class="matrix-label">UI -<br> RTL</th><th scope="col" class="matrix-label">API -<br> Supertest</th><th scope="col" class="matrix-label">Scenario -<br> Unit</th><th scope="col" class="matrix-label">Scenario -<br> API</th><th scope="col" class="matrix-label">Scenario -<br> Playwright</th><th scope="col" class="matrix-label">Tổng số ca</th><th scope="col" class="matrix-label">Đạt</th><th scope="col" class="matrix-label">Không đạt</th><th scope="col" class="matrix-label">Hoãn (US-16)</th><th scope="col" class="matrix-label">Chưa chạy</th><th scope="col" class="matrix-label">Tỉ lệ Đạt</th></tr></thead><tbody>
@@ -549,9 +551,10 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
       <dl class="plot"><div><dt>Blocker · 100,0%</dt><dd>21/21</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>High · 100,0%</dt><dd>150/150</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>Normal · 16/16 trong phạm vi · 3 Hoãn</dt><dd>16/19</dd><i style="--w:84.21052631578947%" aria-hidden="true"></i></div><div><dt>Low · TC-56 chờ soát trực quan</dt><dd>2/3</dd><i style="--w:66.66666666666666%" aria-hidden="true"></i></div></dl>
     </div>
 <figure class="visual-pair reverse"><div><figcaption>Ca có mã BR và ca thuật toán</figcaption><strong class="feature-value">165 <small>/ 193</small></strong><p>21 ca tích hợp phủ 2 đến 4 BR, tổng 192 lượt phủ. Tám BR đều có ca Đạt ở mọi tầng có áp dụng.</p></div>
-    <div><div class="split-bar" aria-hidden="true"><i style="flex:165"></i><i style="flex:28"></i></div><dl class="split-label"><div><dt>Có mã BR</dt><dd>165 ca</dd></div><div><dt>Thuật toán xếp lịch, tìm giờ rảnh và khóa đồng thời</dt><dd>28 ca · TV3: 21 · TV4: 7</dd></div></dl></div></figure>
+    <div><div class="split-bar" aria-hidden="true"><i style="flex:165"></i><i style="flex:28"></i></div><dl class="split-label"><div><dt>Có mã BR</dt><dd>165 ca</dd></div><div><dt>Thuật toán xếp lịch, tìm giờ rảnh chung và khóa đồng thời</dt><dd>28 ca · TV3: 21 · TV4: 7</dd></div></dl></div></figure>
       <p class="scroll-hint" aria-hidden="true">Cuộn ngang để xem các cột còn lại</p>
-      <div class="table-wrap wide" tabindex="0" role="region" aria-labelledby="bảng-2-2">
+      <p class="matrix-note" id="bảng-2-2-ghi-chu">Ở sáu cột tầng kiểm thử, ô sáng hơn biểu thị nhiều lượt phủ hơn trong cùng cột.</p>
+      <div class="table-wrap wide" tabindex="0" role="region" aria-labelledby="bảng-2-2" aria-describedby="bảng-2-2-ghi-chu">
         <table>
           <caption id="bảng-2-2">Bảng 2.2: Độ phủ 193 test case theo Quy định nghiệp vụ (BR-01 đến BR-08) và Tầng kiểm thử</caption>
           <thead><tr><th scope="col">Nhóm quy định</th><th scope="col" class="matrix-label">Unit -<br> Vitest</th><th scope="col" class="matrix-label">UI -<br> RTL</th><th scope="col" class="matrix-label">API -<br> Supertest</th><th scope="col" class="matrix-label">Scenario -<br> Unit</th><th scope="col" class="matrix-label">Scenario -<br> API</th><th scope="col" class="matrix-label">Scenario -<br> Playwright</th><th scope="col" class="matrix-label">Tổng lượt phủ</th><th scope="col" class="matrix-label">Kết quả thực thi</th></tr></thead><tbody>
@@ -801,7 +804,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
       
         </details>
 <details class="case" id="229-test-case-9">
-          <summary><span class="case-index">2.2.9 Test case 9</span><span class="case-key">TC-146 <span>TV5</span><b>Vòng đời thẻ Kanban</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          <summary><span class="case-index">2.2.9 Test case 9</span><span class="case-key">TC-146 <span>TV5</span><b>Bảng Kanban và thống kê giờ học tuần</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
       <div class="table-wrap">
