@@ -276,3 +276,42 @@ Trước khi bàn giao môi trường cho nhóm kiểm thử và đánh giá, ng
 3. **Quy định Sao lưu Dữ liệu & Video Demo Dự phòng (Tuân thủ Mục 4.10):**
    - Thực hiện sao lưu (backup) CSDL Supabase ra tệp `.sql` một lần trước các mốc demo lớn và trước buổi bảo vệ đồ án cuối kỳ.
    - Quay sẵn video màn hình kịch bản demo hoàn chỉnh để trình chiếu phòng trường hợp mạng hội trường hoặc dịch vụ hosting đám mây gặp sự cố bất khả kháng.
+
+## 8. Gia cố API và sao lưu Staging (Issue #254)
+
+### 8.1. Security headers và giới hạn đăng nhập
+
+Backend gắn các header `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `X-XSS-Protection`, `Permissions-Policy` và `Content-Security-Policy` cho cả response thành công lẫn lỗi. TLS được kết thúc tại Render. Express tin cậy đúng một proxy hop để lấy IP client cho limiter.
+
+Các ngưỡng mặc định là 10 lần đăng nhập trong 15 phút và 5 lần đăng ký trong một giờ cho mỗi IP. Bộ đếm chạy trong bộ nhớ của từng tiến trình, tự giới hạn 10.000 IP; khi deploy nhiều instance, cần dùng kho đếm chung (ví dụ Redis) để áp dụng ngưỡng nhất quán. Response `429` có `Retry-After` và các header `RateLimit-*`.
+
+### 8.2. Pool PostgreSQL và truy vấn chậm
+
+Pool được giới hạn tối đa 10 kết nối, đóng kết nối idle sau 30 giây và timeout kết nối sau 5 giây. Với Supabase, kiểm tra số kết nối còn trống và truy vấn có thời gian thực thi cao trong Supabase Dashboard trước mỗi đợt demo; chỉ chạy `EXPLAIN (ANALYZE, BUFFERS)` trên truy vấn đã chọn trong Staging. Không chạy trên Production nếu chưa được duyệt vì `ANALYZE` thực thi truy vấn.
+
+Kiểm tra workflow keepalive bằng tab **Actions → DB Keepalive → workflow_dispatch**. Kết quả mong đợi là bước truy vấn in `SELECT 1 AS keepalive`; không cần ghi thông tin kết nối vào log. Việc có file workflow trong repository chưa xác nhận rằng secret Staging và lần chạy gần nhất hợp lệ.
+
+### 8.3. Tạo và khôi phục backup Staging
+
+Thực hiện từ máy quản trị được phép truy cập Staging, dùng `DIRECT_URL` (session/direct connection) nếu có; không dùng transaction pooler cho `pg_dump`. Không đưa URL, password, file dump hay dữ liệu cá nhân vào Git, ticket hoặc log CI. Lưu dump trong ổ mã hóa có quyền truy cập giới hạn và xóa theo thời hạn lưu trữ của nhóm.
+
+```bash
+export PGURL="$DIRECT_URL"
+pg_dump --format=custom --no-owner --no-acl --dbname="$PGURL" --file="studysync-staging-$(date +%F).dump"
+pg_restore --list "studysync-staging-YYYY-MM-DD.dump"
+```
+
+Khôi phục vào một database đích trống hoặc database đã được xác nhận là có thể ghi đè:
+
+```bash
+pg_restore --clean --if-exists --no-owner --dbname="$RESTORE_URL" "studysync-staging-YYYY-MM-DD.dump"
+```
+
+Sau khi dump, ghi lại thời điểm UTC, commit/deploy Staging, kích thước file và kết quả kiểm tra `pg_restore --list` trong Issue #254; không ghi dữ liệu record. Chỉ đánh dấu backup hoàn tất sau khi người thực hiện xác nhận dump đã tạo và lưu an toàn. Khôi phục thật cần database đích được duyệt riêng.
+
+### 8.4. Kết quả rà soát và xác minh
+
+- Rà soát route đăng ký trong `backend/src/routes/api.ts`: các route lịch, task, schedule, Kanban, thống kê, thông báo, nhóm và cuộc họp được đặt sau middleware xác thực; quyền thành viên/Trưởng nhóm do service và repository tương ứng kiểm tra.
+- Danh sách thành viên nhóm chỉ truy vấn `display_name`, vai trò và thời điểm tham gia; không truy vấn email hoặc lịch cá nhân. DTO người dùng trong `backend/src/modules/auth/user.entity.ts` không chứa `passwordHash` hay `tokenVersion`; các truy vấn `SELECT *` ở repository user chỉ dùng nội bộ trước khi ánh xạ DTO.
+- Workflow `Supabase Database Keepalive` gần nhất trước khi rà soát có kết quả `success` (2026-12-09 17:34 UTC). Điều này xác nhận workflow chạy thành công tại thời điểm đó, không thay thế lần xác nhận sau deploy.
+- Backend unit tests và build/lint là điều kiện CI cho thay đổi này. Integration test API cần PostgreSQL cục bộ có tên database kết thúc `_test`; không được trỏ vào Staging. Chỉ ghi nhận backup sau khi người vận hành thực hiện mục 8.3 và xác nhận kết quả.
