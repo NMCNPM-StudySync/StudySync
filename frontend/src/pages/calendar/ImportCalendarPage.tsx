@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { NoticeTone } from '../../components/calendar/EventDetailModal';
-import { Button } from '../../components/ui';
+import { Button, PageHeading } from '../../components/ui';
 import {
   clearCalendarImportOutcome,
   getCalendarImportSnapshot,
@@ -223,9 +223,7 @@ export function ImportCalendarPage() {
     <div className="space-y-5 pb-8">
       {/* Đầu trang toàn màn hình */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-2xl font-black tracking-tight text-brand-hover uppercase">
-          NHẬP LỊCH
-        </h1>
+        <PageHeading>NHẬP LỊCH</PageHeading>
 
         <div className="flex flex-wrap items-center gap-2">
           <a

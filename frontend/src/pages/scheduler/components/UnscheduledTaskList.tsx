@@ -37,9 +37,16 @@ export function UnscheduledTaskList({ tasks, loading, error, onRetry }: Unschedu
       </div>
 
       {loading && (
-        <p className="rounded-2xl border border-brand-borderDefault bg-white p-5 text-sm text-brand-muted">
-          Đang tải danh sách việc...
-        </p>
+        <div
+          role="status"
+          className="space-y-3 rounded-2xl border border-brand-borderDefault bg-white p-5"
+        >
+          <p className="text-sm text-brand-muted">Đang tải danh sách việc...</p>
+          <div className="space-y-2.5 animate-pulse" aria-hidden="true">
+            <div className="h-16 rounded-xl bg-brand-surface/60" />
+            <div className="h-16 rounded-xl bg-brand-surface/40" />
+          </div>
+        </div>
       )}
 
       {!loading && error && (
@@ -47,7 +54,7 @@ export function UnscheduledTaskList({ tasks, loading, error, onRetry }: Unschedu
           <p role="alert" className="text-sm text-brand-alertText">
             {error}
           </p>
-          <Button variant="secondary" size="md" onClick={onRetry}>
+          <Button variant="secondary" size="sm" onClick={onRetry}>
             Thử lại
           </Button>
         </div>

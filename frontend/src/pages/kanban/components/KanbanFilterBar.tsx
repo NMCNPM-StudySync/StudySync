@@ -5,6 +5,7 @@
  * Issue #142, #197 — Người viết: Kiên (tkien-ngdinh)
  */
 
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   GroupMemberSummary,
   KanbanFilterType,
@@ -47,6 +48,151 @@ export function KanbanFilterBar({
   overdueCount,
   members,
 }: KanbanFilterBarProps) {
+  const [memberMenuOpen, setMemberMenuOpen] = useState(false);
+  const [popupOffset, setPopupOffset] = useState<{ left: number; width: number }>({
+    left: 0,
+    width: 256,
+  });
+  const memberMenuRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const memberOptions = useMemo(
+    () => [
+      { value: '', label: 'Tất cả thành viên', badgeCount: null as number | null, member: null },
+      {
+        value: 'unassigned',
+        label: 'Chưa giao cho ai',
+        badgeCount: unassignedCount,
+        member: null,
+      },
+      ...members.map((m) => ({
+        value: m.userId,
+        label: `${m.displayName}${m.role === 'leader' ? ' (Trưởng nhóm)' : ''}`,
+        badgeCount: null as number | null,
+        member: m,
+      })),
+    ],
+    [members, unassignedCount],
+  );
+
+  const selectedOptionIndex = useMemo(() => {
+    const idx = memberOptions.findIndex((opt) => opt.value === selectedAssigneeId);
+    return idx >= 0 ? idx : 0;
+  }, [memberOptions, selectedAssigneeId]);
+
+  const closeMenu = useCallback((restoreFocus: boolean) => {
+    setMemberMenuOpen(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        triggerRef.current?.focus();
+      });
+    }
+  }, []);
+
+  const updatePopupBounds = useCallback(() => {
+    if (!triggerRef.current || typeof window === 'undefined') return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const margin = 12;
+    const maxAllowedWidth = Math.max(180, viewportWidth - margin * 2);
+    const width = Math.min(256, maxAllowedWidth);
+    const clampedViewportLeft = Math.max(
+      margin,
+      Math.min(rect.left, viewportWidth - margin - width),
+    );
+    setPopupOffset({
+      left: Math.round(clampedViewportLeft - rect.left),
+      width: Math.round(width),
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!memberMenuOpen) return;
+    updatePopupBounds();
+    const targetOption = optionRefs.current[selectedOptionIndex] ?? optionRefs.current[0];
+    targetOption?.focus();
+    window.addEventListener('resize', updatePopupBounds);
+    return () => {
+      window.removeEventListener('resize', updatePopupBounds);
+    };
+  }, [memberMenuOpen, selectedOptionIndex, updatePopupBounds]);
+
+  useEffect(() => {
+    if (!memberMenuOpen) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      if (memberMenuRef.current && !memberMenuRef.current.contains(event.target as Node)) {
+        setMemberMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [memberMenuOpen]);
+
+  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowUp' ||
+      event.key === 'Enter' ||
+      event.key === ' '
+    ) {
+      event.preventDefault();
+      setMemberMenuOpen(true);
+    } else if (event.key === 'Escape' && memberMenuOpen) {
+      event.preventDefault();
+      closeMenu(true);
+    }
+  };
+
+  const handleListboxKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const total = memberOptions.length;
+    if (total === 0) return;
+
+    const focusedIndex = optionRefs.current.findIndex((el) => el === document.activeElement);
+    const currentIdx = focusedIndex >= 0 ? focusedIndex : selectedOptionIndex;
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      const nextIdx = (currentIdx + 1) % total;
+      optionRefs.current[nextIdx]?.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      const prevIdx = (currentIdx - 1 + total) % total;
+      optionRefs.current[prevIdx]?.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      optionRefs.current[0]?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      optionRefs.current[total - 1]?.focus();
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      const chosen = memberOptions[currentIdx];
+      if (chosen) {
+        onAssigneeFilterChange(chosen.value);
+        closeMenu(true);
+      }
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+    } else if (event.key === 'Tab') {
+      setMemberMenuOpen(false);
+    }
+  };
+
+  const selectedMember = members.find((m) => m.userId === selectedAssigneeId);
+  const memberTriggerLabel =
+    selectedAssigneeId === 'unassigned'
+      ? 'Chưa giao cho ai'
+      : selectedMember
+        ? selectedMember.displayName
+        : 'Thành viên: Tất cả';
+
   return (
     <div
       className="flex flex-col gap-3 rounded-xl border border-brand-borderDefault bg-white/80 p-3 shadow-sm"
@@ -54,9 +200,9 @@ export function KanbanFilterBar({
     >
       {/* Hàng 1: Tìm kiếm từ khóa + Chọn trạng thái cột + Chọn thành viên + Nút Bỏ lọc */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+        <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto xl:flex-1">
           {/* Ô tìm kiếm theo từ khóa tiêu đề */}
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <div className="relative flex-1 min-w-[160px] w-full sm:w-auto max-w-sm">
             <svg
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-brand-muted"
               fill="none"
@@ -91,24 +237,32 @@ export function KanbanFilterBar({
             )}
           </div>
 
-          {/* Dropdown lọc theo thành viên phụ trách (U044) */}
-          <div className="relative max-w-full">
-            <select
-              value={selectedAssigneeId}
-              onChange={(e) => onAssigneeFilterChange(e.target.value)}
-              className="max-w-full cursor-pointer appearance-none rounded-lg border border-brand-borderDefault bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-brand-slate shadow-sm outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
+          {/* Menu lọc theo thành viên phụ trách (U044 — khớp Figma node 280:9701, 1 điều khiển listbox chuẩn WAI-ARIA) */}
+          <div ref={memberMenuRef} className="relative max-w-full">
+            <button
+              ref={triggerRef}
+              type="button"
+              onClick={() => (memberMenuOpen ? closeMenu(true) : setMemberMenuOpen(true))}
+              onKeyDown={handleTriggerKeyDown}
+              aria-haspopup="listbox"
+              aria-expanded={memberMenuOpen}
               aria-label="Lọc theo người phụ trách"
+              className={`inline-flex max-w-full items-center gap-2 rounded-lg border py-1.5 pl-3 pr-2.5 text-xs font-semibold shadow-sm transition-colors cursor-pointer outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary ${
+                memberMenuOpen || selectedAssigneeId
+                  ? 'border-brand-primary bg-brand-surface/50 text-brand-primary'
+                  : 'border-brand-borderDefault bg-brand-surfaceCard text-brand-slate hover:bg-brand-bg/60'
+              }`}
             >
-              <option value="">Thành viên: Tất cả</option>
-              <option value="unassigned">Chưa giao cho ai</option>
-              {members.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.displayName} {m.role === 'leader' ? '(Trưởng nhóm)' : ''}
-                </option>
-              ))}
-            </select>
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-brand-muted">
-              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <span className="max-w-[160px] truncate">{memberTriggerLabel}</span>
+              <svg
+                className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                  memberMenuOpen ? 'rotate-180 text-brand-primary' : 'text-brand-muted'
+                }`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -116,7 +270,79 @@ export function KanbanFilterBar({
                   d="M19 9l-7 7-7-7"
                 />
               </svg>
-            </div>
+            </button>
+
+            {memberMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Menu thành viên lọc thẻ"
+                data-testid="kanban-member-menu-u044"
+                onKeyDown={handleListboxKeyDown}
+                style={{ left: `${popupOffset.left}px`, width: `${popupOffset.width}px` }}
+                className="absolute top-full z-30 mt-1.5 rounded-xl border border-brand-borderDefault bg-brand-surfaceCard p-1.5 shadow-prototype"
+              >
+                <div className="max-h-60 space-y-0.5 overflow-y-auto">
+                  {memberOptions.map((opt, index) => {
+                    const isSelected = selectedAssigneeId === opt.value;
+                    const showDividerBeforeMembers = index === 2;
+                    return (
+                      <div key={opt.value || 'all'}>
+                        {showDividerBeforeMembers && (
+                          <div className="my-1 border-t border-brand-borderDefault/60" />
+                        )}
+                        <button
+                          ref={(el) => {
+                            optionRefs.current[index] = el;
+                          }}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            onAssigneeFilterChange(opt.value);
+                            closeMenu(true);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
+                            isSelected
+                              ? 'bg-brand-surface font-semibold text-brand-primary'
+                              : opt.member
+                                ? 'font-medium text-brand-navy hover:bg-brand-bg/70 focus:bg-brand-bg/70'
+                                : 'font-semibold text-brand-navy hover:bg-brand-bg/70 focus:bg-brand-bg/70'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            {opt.member && (
+                              <span
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                                  isSelected
+                                    ? 'bg-brand-primary text-brand-textInverse'
+                                    : 'bg-brand-surface text-brand-primary'
+                                }`}
+                              >
+                                {getInitials(opt.member.displayName)}
+                              </span>
+                            )}
+                            <span className="truncate">{opt.label}</span>
+                            {opt.badgeCount !== null && (
+                              <span className="shrink-0 rounded-full bg-brand-bg px-1.5 py-0.5 text-[10px] font-bold text-brand-muted">
+                                {opt.badgeCount}
+                              </span>
+                            )}
+                          </span>
+                          {isSelected && (
+                            <span
+                              aria-hidden="true"
+                              className="shrink-0 text-brand-primary font-bold"
+                            >
+                              ✓
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Dropdown lọc theo trạng thái cột */}

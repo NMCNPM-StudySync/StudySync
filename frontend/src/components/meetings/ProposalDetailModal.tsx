@@ -62,8 +62,8 @@ const STATUS_GROUPS: Array<{
   {
     status: 'superseded',
     title: 'Đã thay thế',
-    headerBg: 'bg-gray-100',
-    headerText: 'text-gray-700',
+    headerBg: 'bg-brand-bg',
+    headerText: 'text-brand-slate',
   },
 ];
 
@@ -118,7 +118,7 @@ export function ProposalDetailModal({
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div>
             {canRespondSelf && myMemberRow?.invitationId && detail && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
                   variant="primary"
@@ -148,7 +148,7 @@ export function ProposalDetailModal({
               </div>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {onRefresh && detail && (
               <Button size="sm" variant="secondary" onClick={onRefresh} disabled={isLoading}>
                 Làm mới
@@ -260,9 +260,9 @@ export function ProposalDetailModal({
                       return (
                         <li
                           key={`${member.userId}-${member.invitationId ?? 'org'}`}
-                          className="grid grid-cols-12 items-center gap-2 px-4 py-2.5 text-sm"
+                          className="flex flex-col gap-2 px-3 py-2.5 text-sm sm:grid sm:grid-cols-12 sm:items-center sm:px-4"
                         >
-                          <div className="col-span-5 flex items-center gap-2.5">
+                          <div className="flex min-w-0 items-center gap-2.5 sm:col-span-5">
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-surface text-[11px] font-bold text-brand-primary">
                               {getInitials(member.displayName)}
                             </span>
@@ -270,20 +270,22 @@ export function ProposalDetailModal({
                               {member.displayName}
                             </span>
                           </div>
-                          <div className="col-span-3">
-                            {member.isOrganizer ? (
-                              <Badge variant="default">Người tổ chức</Badge>
-                            ) : (
-                              <span className="text-xs text-brand-muted">Thành viên</span>
-                            )}
-                          </div>
-                          <div className="col-span-4 flex flex-col items-end gap-0.5">
-                            <Badge variant={badge.variant}>{badge.label}</Badge>
-                            {member.respondedAt && (
-                              <span className="text-[10px] text-brand-muted">
-                                {formatVietnamDateTime(member.respondedAt)}
-                              </span>
-                            )}
+                          <div className="flex flex-wrap items-center justify-between gap-2 sm:contents">
+                            <div className="sm:col-span-3">
+                              {member.isOrganizer ? (
+                                <Badge variant="default">Người tổ chức</Badge>
+                              ) : (
+                                <span className="text-xs text-brand-muted">Thành viên</span>
+                              )}
+                            </div>
+                            <div className="flex flex-col items-end gap-0.5 sm:col-span-4">
+                              <Badge variant={badge.variant}>{badge.label}</Badge>
+                              {member.respondedAt && (
+                                <span className="text-[10px] text-brand-muted">
+                                  {formatVietnamDateTime(member.respondedAt)}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </li>
                       );

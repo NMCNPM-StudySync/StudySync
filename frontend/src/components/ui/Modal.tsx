@@ -153,14 +153,14 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? 'modal-title' : undefined}
     >
       {/* Lớp nền phủ mờ (Backdrop) */}
       <div
-        className="fixed inset-0 bg-brand-navy/60 backdrop-blur-xs transition-opacity duration-200"
+        className="fixed inset-0 bg-brand-navy/60 backdrop-blur-sm transition-opacity duration-200"
         aria-hidden="true"
         onClick={closeOnBackdropClick ? onClose : undefined}
       />
@@ -171,7 +171,7 @@ export function Modal({
         tabIndex={-1}
         className={[
           'relative w-full rounded-2xl bg-white shadow-xl transition-all duration-200 z-10',
-          'border border-brand-borderDefault/70 overflow-hidden text-brand-navy flex flex-col max-h-[90vh]',
+          'border border-brand-borderDefault/70 overflow-hidden text-brand-navy flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh]',
           sizeClasses[size],
           className,
         ]
@@ -180,15 +180,18 @@ export function Modal({
       >
         {/* Header */}
         {title && (
-          <div className="flex items-center justify-between px-6 py-4.5 border-b border-brand-borderDefault/60">
-            <h2 id="modal-title" className="font-heading text-lg font-bold text-brand-navy">
+          <div className="flex items-start justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-brand-borderDefault/60">
+            <h2
+              id="modal-title"
+              className="min-w-0 break-words font-heading text-base sm:text-lg font-bold text-brand-navy"
+            >
               {title}
             </h2>
             <button
               type="button"
               onClick={onClose}
               aria-label="Đóng hộp thoại"
-              className="rounded-lg p-1 text-brand-muted hover:bg-brand-surface/60 hover:text-brand-navy transition-colors cursor-pointer"
+              className="shrink-0 rounded-lg p-1 text-brand-muted hover:bg-brand-surface/60 hover:text-brand-navy transition-colors cursor-pointer"
             >
               <svg
                 className="h-5 w-5"
@@ -204,13 +207,13 @@ export function Modal({
         )}
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto flex-1 text-sm leading-relaxed text-brand-navy">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 text-sm leading-relaxed text-brand-navy">
           {children}
         </div>
 
         {/* Footer */}
         {footer && (
-          <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-brand-borderDefault/60 bg-gray-50/50">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-t border-brand-borderDefault/60 bg-brand-bg/40">
             {footer}
           </div>
         )}

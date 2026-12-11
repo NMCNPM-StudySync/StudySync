@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarEmptyState } from '../../components/calendar/CalendarEmptyState';
 import { CalendarSidebar } from '../../components/calendar/CalendarSidebar';
 import { CalendarSkeleton } from '../../components/calendar/CalendarSkeleton';
@@ -10,7 +10,7 @@ import {
 } from '../../components/calendar/EventDetailModal';
 import { SessionGridView } from '../../components/calendar/SessionGridView';
 import { WeekGridView } from '../../components/calendar/WeekGridView';
-import { Button } from '../../components/ui';
+import { Button, PageHeading } from '../../components/ui';
 import { ApiError, calendarApi } from '../../services';
 import type {
   CalendarCategoryFilter,
@@ -99,6 +99,8 @@ export function CalendarPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const [remindedTaskRetryNonce, setRemindedTaskRetryNonce] = useState<number>(0);
+  const [remindedTaskErrorId, setRemindedTaskErrorId] = useState<string | null>(null);
 
   const [categoryFilter, setCategoryFilter] = useState<CalendarCategoryFilter>('all');
   const [viewMode, setViewMode] = useState<CalendarViewMode>('hour');
@@ -107,6 +109,8 @@ export function CalendarPage() {
   );
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTaskId = searchParams.get('taskId');
   const initialImportNotice =
     (location.state as { importNotice?: { message: string; tone: NoticeTone } } | null)
       ?.importNotice ?? null;
@@ -242,6 +246,82 @@ export function CalendarPage() {
     };
   }, [weekStartIso, refreshWeekScheduleSilent]);
 
+  // Nếu đi từ Toast "Xem việc", gọi API chi tiết việc để lấy hạn chót hiện tại, mở đúng tuần và chi tiết việc
+  useEffect(() => {
+    if (!requestedTaskId) return;
+    let isCancelled = false;
+
+    async function openRemindedTask(taskId: string) {
+      let shouldClearQuery = true;
+      try {
+        const res = await calendarApi.getTask(taskId);
+        if (isCancelled) return;
+        setRemindedTaskErrorId(null);
+        const task = res.data;
+        const dueDate = new Date(task.dueAt);
+        if (!Number.isNaN(dueDate.getTime())) {
+          setWeekStartIso(getVietnamWeekStartIso(dueDate));
+          setSelectedDayKey(getVnDateParts(dueDate).dayKey);
+        }
+        setModalState({
+          kind: 'item',
+          item: {
+            id: `task-${task.id}`,
+            itemType: 'task_deadline',
+            category: 'task_deadline',
+            title: task.title,
+            startsAt: task.dueAt,
+            endsAt: task.dueAt,
+            isDone: task.isDone,
+            isOverdue: !task.isDone && dueDate.getTime() < Date.now(),
+            priority: task.priority,
+            difficulty: task.difficulty,
+            durationMinutes: task.durationMinutes,
+          },
+        });
+        setActionNotice({
+          message: `Đang mở việc được nhắc: ${task.title}`,
+          tone: 'info',
+        });
+      } catch (err: unknown) {
+        if (isCancelled) return;
+        const isNotFound = err instanceof ApiError && err.isNotFound;
+        if (isNotFound) {
+          setRemindedTaskErrorId(null);
+          setActionNotice({
+            message: 'Không tìm thấy việc được nhắc hoặc việc đã bị xóa.',
+            tone: 'warning',
+          });
+        } else {
+          shouldClearQuery = false;
+          setRemindedTaskErrorId(taskId);
+          setActionNotice({
+            message: 'Không thể tải chi tiết việc được nhắc. Vui lòng thử lại.',
+            tone: 'warning',
+          });
+        }
+      } finally {
+        if (!isCancelled && shouldClearQuery) {
+          setSearchParams(
+            (prev) => {
+              const next = new URLSearchParams(prev);
+              next.delete('taskId');
+              next.delete('targetAt');
+              return next;
+            },
+            { replace: true },
+          );
+        }
+      }
+    }
+
+    void openRemindedTask(requestedTaskId);
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [requestedTaskId, remindedTaskRetryNonce, setSearchParams]);
+
   const normalizedItems = useMemo(() => {
     if (!schedule) return [];
     return normalizeWeekScheduleItems(schedule, now);
@@ -331,9 +411,7 @@ export function CalendarPage() {
     <div className="space-y-5 pb-6">
       {/* Tiêu đề trang và cụm nút thao tác */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-2xl font-black tracking-tight text-brand-primary uppercase">
-          LỊCH CỦA TÔI
-        </h1>
+        <PageHeading>LỊCH CỦA TÔI</PageHeading>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Button
@@ -373,13 +451,27 @@ export function CalendarPage() {
           >
             {actionNotice.message}
           </span>
-          <button
-            type="button"
-            onClick={() => setActionNotice(null)}
-            className="font-bold hover:underline cursor-pointer shrink-0"
-          >
-            Ẩn
-          </button>
+          <div className="flex shrink-0 items-center gap-3">
+            {remindedTaskErrorId && (
+              <button
+                type="button"
+                onClick={() => setRemindedTaskRetryNonce((n) => n + 1)}
+                className="font-bold underline cursor-pointer"
+              >
+                Thử lại
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActionNotice(null);
+                setRemindedTaskErrorId(null);
+              }}
+              className="font-bold hover:underline cursor-pointer"
+            >
+              Ẩn
+            </button>
+          </div>
         </div>
       )}
 
@@ -518,7 +610,7 @@ export function CalendarPage() {
 
           {/* Chuyển đổi Theo giờ / Theo buổi */}
           <div
-            className="inline-grid grid-cols-2 items-center rounded-lg border border-brand-borderDefault/70 bg-brand-surface p-0.5"
+            className="inline-grid grid-cols-2 items-center rounded-lg border border-brand-borderDefault/70 bg-brand-surface p-0.5 max-w-full"
             role="group"
             aria-label="Chế độ hiển thị lịch"
           >
@@ -527,7 +619,7 @@ export function CalendarPage() {
               onClick={() => setViewMode('hour')}
               aria-pressed={viewMode === 'hour'}
               className={[
-                'min-w-[108px] rounded-[6px] px-5 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap',
+                'min-w-[96px] sm:min-w-[108px] rounded-[6px] px-3 sm:px-5 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap',
                 viewMode === 'hour'
                   ? 'bg-brand-primary text-brand-textInverse shadow-sm'
                   : 'bg-transparent text-brand-navy hover:bg-brand-surfaceCard/40',
@@ -540,7 +632,7 @@ export function CalendarPage() {
               onClick={() => setViewMode('session')}
               aria-pressed={viewMode === 'session'}
               className={[
-                'min-w-[108px] rounded-[6px] px-5 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap',
+                'min-w-[96px] sm:min-w-[108px] rounded-[6px] px-3 sm:px-5 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap',
                 viewMode === 'session'
                   ? 'bg-brand-primary text-brand-textInverse shadow-sm'
                   : 'bg-transparent text-brand-navy hover:bg-brand-surfaceCard/40',

@@ -195,7 +195,7 @@ function SlotBox({
       data-variant={variant}
       aria-label={label}
       className={[
-        'rounded-xl border px-4 py-3',
+        'min-w-0 w-full rounded-xl border px-3.5 py-3 sm:px-4',
         isOld
           ? 'border-brand-borderDefault bg-brand-bg text-brand-muted'
           : 'border-brand-mintText/30 bg-brand-mint text-brand-mintText shadow-sm',
@@ -203,7 +203,11 @@ function SlotBox({
     >
       <p className="text-[11px] font-semibold uppercase tracking-wider">{label}</p>
       {title && (
-        <p className={`mt-1 text-sm font-medium ${isOld ? 'line-through' : ''}`}>{title}</p>
+        <p
+          className={`mt-1 break-words [overflow-wrap:anywhere] text-sm font-medium ${isOld ? 'line-through' : ''}`}
+        >
+          {title}
+        </p>
       )}
       {startsAt && endsAt && (
         <p className={`mt-0.5 text-sm ${isOld ? 'line-through' : 'font-semibold'}`}>
@@ -557,7 +561,7 @@ export function ReplanFlow({
           <div
             role="radiogroup"
             aria-label="Loại việc phát sinh"
-            className="flex gap-1 rounded-xl border border-brand-borderDefault bg-brand-surface/60 p-1"
+            className="flex flex-col min-[380px]:flex-row gap-1 rounded-xl border border-brand-borderDefault bg-brand-surface/60 p-1"
           >
             <button
               type="button"
@@ -609,7 +613,7 @@ export function ReplanFlow({
                 error={fieldErrors.date}
                 disabled={busySaved}
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3">
                 <InputField
                   id="busy-start"
                   label="Từ (giờ Việt Nam)"
@@ -666,8 +670,8 @@ export function ReplanFlow({
                       onChange={() => setMissedSlotId(slot.id)}
                       className="mt-1"
                     />
-                    <span className="flex flex-col">
-                      <span className="font-medium text-brand-navy">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="break-words [overflow-wrap:anywhere] font-medium text-brand-navy">
                         {displayTaskTitle(slot.taskTitle)}
                       </span>
                       <span className="text-brand-slate">
@@ -827,7 +831,7 @@ function ReplanPreviewModal({
         <div className="flex flex-wrap items-center gap-2">
           <SlotTag>{isMakeup ? 'Khung giờ bù' : summarizeChanges(rows)}</SlotTag>
           <SlotTag>Không đè lịch cố định</SlotTag>
-          <span className="ml-auto flex items-center gap-3 text-xs text-brand-slate">
+          <span className="sm:ml-auto flex items-center gap-3 text-xs text-brand-slate">
             <span className="flex items-center gap-1">
               <span className="h-3 w-3 rounded border border-brand-borderDefault bg-brand-bg" />
               Lịch cũ
@@ -879,7 +883,11 @@ function ReplanPreviewModal({
               <SlotBox variant="empty" label="Buổi đã lỡ" />
             )}
             <Arrow />
-            <div role="radiogroup" aria-label="Chọn khung giờ bù" className="flex flex-col gap-2">
+            <div
+              role="radiogroup"
+              aria-label="Chọn khung giờ bù"
+              className="flex min-w-0 flex-col gap-2"
+            >
               {makeupRows.map(({ slot }, index) => {
                 if (!slot) return null;
                 const checked = makeupChoice === slot.id;
@@ -892,7 +900,7 @@ function ReplanPreviewModal({
                     onClick={() => onChooseMakeup(slot.id)}
                     disabled={isBusy || stale}
                     className={[
-                      'rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary',
+                      'w-full min-w-0 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary',
                       checked ? 'ring-2 ring-brand-mintText' : 'opacity-80 hover:opacity-100',
                     ].join(' ')}
                   >

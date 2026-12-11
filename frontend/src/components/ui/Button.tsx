@@ -38,7 +38,7 @@ const variantClasses: Record<ButtonVariant, string> = {
     'bg-white border border-brand-borderDefault text-brand-primary',
     'hover:bg-brand-bg hover:border-brand-primary',
     'focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2',
-    'disabled:bg-gray-50 disabled:text-brand-muted disabled:border-brand-disabled',
+    'disabled:bg-brand-disabled/50 disabled:text-brand-muted disabled:border-brand-disabled',
   ].join(' '),
   ghost: [
     'bg-transparent text-brand-primary',

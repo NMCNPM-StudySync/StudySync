@@ -81,7 +81,7 @@ export function NoSlotState({ taskResults }: NoSlotStateProps) {
           <h3 className="font-heading text-[17px] font-bold text-brand-navy">
             Việc chưa được xếp · {taskResults.length}
           </h3>
-          <div className="mt-3 overflow-hidden rounded-lg border border-brand-borderDefault">
+          <div className="mt-3 overflow-x-auto rounded-lg border border-brand-borderDefault">
             <table className="w-full text-sm">
               <thead className="bg-brand-surface text-brand-slate">
                 <tr>
@@ -115,7 +115,7 @@ export function NoSlotState({ taskResults }: NoSlotStateProps) {
 
       <Link
         to="/calendar"
-        className="mt-6 inline-flex h-11 min-w-[220px] items-center justify-center rounded-lg border border-brand-borderDefault bg-white px-6 text-sm text-brand-primary transition-colors hover:border-brand-primary hover:bg-brand-bg"
+        className="mt-6 inline-flex h-11 w-full sm:w-auto sm:min-w-[220px] items-center justify-center rounded-lg border border-brand-borderDefault bg-white px-6 text-sm text-brand-primary transition-colors hover:border-brand-primary hover:bg-brand-bg"
       >
         Dời lịch việc
       </Link>

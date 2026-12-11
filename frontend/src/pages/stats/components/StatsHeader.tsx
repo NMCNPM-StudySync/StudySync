@@ -1,3 +1,4 @@
+import { PageHeading } from '../../../components/ui';
 import type { formatWeekDateRange } from '../stats-utils';
 
 export interface StatsHeaderProps {
@@ -22,9 +23,7 @@ export function StatsHeader({ weekInfo, weekOffset, onWeekChange }: StatsHeaderP
             <span className="text-brand-slate/60">/</span>
             <span className="text-brand-navy">Thống kê</span>
           </nav>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-brand-navy tracking-tight">
-            Thống kê giờ học
-          </h1>
+          <PageHeading>Thống kê giờ học</PageHeading>
         </div>
 
         {/* Bộ điều hướng chọn tuần thống nhất */}
@@ -102,7 +101,7 @@ export function StatsHeader({ weekInfo, weekOffset, onWeekChange }: StatsHeaderP
       </div>
 
       {/* Dải thông tin ngữ cảnh — Chuẩn Figma Node 5:11 */}
-      <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-brand-borderDefault/60 rounded-xl border border-brand-borderDefault bg-gradient-to-r from-[#e8f1ff] via-[#f3f7fd] to-white p-4 shadow-sm text-xs">
+      <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-brand-borderDefault/60 rounded-xl border border-brand-borderDefault bg-gradient-to-r from-brand-surface/70 via-brand-bg to-brand-surfaceCard p-4 shadow-sm text-xs">
         <div className="flex flex-col justify-center px-3 py-1">
           <span className="text-[10px] font-bold tracking-wider text-brand-primary uppercase">
             Khoảng thời gian

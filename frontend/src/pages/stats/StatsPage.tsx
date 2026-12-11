@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Button } from '../../components/ui';
 import { apiClient, ApiError } from '../../services/apiClient';
 import { groupService } from '../../services/groupService';
 import type { GroupSummary } from '../../types/group';
@@ -117,16 +118,12 @@ export function StatsPage() {
       {current?.error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-alert bg-brand-alert/40 p-4 text-sm text-brand-alertText"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-alertText/30 bg-brand-alert px-4 py-3 sm:px-5 sm:py-4 text-sm text-brand-alertText"
         >
-          <span>{current.error}</span>
-          <button
-            type="button"
-            onClick={() => setRetry((value) => value + 1)}
-            className="rounded-lg border border-brand-alertText/30 bg-white px-3 py-2 text-xs font-semibold hover:bg-brand-alert"
-          >
+          <span className="font-medium">{current.error}</span>
+          <Button variant="secondary" size="sm" onClick={() => setRetry((value) => value + 1)}>
             Thử lại
-          </button>
+          </Button>
         </div>
       )}
 

@@ -212,6 +212,34 @@ describe('Shared UI Components', () => {
       expect(handleClose).toHaveBeenCalledTimes(1);
     });
 
+    it('dùng đúng lớp responsive di động và nền footer theo hệ token brand', () => {
+      render(
+        <Modal
+          isOpen={true}
+          onClose={vi.fn()}
+          title="Tiêu đề hộp thoại rất dài cần tự xuống dòng trên màn hình hẹp"
+          footer={
+            <>
+              <Button variant="secondary">Hủy</Button>
+              <Button variant="primary">Xác nhận</Button>
+            </>
+          }
+        >
+          Nội dung biểu mẫu
+        </Modal>,
+      );
+
+      const dialog = screen.getByRole('dialog');
+      const heading = screen.getByRole('heading', { level: 2 });
+      const confirmBtn = screen.getByRole('button', { name: 'Xác nhận' });
+      const footerEl = confirmBtn.parentElement;
+
+      expect(dialog.className).toContain('p-3');
+      expect(heading.className).toContain('break-words');
+      expect(footerEl?.className).toContain('flex-wrap');
+      expect(footerEl?.className).toContain('bg-brand-bg/40');
+    });
+
     it('đưa focus vào initialFocusRef khi mở, giữ Tab/Shift+Tab bên trong và trả focus khi đóng', () => {
       function Harness() {
         const [open, setOpen] = useState(false);

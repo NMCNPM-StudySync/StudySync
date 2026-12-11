@@ -11,7 +11,7 @@ export function KpiSummaryCards({ stats }: KpiSummaryCardsProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
       {/* Thẻ 1: Tổng thời gian học trong tuần */}
-      <div className="rounded-xl border border-brand-borderDefault bg-gradient-to-br from-[#dae9ff]/50 to-white p-5 shadow-sm flex flex-col justify-between">
+      <div className="rounded-xl border border-brand-borderDefault bg-gradient-to-br from-brand-surface/60 to-brand-surfaceCard p-5 shadow-sm flex flex-col justify-between">
         <div>
           <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider">
             Tổng thời gian học trong tuần
@@ -26,7 +26,7 @@ export function KpiSummaryCards({ stats }: KpiSummaryCardsProps) {
       </div>
 
       {/* Thẻ 2: Trung bình mỗi ngày */}
-      <div className="rounded-xl border border-brand-borderDefault bg-gradient-to-br from-[#e6f0ff]/50 to-white p-5 shadow-sm flex flex-col justify-between">
+      <div className="rounded-xl border border-brand-borderDefault bg-gradient-to-br from-brand-bg/70 to-brand-surfaceCard p-5 shadow-sm flex flex-col justify-between">
         <div>
           <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider">
             Trung bình mỗi ngày
@@ -41,7 +41,7 @@ export function KpiSummaryCards({ stats }: KpiSummaryCardsProps) {
       </div>
 
       {/* Thẻ 3: Ngày học nhiều nhất */}
-      <div className="rounded-xl border border-brand-borderDefault bg-gradient-to-br from-[#e6f0ff]/50 to-white p-5 shadow-sm flex flex-col justify-between">
+      <div className="rounded-xl border border-brand-borderDefault bg-gradient-to-br from-brand-bg/70 to-brand-surfaceCard p-5 shadow-sm flex flex-col justify-between">
         <div>
           <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider">
             Ngày học nhiều nhất
