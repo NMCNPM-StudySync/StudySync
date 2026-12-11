@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tài liệu kiểm thử M5 | StudySync</title>
+<!-- Nguồn nội dung: docs/testing/Test-Report-StudySync.md, blob 94ec6dafc35afa8e54c0a55c4e32d60560bc291c. -->
+<style>
+:root {
+  color-scheme: dark;
+  --ground: #0b0d1a;
+  --surface: #121522;
+  --ink: #faf9fa;
+  --secondary: #e5e5e4;
+  --muted: #d6d6d5;
+  --inverse: #040404;
+  --action: #eef0f6;
+  --line: #303446;
+  --rail: 13.25rem;
+  --radius: 16px;
+  font: 100%/1.62 "Segoe UI", system-ui, sans-serif;
+  background: var(--ground);
+  color: var(--ink);
+  scrollbar-color: #606779 var(--ground);
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+::selection { background: var(--action); color: var(--inverse); }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+:target { scroll-margin-block-start: 1.25rem; }
+img { max-inline-size: 100%; object-fit: contain; height: auto; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.frame { width: min(100% - 3rem, 75rem); margin-inline: auto; }
+.skip { position: absolute; inset: .5rem auto auto .75rem; padding: .5rem 1rem; z-index: 10; background: var(--action); color: var(--inverse); transform: translateY(-150%); }
+.skip:focus { transform: none; }
+.masthead { display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-height: 4.5rem; padding-block: .75rem; }
+.brand { font-size: 1.125rem; font-weight: 700; letter-spacing: -.035em; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: end; }
+.pill { display: inline-flex; align-items:center; justify-content:center; min-height: 44px; padding: .4rem .95rem; border: 0; border-radius: 9999px; text-decoration: none; font-size: .875rem; font-weight: 650; cursor: pointer; transition: background-color 140ms ease, transform 120ms ease-out; }
+.pill.secondary:hover { background: #242839; }
+.pill.primary { background: var(--action); color: var(--inverse); }
+.pill.primary:hover { background: #fff; }
+.pill.primary:focus-visible { outline-color: var(--ink); }
+.pill:active { transform: scale(.97); }
+.hero { background: var(--surface); padding-block: clamp(2.75rem, 6vw, 5.5rem); }
+.hero-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,.91fr); gap: clamp(2rem, 5vw, 5.25rem); align-items: center; }
+h1, h2, h3, h4, p { margin: 0; }
+h1, h2 { line-height: 1.13; font-weight: 720; letter-spacing: -.035em; text-wrap: balance; }
+h1 { font-size: clamp(2.25rem, 4.25vw, 3.625rem); margin: 1.5rem 0 1.35rem; }
+.title-unit { display: block; }
+h2 { font-size: clamp(1.875rem, 3vw, 2.5rem); margin-bottom: 1.2rem; }
+h3 { font-size: clamp(1.25rem, 2.1vw, 1.6rem); line-height: 1.25; margin: 2.75rem 0 .8rem; font-weight: 680; letter-spacing: -.025em; }
+.institution { display:flex; gap: .9rem; align-items:center; color: var(--secondary); }
+.institution img { inline-size: 3.55rem; border-radius: 7px; flex: none; }
+.institution p { font-size: .72rem; font-weight: 620; line-height: 1.42; }
+.institution p + p { margin-top: .25rem; }
+.cover-meta p { max-inline-size: 52ch; color: var(--muted); font-size: .94rem; }
+.cover-meta p + p { margin-top: .35rem; }
+.score-frame { position: relative; isolation: isolate; margin: 0; }
+.score-frame::before { content: ""; position: absolute; z-index: -1; inset: -28% -6% 15%; background: radial-gradient(ellipse at 50% 43%, #a5d8ff5e, #a5d8ff18 48%, transparent 73%); pointer-events: none; }
+.scorecard { margin: 0; padding: clamp(1.2rem, 3.2vw, 2rem); border-radius: var(--radius); background: linear-gradient(155deg,#232838 0%,#181c2a 74%); box-shadow: 0 14px 36px #03050b55, inset 0 1px #faf9fa2b; font-variant-numeric: tabular-nums; }
+.scorecard figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: 1rem; font-size: .85rem; color: var(--secondary); }
+.score-primary { display: flex; justify-content: space-between; align-items: end; gap: .5rem 1rem; flex-wrap: wrap; margin: 1.5rem 0; }
+.score-primary strong { display: block; font-weight: 700; font-size: clamp(3.35rem, 5.8vw, 5.5rem); letter-spacing: -.055em; line-height: .93; }
+.rate { color: var(--muted); line-height: 1.28; font-size: .83rem; }
+.rate b { display: block; color: var(--ink); font-size: 1.3rem; }
+.bar { display: flex; height: .72rem; border-radius: 9999px; overflow: hidden; background: #42495c; }
+.bar span { flex: var(--size) 0 0; background: var(--shade); }
+.bar .deferred { background: repeating-linear-gradient(130deg,#818a9e 0 2px,#3b4050 2px 4px); }
+.legend { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .55rem; margin: 1.05rem 0 0; }
+.legend div { display: grid; row-gap: .1rem; }
+.legend dt { font-size: .76rem; color: var(--secondary); }
+.legend dd { margin: 0; font-size: 1.45rem; font-weight: 660; line-height: 1; }
+.legend dt::before { content: ""; display: inline-block; vertical-align: .05em; width: 7px; height: 7px; margin-inline-end: .36rem; border-radius: 2px; background: var(--shade); }
+.legend .deferred dt::before { background: repeating-linear-gradient(130deg,#b1b7c6 0 2px,#535b6d 2px 4px); }
+.passed { --shade: #eef0f6; }
+.failed { --shade: transparent; }
+.legend .failed dt::before { border: 1px solid #a6aec1; }
+.pending { --shade: #8490ab; }
+.layout { display: grid; grid-template-columns: var(--rail) minmax(0,1fr); gap: clamp(1.5rem, 3vw, 3rem); padding-block: 3.5rem 5rem; }
+.sidebar { position: sticky; top: 1.25rem; align-self: start; max-height: calc(100vh - 2.5rem); overflow: auto; padding: .25rem .35rem .5rem; }
+.toc > summary { list-style: none; display: flex; justify-content: space-between; align-items:center; gap:.75rem; min-height: 40px; font-weight: 700; }
+summary::-webkit-details-marker { display: none; }
+.toc[open] > summary .chevron, .case[open] > summary .chevron { transform: rotate(225deg); }
+.chevron { display: inline-block; width: .55rem; height: .55rem; margin: 0 .25rem .2rem; border-inline-end: 1.5px solid; border-block-end: 1.5px solid; transform: rotate(45deg); transition: transform 150ms ease; flex: none; }
+.toc ol { padding: 0; margin: .5rem 0 0; list-style: none; border-inline-start: 1px solid var(--line); }
+.toc a { display: block; position: relative; padding: .25rem .55rem .25rem .7rem; line-height: 1.35; color: var(--muted); font-size: .84rem; text-decoration: none; }
+.toc a:hover { color: var(--ink); background: #1d2130; }
+.toc a[aria-current="location"] { color: var(--ink); font-weight: 680; }
+.toc a[aria-current="location"]::before { content: ""; position: absolute; inset: 0 auto 0 -1px; width: 1px; background: var(--ink); }
+.toc .depth-1 a { padding-inline-start: 1.25rem; }
+.toc .depth-2 a { padding-inline-start: 1.9rem; font-size: .8rem; }
+.chapter + .chapter { margin-block-start: clamp(3.5rem, 7vw, 6.5rem); }
+.chapter > p, .chapter > ul, .chapter > ol { max-width: 74ch; color: var(--secondary); }
+.chapter p + p, .chapter p + ul, .chapter p + ol { margin-top: .75rem; }
+.chapter > ul, .chapter > ol { margin: .85rem 0 1.3rem; padding-inline-start: 1.45rem; }
+.chapter li + li { margin-block-start: .45rem; }
+.chapter .scope { max-width: none; display: grid; grid-template-columns: 1fr 1fr; padding: 0; gap: 1rem; list-style: none; }
+.scope li { background: var(--surface); padding: .95rem 1.05rem; border-radius: 12px; }
+.run-notes li { border-top: 1px solid var(--line); padding-block: .7rem; }
+.scope li + li { margin: 0; }
+.scope strong, .run-notes strong { display: block; margin-bottom: .25rem; color: var(--ink); }
+.chapter .run-notes { padding: 0; list-style: none; max-width: 74ch; display: grid; gap: .5rem; }
+.run-notes li + li { margin: 0; }
+code { font-size: .88em; white-space: break-spaces; overflow-wrap: anywhere; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.table-wrap { margin: 1.15rem 0 1.4rem; overflow-x: auto; }
+.table-wrap.wide { scrollbar-color: #697287 var(--surface); margin-top: .5rem; }
+table { width: 100%; border-spacing: 0; font-size: .88rem; line-height: 1.45; overflow-wrap: anywhere; }
+caption { text-align: left; padding: .3rem 0 .65rem; font-weight: 680; font-size: .95rem; color: var(--ink); }
+thead { background: #202536; text-align: left; }
+tbody { background: var(--surface); }
+td, th { padding: .68rem .72rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr:last-child > * { border-bottom: 0; }
+tbody th { text-align: start; font-weight: 620; }
+td img { display: block; max-inline-size: min(100%,8.125rem); max-block-size: 3rem; inline-size: auto; border-radius: 4px; background: #faf9fa; padding: .16rem; }
+thead tr:first-child > :first-child { border-start-start-radius: 8px; }
+thead tr:first-child > :last-child { border-start-end-radius: 8px; }
+tbody tr:last-child > :first-child { border-end-start-radius: 8px; }
+tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
+.total, td.measure { background: rgba(238,240,246,var(--shade,.09)); }
+.number { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.matrix-label { min-width: 3.4rem; padding-inline: .4rem; font-size: .81rem; overflow-wrap: normal; }
+.matrix-label:nth-child(-n+7) { min-width: 4.6rem; }
+.wide table { min-width: 53rem; }
+.wide th:first-child { min-width: 8rem; max-width: 12rem; }
+.scroll-hint { display: none; color: var(--muted); font-size: .8rem; }
+.matrix-note { margin: .45rem 0 .35rem; color: var(--muted); font-size: .8rem; }
+.find { display:grid; gap: .35rem; max-width: 29rem; margin-block-start: 1.25rem; }
+.find label { font-size: .88rem; font-weight: 650; }
+.find-controls { display: flex; align-items: center; gap: .7rem; }
+.find input { border: 1px solid #6a7387; border-radius: 8px; padding: .5rem .7rem; flex: 1; min-width: 0; background: var(--surface); }
+.find input::placeholder { color: var(--muted); }
+.find span { font-size: .85rem; font-variant-numeric: tabular-nums; min-width: max-content; color: var(--muted); }
+.case { margin: .55rem 0; color: var(--ink); background: var(--surface); border-radius: 12px; }
+.case summary { display: grid; grid-template-columns: minmax(8rem,34%) minmax(5.5rem,1fr) auto auto; align-items: center; gap: .75rem; padding: .75rem 1rem; min-height: 48px; cursor: pointer; list-style: none; border-radius: 12px; transition: background-color 140ms ease; }
+.case summary:hover { background: #202537; }
+.case summary:active { background: #2b3145; }
+.case:target { outline: 1px solid #a6aec1; outline-offset: 3px; }
+.case-key { font-weight: 680; font-variant-numeric: tabular-nums; }
+.case-index, .case-result { color: var(--muted); font-size: .83rem; }
+.case .table-wrap { margin: 0; padding: 0 1rem .5rem; }
+.case-table th { width: 8.7rem; }
+.case-table td, .case-table th { padding: .65rem .5rem; }
+.case-table tr:first-child > * { border-top: 1px solid var(--line); }
+.steps { padding-inline-start: 1.45rem; margin: 0; }
+.footer { padding-block: 1.15rem 1.6rem; font-size: .85rem; color: var(--muted); }
+.footer .frame { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+@media (max-width: 72rem) { .scroll-hint { display: block; } }
+
+.top-links { display:flex; flex-wrap:wrap; gap: 1.4rem; padding-inline:.75rem; }
+.top-links a { color:var(--secondary); font-size:.88rem; text-decoration:none; }
+.top-links a:hover { text-decoration:underline; }
+.hero { padding-block:clamp(4rem,7vw,6.5rem); overflow:clip; }
+.hero-links { display:flex; flex-wrap:wrap; gap:.65rem; margin-top:1.45rem; }
+.hero-links .secondary { box-shadow: inset 0 0 0 1px #6a7388; }
+.score-frame::before { inset:-32% -10% 9%; background:radial-gradient(ellipse at 53% 42%, #a5d8ff72, #a5d8ff22 49%, transparent 74%); }
+.scorecard { padding:0 1.9rem 1.7rem; overflow:hidden; box-shadow:0 16px 50px #03050b91,inset 0 1px #faf9fa35; }
+.scorecard figcaption { min-height:3.05rem; align-items:center; border-bottom:1px solid #3d4354; }
+.detail-heading { margin:1.1rem 0 .35rem; }
+.window-label { display:flex; align-items:center; gap:.8rem; }
+.window-label i { display:inline-block; width:.32rem; height:.32rem; border-radius:50%; background:#d6d6d5; box-shadow:.48rem 0 #9399aa,.96rem 0 #747d95; margin-right:.92rem; }
+.score-primary { margin:1.9rem 0 1.5rem; }
+.score-primary strong { font-size:clamp(3.5rem,6.2vw,5.75rem); }
+.scorecard .legend { margin-top:1.35rem; }
+.scorecard .bar { height:.85rem; }
+.layout { grid-template-columns: minmax(10.75rem,var(--rail)) minmax(0,1fr); }
+.section-lead { margin-bottom:1.15rem; }
+.route-map { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); list-style:none; gap:1rem; padding:0; margin:1.35rem 0 1.15rem; }
+.chapter .route-map { max-width:none; padding:0; margin-bottom:1.15rem; }
+.route-map li + li { margin:0; }
+.route-map a { display:flex; flex-direction:column; height:100%; min-height:7.25rem; gap:.28rem; padding:.9rem .9rem .85rem; border-radius:12px; background:var(--surface); text-decoration:none; }
+.route-map a:hover { background:#242839; }
+.route-map b { color:var(--ink); font-size:1.72rem; line-height:1.02; font-variant-numeric:tabular-nums; }
+.route-map strong { color:var(--ink); font-size:.91rem; }
+.route-map span { color:var(--muted); font-size:.79rem; line-height:1.35; }
+.source-map { margin:1rem 0 1.25rem; }
+.source-map > div { display:grid; grid-template-columns:minmax(10rem,35%) minmax(0,1fr); gap:1rem; padding:.45rem .2rem; border-bottom:1px solid var(--line); }
+.source-map dt { font-weight:650; }
+.source-map dd { margin:0; color:var(--secondary); }
+.reading-key { font-size:.88rem; }
+.targets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; }
+.targets section { padding:1rem 1.15rem; background:var(--surface); border-radius:var(--radius); }
+.targets b { font-size:2.45rem; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.04em; }
+.targets b span { font-size:.65em; color:var(--muted); }
+.targets h4 { margin:.38rem 0 .2rem; font-size:.98rem; }
+.targets p, .targets li { font-size:.86rem; color:var(--secondary); }
+.targets ol { margin:.25rem 0 0; padding-inline-start:1.04rem; }
+.targets meter { width:75%; height:.55rem; }
+.targets meter::-webkit-meter-bar { background:#2d3141; border:0; }
+.targets meter::-webkit-meter-optimum-value { background:#e5e5e4; }
+.scope-pairs { display:grid; grid-template-columns:1fr 1fr; gap:.85rem; }
+.scope-pairs section { background:var(--surface); border-radius:12px; padding:1.05rem 1.1rem; }
+.scope-detail { margin:.45rem 0 0; }
+.scope-detail div + div { margin-top:.55rem; }
+.scope-detail dt { font-weight:630; }
+.scope-detail dd { margin:0; font-size:.9rem; color:var(--secondary); }
+.layer-figure { margin:1rem 0 .75rem; }
+.layer-figure figcaption { color:var(--muted); font-size:.86rem; }
+.layer-figure ol { margin:.45rem 0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.5rem; font-size:.77rem; }
+.layer-figure li { margin:0; background:var(--surface); border-radius:.35rem; padding:.45rem .55rem; }
+.layer-figure li + li { margin:0; }
+.bug-template { color:var(--secondary); padding:.8rem 1rem; border-radius:12px; background:var(--surface); font-size:.86rem; }
+.bug-template ul { display:flex; gap:.4rem 1.2rem; flex-wrap:wrap; margin:.35rem 0 0; list-style:disc; padding-inline-start:1rem; }
+.bug-template li + li { margin:0; }
+.checklist.timeline { list-style:none; margin:0; padding:0; counter-reset:criteria; max-width:none; }
+.timeline > li { position:relative; counter-increment:criteria; margin:0 0 0 1rem; padding:.45rem 0 .8rem 1.4rem; border-inline-start:1px solid #4b5264; }
+.timeline > li + li { margin-block-start:0; }
+.timeline > li::before { content:counter(criteria); position:absolute; inset:.37rem auto auto -.7rem; width:1.35rem; height:1.35rem; display:grid; place-items:center; color:var(--inverse); background:var(--action); border-radius:50%; font:650 .75rem/1 system-ui; }
+.timeline > li:last-child { border-inline-start-color:transparent; }
+.suite-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.55rem; margin:1rem 0; }
+.suite { background:var(--surface); border-radius:12px; padding:1rem; font-size:.84rem; }
+.suite h4 { font-size:.89rem; min-height:1.6em; }
+.suite-number { display:block; color:var(--ink); font-size:clamp(1.25rem,2.55vw,2.2rem); letter-spacing:-.04em; font-variant-numeric:tabular-nums; line-height:1; margin:.7rem 0 .4rem; }
+.suite > span { color:var(--secondary); }
+.suite-evidence { margin:.7rem 0 0; padding-top:.55rem; border-top:1px solid var(--line); color:var(--secondary); overflow-wrap:anywhere; }
+.suite-evidence div + div { margin-top:.5rem; }
+.suite-evidence dt { color:var(--ink); font-weight:650; }
+.suite-evidence dt code { overflow-wrap:normal; }
+.suite-evidence dd { margin:0; }
+.suite-evidence .facts { padding-inline-start:.85rem; }
+.exception-pair { display:grid; grid-template-columns:1.1fr 1fr; gap:1rem; margin:1.6rem 0 .9rem; }
+.exception-pair > div { padding:0 .85rem .65rem; border-bottom:1px solid var(--line); }
+.exception-pair h4 { font-size:.79rem; font-weight:620; color:var(--muted); }
+.exception-pair strong { display:block; font-size:1.2rem; margin:.15rem 0 .25rem; }
+.exception-pair p { font-size:.9rem; }
+.band-row { display:flex; justify-content:space-between; gap:1rem; margin:1.15rem 0; font-variant-numeric:tabular-nums; }
+.band-stat { flex:1; padding:.55rem .75rem; background:var(--surface); border-radius:.5rem; }
+.band-stat span,.band-stat small { display:block; color:var(--muted); font-size:.75rem; }
+.band-stat b { display:block; font-size:1.5rem; line-height:1.25; }
+.visual-pair { display:grid; grid-template-columns:1fr 1.1fr; gap:2rem; align-items:center; padding:1rem 1.3rem; margin:1.5rem 0 .85rem; border-radius:var(--radius); background:var(--surface); }
+.visual-pair.reverse { grid-template-columns:1.1fr 1fr; }
+.visual-pair.reverse > div:last-child { grid-row:1; grid-column:1; }
+.visual-pair.reverse > div:first-child { grid-row:1; grid-column:2; }
+.visual-pair .chart-title, .coverage figcaption { font-size:.92rem; font-weight:650; color:var(--ink); }
+.feature-value { display:block; font-size:3.15rem; letter-spacing:-.055em; font-variant-numeric:tabular-nums; line-height:1.08; margin:.2rem 0; }
+.feature-value small { font-size:.56em; color:var(--muted); }
+.visual-pair p { color:var(--secondary); font-size:.86rem; }
+.plot { margin:0; }
+.plot > div,.coverage dl > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.12rem .45rem; padding:.19rem 0; }
+.plot dt,.plot dd,.coverage dl dt,.coverage dl dd { margin:0; font-size:.76rem; font-variant-numeric:tabular-nums; }
+.plot i,.coverage i { grid-column:1 / -1; position:relative; display:block; height:.25rem; background:#383e50; border-radius:99px; }
+.plot i::before,.coverage i::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--w); border-radius:inherit; background:#d6d6d5; }
+.split-bar { display:flex; height:.75rem; overflow:hidden; border-radius:99px; background:#363d50; }
+.split-bar i:first-child { background:#eef0f6; }
+.split-label > div { flex: 0 0 45%; }
+.split-label { display:flex; justify-content:space-between; gap:.6rem; margin:.75rem 0 0; font-size:.84rem; }
+.split-label dt { color:var(--muted); }
+.split-label dd { margin:0; font-weight:650; }
+.coverage { background:var(--surface); border-radius:var(--radius); margin:1.5rem 0 1rem; padding:1rem 1.2rem; }
+.coverage-grid { display:grid; grid-template-columns:.9fr 1.1fr 1fr; gap:1.5rem; margin-top:.75rem; }
+.coverage strong { font-size:.83rem; }
+.coverage dl { margin:.2rem 0 .3rem; }
+.coverage span { display:block; color:var(--muted); font-size:.8rem; margin-top:.2rem; }
+.coverage-stat b { display:block; font-size:2.65rem; line-height:1; letter-spacing:-.04em; }
+.facts,.use-cases { margin:0; padding-inline-start:1.05rem; }
+.facts li { margin:0; }
+.facts li + li { margin-top:.4rem; }
+.use-cases { display:flex; flex-wrap:wrap; gap:.36rem; padding:0; list-style:none; }
+.use-cases li { margin:0; border-radius:5px; background:#292e40; padding:.2rem .45rem; }
+.use-cases li + li { margin:0; }
+.copy-facts { max-width:74ch; color:var(--secondary); margin-block:.85rem; }
+.case-preface { display:flex; justify-content:space-between; gap:1rem; margin-bottom:.95rem; color:var(--secondary); }
+.case summary { grid-template-columns:8.25rem minmax(0,1fr) auto auto; }
+.case-key { display:flex; align-items:baseline; gap:.55rem; }
+.case-key span { font-size:.76rem; color:var(--muted); font-weight:500; }
+.case-key b { margin-inline-start:.3rem; font-size:.88rem; font-weight:620; }
+.case-result { border-radius:999px; padding:.22rem .6rem; background:#282d3d; }
+.case:last-child .case-result { background:var(--action); color:var(--inverse); }
+.case .steps > li { padding-inline-start:.24rem; }
+.case .steps > li + li { margin-top:.42rem; }
+.expected-severity { margin-top:.65rem; }
+.number-heading { text-align:end; font-variant-numeric:tabular-nums; }
+.footer-band { padding:1.3rem 0; margin-bottom:1.1rem; background:#efedef; color:#040404; }
+.footer-band .frame { align-items:center; }
+.footer-band .frame > strong { font-size:1.55rem; letter-spacing:-.03em; }
+.footer-band .pill.primary { background:#040404; color:#faf9fa; }
+.footer-band .pill.primary:focus-visible { outline-color:#040404; }
+.footer-band .pill.secondary:hover { background:#dcdce1; }
+.footer-band .pill.primary:hover { background:#282a32; }
+@media screen {
+  .case-table { display:block; }
+  .case-table caption { display:block; width:100%; }
+  .case-table tbody { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); }
+  .case-table tr { display:flex; flex-direction:column; min-width:0; padding:.5rem .7rem .65rem; border:0; background:var(--surface); }
+  .case-table tr:nth-child(1),.case-table tr:nth-child(2),.case-table tr:nth-child(6),.case-table tr:nth-child(8) { grid-column:1 / -1; }
+  .case-table tr:nth-child(5) { grid-row:5; grid-column:1; }
+  .case-table tr:nth-child(7) { grid-row:5; grid-column:2; }
+  .case-table tr:nth-child(5),.case-table tr:nth-child(7) { background:#191e2c; }
+  .case-table tr:first-child > *,.case-table td,.case-table th { display:block; border:0; padding:.25rem 0; width:auto; }
+  .case-table th[scope=row] { color:var(--muted); font-size:.79rem; }
+  .case-table tr:nth-child(8) > td { font-weight:680; }
+}
+@media print {
+  .hero-links,.window-label i { display:none; }
+  .route-map a,.layer-figure li,.band-stat,.suite,.bug-template,.coverage,.visual-pair,.scope-pairs section,.targets section,.use-cases li,.case-result { background:transparent !important; color:var(--ink) !important; }
+  .visual-pair,.targets,.route-map,.exception-pair,.band-row,.coverage { break-inside:avoid; }
+  .suite-grid { display:block; }
+  .suite h4 { min-height:0; }
+  .suite-number { display:inline; margin-inline-end:.5rem; font-size:1rem; }
+  .suite-evidence { border-top:0; padding-top:0; }
+  .timeline > li::before { color:var(--inverse); background:transparent; }
+  .plot i, .coverage i, .split-bar {
+    background:#e5e5e4;
+    print-color-adjust:exact;
+  }
+  .plot i::before, .coverage i::before, .split-bar i:first-child {
+    background:#303442;
+    print-color-adjust:exact;
+  }
+}
+@media screen and (max-width: 60rem) {
+  .layout { --rail:11rem; }
+  .suite-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .masthead { flex-wrap:wrap; }
+  .top-links { gap:.85rem; }
+  .scorecard { padding-inline:1.2rem; }
+  .case summary { grid-template-columns:7.5rem minmax(0,1fr) auto auto; }
+  .case-key { flex-wrap:wrap; gap:.2rem .45rem; }
+  .case-key b { margin-inline-start:0; }
+}
+@media screen and (max-width: 40rem) {
+  .frame { width:calc(100% - 2rem); }
+  .masthead { justify-content:space-between; column-gap:.55rem; }
+  .masthead .top-links { order:1; width:100%; padding-inline:0; }
+  .hero { padding-block:2.75rem; }
+  .hero-grid, .layout, .targets, .scope-pairs, .exception-pair,
+  .visual-pair, .visual-pair.reverse, .coverage-grid { grid-template-columns:minmax(0,1fr); }
+  .layout { padding-block:1.5rem 3rem; }
+  .sidebar { position:static; max-height:none; padding:.35rem .7rem; background:var(--surface); border-radius:12px; }
+  .toc summary { cursor:pointer; }
+  .toc a { padding-block:.45rem; }
+  .route-map, .layer-figure ol, .legend { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .scope-detail dd, .source-map dd { overflow-wrap:anywhere; }
+  .source-map > div { grid-template-columns:minmax(0,1fr); gap:.15rem; }
+  .band-row { flex-wrap:wrap; }
+  .band-stat { flex:1 1 8rem; }
+  .visual-pair.reverse > div:first-child, .visual-pair.reverse > div:last-child { grid-row:auto; grid-column:1; }
+  .case-preface { display:block; }
+  .case-preface p + p { margin-top:.65rem; }
+  .case summary { grid-template-columns:minmax(0,1fr) auto; gap:.3rem .6rem; }
+  .case-index { grid-area:1 / 1; }
+  .case-key { grid-area:2 / 1; }
+  .case-result { grid-area:3 / 1; justify-self:start; }
+  .case summary .chevron { grid-area:1 / 2; }
+  .case-table tbody { grid-template-columns:minmax(0,1fr); }
+  .case-table tr:nth-child(n) { grid-column:1; grid-row:auto; }
+  .table-wrap:not(.wide) table:not(.case-table) { min-width:31rem; }
+  .suite-grid { grid-template-columns:minmax(0,1fr); }
+  .scorecard figcaption { column-gap:.45rem; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+@media print {
+  @page { size: A4 landscape; margin: 1.9cm; }
+  :root { color-scheme: light; --ground: white; --surface: white; --ink: #040404; --secondary: #141414; --muted: #242424; --line: #bbb; font-size: 10pt; }
+  .frame { width: 100%; }
+  .masthead, .footer, .skip, .find, .no-results, .scroll-hint, .matrix-note, .chevron { display: none !important; }
+  .hero, .layout { display: block; padding-block: 0; }
+  .hero { margin-block-end: 1.3rem; }
+  .hero-grid { display: block; }
+  h1 { font-size: 2rem; margin: .65rem 0; }
+  h2 { font-size: 1.55rem; }
+  h3 { font-family: Cambria, Georgia, serif; font-size: 1.2rem; }
+  h1, h2, h3, caption, summary { break-after: avoid; }
+  .score-frame::before { display: none; }
+  .scorecard { background: white; box-shadow: none; padding: .45rem 0; }
+  .score-primary { margin: .45rem 0; }
+  .score-primary strong { font-size: 1.5rem; }
+  .bar { display: none; }
+  .legend { display: flex; gap: 2rem; margin-top: .5rem; }
+  .legend dd { font-size: 1rem; }
+  .legend dt::before { display: none; }
+  .sidebar { position: static; max-height: none; overflow: visible; padding: 0; margin: .9rem 0; }
+  .toc summary { min-height: 0; }
+  .toc ol { columns: 3; border: 0; }
+  .chapter + .chapter { margin-top: 1.5rem; }
+  .chapter > p, .chapter > ul, .chapter > ol, .chapter .run-notes { max-width: none; }
+  .scope li, .run-notes li { padding: 0; }
+  .table-wrap { overflow: visible; }
+  table, .wide table { min-width: 0; font-size: .84rem; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  td, th { padding: .32rem .38rem; }
+  thead, td.measure, .total { background: none; }
+  .matrix-label, .matrix-label:nth-child(-n+7), .wide th:first-child { min-width: 0; }
+  .case summary { min-height: auto; padding: .25rem 0; }
+  .case .table-wrap { padding: 0; }
+  details::details-content { content-visibility: visible; block-size: auto; }
+  table[data-core] tr[hidden] { display: table-row !important; }
+}</style>
+</head>
+<body>
+<a class="skip" href="#noi-dung">Đến nội dung</a>
+<header class="masthead frame">
+  <span class="brand">StudySync</span>
+  <nav class="top-links" aria-label="Các phần báo cáo"><a href="#kế-hoạch-kiểm-thử-test-plan">Kế hoạch</a><a href="#21-danh-sách-các-test-case">Kết quả</a><a href="#1-bảng-đánh-giá-thành-viên">Thành viên</a><a href="#22-đặc-tả-các-test-case">Đặc tả</a></nav>
+  <div class="actions">
+    <a class="pill secondary" href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/Test-Report-StudySync.md">Bản Markdown</a>
+    <button type="button" class="pill primary" data-print hidden>In báo cáo</button>
+  </div>
+</header>
+<main id="noi-dung">
+  <div class="hero">
+    <div class="frame hero-grid">
+      <div>
+        <div class="institution">
+          <img src="data:image/webp;base64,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" alt="Logo Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM" width="90" height="90">
+          <div><p><strong>TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN, ĐHQG-HCM</strong></p><p><strong>KHOA CÔNG NGHỆ THÔNG TIN - BỘ MÔN CÔNG NGHỆ PHẦN MỀM</strong></p><p><strong>MÔN HỌC: NHẬP MÔN CÔNG NGHỆ PHẦN MỀM</strong></p></div>
+        </div>
+        <h1 id="tài-liệu-kiểm-thử-m5">TÀI LIỆU <span class="title-unit">KIỂM THỬ (M5)</span></h1>
+        <div class="cover-meta"><p><strong>Đồ án:</strong> StudySync - Ứng dụng hỗ trợ quản lý lịch học và tối ưu thời gian cho sinh viên</p><p><strong>Nhóm thực hiện:</strong> Nhóm 04</p><p><strong>Mã số sinh viên:</strong> 24120143 - 24120195 - 24120226 - 24120319 - 24120404</p></div>
+        <div class="hero-links"><a class="pill primary" href="#21-danh-sách-các-test-case">Xem kết quả kiểm thử</a><a class="pill secondary" href="#22-đặc-tả-các-test-case">Xem đặc tả</a></div>
+      </div>
+      <div class="score-frame">
+        <figure class="scorecard">
+          <figcaption><span class="window-label"><i aria-hidden="true"></i>Kết quả kiểm thử</span><time datetime="2026-12-09">09/12/2026</time></figcaption>
+          <div class="score-primary"><span><strong>193</strong> test case</span><div class="rate"><b>97,9%</b> Đạt trên tổng số ca</div></div>
+          <div class="bar" aria-hidden="true"><span class="passed" style="--size:189"></span><span class="deferred" style="--size:3"></span><span class="pending" style="--size:1"></span></div>
+          <dl class="legend"><div class="passed"><dt>Đạt</dt><dd>189</dd></div><div class="failed"><dt>Không đạt</dt><dd>0</dd></div><div class="deferred"><dt>Hoãn</dt><dd>3</dd></div><div class="pending"><dt>Chưa chạy</dt><dd>1</dd></div></dl>
+        </figure>
+      </div>
+    </div>
+  </div>
+  <div class="layout frame">
+    <aside class="sidebar">
+      <details class="toc" open>
+        <summary>Mục lục <span class="chevron" aria-hidden="true"></span></summary>
+        <nav aria-label="Mục lục M5"><ol><li class="depth-0"><a href="#giới-thiệu-tài-liệu-kiểm-thử">Giới thiệu tài liệu kiểm thử</a></li>
+<li class="depth-0"><a href="#kế-hoạch-kiểm-thử-test-plan">Kế hoạch kiểm thử (Test plan)</a></li>
+<li class="depth-0"><a href="#1-bảng-đánh-giá-thành-viên">1. Bảng đánh giá thành viên</a></li>
+<li class="depth-0"><a href="#2-test-case">2. Test case</a></li>
+<li class="depth-1"><a href="#21-danh-sách-các-test-case">2.1 Danh sách các test case</a></li>
+<li class="depth-1"><a href="#22-đặc-tả-các-test-case">2.2 Đặc tả các test case</a></li>
+<li class="depth-2"><a href="#221-test-case-1">2.2.1 Test case 1</a></li>
+<li class="depth-2"><a href="#222-test-case-2">2.2.2 Test case 2</a></li>
+<li class="depth-2"><a href="#223-test-case-3">2.2.3 Test case 3</a></li>
+<li class="depth-2"><a href="#224-test-case-4">2.2.4 Test case 4</a></li>
+<li class="depth-2"><a href="#225-test-case-5">2.2.5 Test case 5</a></li>
+<li class="depth-2"><a href="#226-test-case-6">2.2.6 Test case 6</a></li>
+<li class="depth-2"><a href="#227-test-case-7">2.2.7 Test case 7</a></li>
+<li class="depth-2"><a href="#228-test-case-8">2.2.8 Test case 8</a></li>
+<li class="depth-2"><a href="#229-test-case-9">2.2.9 Test case 9</a></li>
+<li class="depth-2"><a href="#2210-test-case-10">2.2.10 Test case 10</a></li></ol></nav>
+      </details>
+    </aside>
+    <article aria-label="Nội dung báo cáo kiểm thử M5"><section class="chapter" aria-labelledby="giới-thiệu-tài-liệu-kiểm-thử"><h2 id="giới-thiệu-tài-liệu-kiểm-thử">Giới thiệu tài liệu kiểm thử</h2>
+
+    <p class="section-lead">Báo cáo M5 của StudySync theo mẫu rút gọn của môn học. Từ kế hoạch kiểm thử đến kết quả toàn bộ hệ thống, rồi đi sâu vào các ca cốt lõi.</p>
+    <ol class="route-map">
+      <li><a href="#kế-hoạch-kiểm-thử-test-plan"><strong>Kế hoạch</strong><span>Chiến lược hệ thống và kịch bản tích hợp API</span></a></li>
+      <li><a href="#bảng-2-1"><b>193</b><strong>Kết quả toàn bộ ca</strong><span>TC-01 đến TC-193 · phân hệ, tầng kiểm thử và quy định nghiệp vụ (Business Rule, BR)</span></a></li>
+      <li><a href="#bảng-2-4"><b>35</b><strong>Ca cốt lõi</strong><span>Mục 2.1 · danh sách được chọn</span></a></li>
+      <li><a href="#22-đặc-tả-các-test-case"><b>10</b><strong>Đặc tả trọng yếu</strong><span>Mục 2.2 · từ dữ liệu đầu vào đến kết quả thực tế</span></a></li>
+    </ol>
+    <dl class="source-map">
+      <div><dt>Chiến lược kiểm thử hệ thống</dt><dd><a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/strategy.md"><code>strategy.md</code></a></dd></div>
+      <div><dt>Kịch bản tích hợp API (Application Programming Interface)</dt><dd><a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/integration-tests.md"><code>integration-tests.md</code></a></dd></div>
+      <div><dt>Danh mục và kết quả của từng ca</dt><dd><a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1105#gid=1105">Google Sheets · tab Test case</a></dd></div>
+    </dl>
+<h3>Đọc mã và thời gian</h3>
+<dl class="source-map reading-key">
+    <div><dt><code>TC-xx</code></dt><dd>Mã test case trên tab Test case.</dd></div>
+    <div><dt><code>API-IT-xx</code></dt><dd>Kịch bản trong <code>backend/tests/integration/api.test.ts</code>.</dd></div>
+    <div><dt><code>IT-xx</code></dt><dd>Kịch bản tích hợp liên phân hệ · mục 7 của <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/strategy.md"><code>strategy.md</code></a>.</dd></div>
+    <div><dt><code>U001</code> đến <code>U046</code> · <code>US-01</code> đến <code>US-34</code></dt><dd>Use Case và User Story theo <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/traceability-matrix.md">ma trận truy vết yêu cầu</a>.</dd></div>
+    <div><dt>BR-07 · Hiển thị</dt><dd>Giờ Việt Nam (UTC+7).</dd></div>
+    <div><dt>BR-07 · API gửi và nhận</dt><dd>ISO 8601 theo giờ UTC, hậu tố <code>Z</code>.</dd></div>
+  </dl></section>
+<section class="chapter" aria-labelledby="kế-hoạch-kiểm-thử-test-plan"><h2 id="kế-hoạch-kiểm-thử-test-plan">Kế hoạch kiểm thử (Test plan)</h2>
+<h3 id="mục-tiêu">Mục tiêu</h3>
+
+    <div class="targets">
+      <section><b>33<span>/34</span></b><h4>User Story</h4><p>Phạm vi phát hành v0.1 đến v0.3 trong Báo cáo Phân tích yêu cầu (M2).</p><meter min="0" max="34" value="33" aria-label="Phạm vi User Story">33/34</meter></section>
+      <section><b>8</b><h4>Quy định nghiệp vụ</h4><p><code>BR-01</code> đến <code>BR-08</code>, cần tuân thủ trong các tầng có áp dụng.</p></section>
+      <section><b>2</b><h4>Kịch bản demo cần chạy trọn vẹn</h4><ol><li>Tìm giờ họp nhóm</li><li>Tái xếp lịch khi bỏ lỡ buổi học</li></ol></section>
+    </div>
+<h3 id="phạm-vi">Phạm vi</h3>
+<div class="scope-pairs">
+    <section><h4>Trong phạm vi</h4><dl class="scope-detail">
+      <div><dt>Backend · toàn bộ TV1 đến TV5</dt><dd>Thư viện khoảng thời gian, middleware xác thực JWT, kiểm tra quyền nhóm, bộ kiểm tra đầu vào, bộ phân tích tệp <code>.ics</code>/<code>.csv</code>, engine xếp lịch, tìm giờ rảnh chung, nhắc việc.</dd></div>
+      <div><dt>Giao diện và giao tiếp</dt><dd>Thành phần React có logic nghiệp vụ và toàn bộ nhóm endpoint REST API.</dd></div>
+      <div><dt>End-to-End</dt><dd>2 kịch bản kiểm thử đầu cuối.</dd></div></dl></section>
+    <section><h4>Ngoài phạm vi</h4><dl class="scope-detail">
+      <div><dt><code>US-16</code> · Could · Hoãn</dt><dd>Nhập thời khóa biểu từ ảnh chụp. Hoãn cài đặt và kiểm thử tự động theo Mục 3.7 tài liệu dự án, QĐ-S4-05 (Biên bản Buổi 7, <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/259">#259</a>). Tab Test case giữ ba ca thiết kế ở trạng thái Hoãn: <code>TC-06</code>, <code>TC-28</code>, <code>TC-83</code>.</dd></div>
+      <div><dt>Tải và tương thích trình duyệt diện rộng</dt><dd>Phạm vi soát trực quan của nhóm: Chrome trên máy tính, Safari và Chrome trên điện thoại.</dd></div></dl></section>
+    </div>
+<h3 id="các-tầng-kiểm-thử">Các tầng kiểm thử</h3>
+<figure class="layer-figure"><figcaption>4 tầng kiểm thử · 6 nhãn trên Sheets</figcaption><ol><li>Unit - Vitest</li><li>Scenario - Unit</li><li>UI - RTL</li><li>API - Supertest</li><li>Scenario - API</li><li>Scenario - Playwright</li></ol></figure>
+
+      
+      <div class="table-wrap">
+        <table>
+          <caption id="bảng-kh-1">Bảng KH.1: Các tầng kiểm thử, công cụ và phạm vi</caption>
+          <thead><tr><th scope="col">Tầng</th><th scope="col">Nhãn trên Sheets</th><th scope="col">Công cụ</th><th scope="col">Phạm vi</th></tr></thead><tbody>
+          <tr><th scope="row">Unit Test (backend)</th><td><code>[Unit - Vitest]</code>, <code>[Scenario - Unit]</code></td><td>Vitest, <code>@vitest/coverage-v8</code></td><td>Hàm thuần, Entity, Service, validator BR-07 và BR-08, bộ phân tích tệp <code>.ics</code> và <code>.csv</code> (BR-05, BR-06), middleware xác thực và phân quyền, engine xếp lịch TV3, logic tìm giờ rảnh chung TV4</td></tr>
+<tr><th scope="row">Frontend Test (thành phần giao diện)</th><td><code>[UI - RTL]</code></td><td>Vitest, React Testing Library, jsdom</td><td><ul class="facts"><li><code>ImportFileForm</code>, <code>WeekCalendar</code>, <code>EventForm</code>, <code>TaskForm</code>, <code>ProposalConfirmModal</code>, <code>KanbanBoard</code>, <code>MeetingSlotPicker</code></li> <li>quy đổi giờ Việt Nam, chặn lỗi đầu vào tại biểu mẫu, kiểm tra không lộ thông tin riêng tư</li></ul></td></tr>
+<tr><th scope="row">Integration Test (API và CSDL)</th><td><code>[API - Supertest]</code>, <code>[Scenario - API]</code></td><td>Vitest, Supertest, PostgreSQL kiểm thử</td><td><ul class="facts"><li>Từ Route, Middleware, Controller, Service đến cơ sở dữ liệu (CSDL) PostgreSQL thật</li> <li>10 kịch bản <code>API-IT-01</code> đến <code>API-IT-10</code> và bộ kiểm tra lõi TV4 (<code>tv4-core.test.ts</code>)</li></ul></td></tr>
+<tr><th scope="row">End-to-End Test</th><td><code>[Scenario - Playwright]</code></td><td>Playwright</td><td><code>E2E-01</code> tìm giờ họp nhóm 5 người, <code>E2E-02</code> tái xếp lịch khi bỏ lỡ buổi học</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+<h3 id="môi-trường-và-dữ-liệu-kiểm-thử">Môi trường và dữ liệu kiểm thử</h3>
+
+
+      
+      <div class="table-wrap">
+        <table>
+          <caption id="bảng-kh-2">Bảng KH.2: Môi trường kiểm thử</caption>
+          <thead><tr><th scope="col">Môi trường</th><th scope="col">Mục đích</th><th scope="col">Dữ liệu</th></tr></thead><tbody>
+          <tr><th scope="row">Môi trường cục bộ (máy cá nhân)</th><td>Chạy Unit Test, Frontend Test, Integration Test và E2E hằng ngày</td><td><ul class="facts"><li>Dữ liệu giả do kịch bản tự tạo</li> <li>Integration Test và E2E dùng CSDL PostgreSQL riêng qua biến <code>TEST_DATABASE_URL</code> (tên CSDL kết thúc bằng <code>_test</code>, đủ 15 bảng đã migrate gồm <code>notifications</code>, tuyệt đối không trỏ tới Supabase)</li></ul></td></tr>
+<tr><th scope="row">Tích hợp liên tục (Continuous Integration, CI trên GitHub Actions)</th><td><ul class="facts"><li>Chạy <code>lint</code>, <code>build</code>, <code>npm test</code> cho mỗi Pull Request vào <code>main</code></li> <li>tác vụ Integration Test riêng với dịch vụ PostgreSQL ở mức cấu hình đề xuất</li></ul></td><td>Dữ liệu giả do test tự tạo</td></tr>
+<tr><th scope="row">Môi trường chạy thật</th><td>Kiểm thử hệ thống và kiểm thử chấp nhận phục vụ demo</td><td>Dữ liệu giả quy mô thực tế (5 người dùng, 2 nhóm, lịch 1 tháng)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+
+    <dl class="source-map clock-map">
+      <div><dt>Dữ liệu kiểm thử</dt><dd>Dùng thời khóa biểu giả.</dd></div>
+      <div><dt>Unit</dt><dd>Truyền thẳng thời điểm hiện tại vào tham số <code>now</code>.</dd></div>
+      <div><dt>Integration</dt><dd>Chỉ giả đối tượng <code>Date</code> bằng <code>vi.useFakeTimers({ toFake: ['Date'] })</code> để giữ kết nối PostgreSQL và Supertest hoạt động.</dd></div>
+      <div><dt>Giờ trong PostgreSQL</dt><dd>Nếu điều kiện dùng <code>now()</code> của PostgreSQL, cập nhật cột thời gian trực tiếp trong CSDL kiểm thử. Ví dụ, hạn 7 ngày của liên kết mời.</dd></div>
+      <div><dt>Tuần mẫu Integration</dt><dd><strong>Thứ Hai 07/01/2030 → Chủ Nhật 13/01/2030</strong><br>Dùng tuần cố định để tránh lệch với đồng hồ máy chủ PostgreSQL.</dd></div>
+    </dl>
+<h3 id="tiêu-chí-hoàn-thành-kiểm-thử-definition-of-done">Tiêu chí hoàn thành kiểm thử (Definition of Done)</h3>
+
+<ol class="checklist timeline"><li>100% test case mức Blocker và mức High đạt Pass.</li>
+<li>Không còn lỗi mức Blocker hoặc High đang mở.</li>
+<li>Độ bao phủ mã nguồn đạt mục tiêu đề ra: cấu hình <code>backend/vitest.config.mts</code> hiện đo trực tiếp khối tiện ích <code>src/utils/**/*.ts</code> với ngưỡng nhánh 95%, đồng thời nhóm theo dõi mục tiêu tối thiểu 70% độ bao phủ dòng lệnh trên <code>backend/src/</code>.</li>
+<li>Mỗi quy định BR-01 đến BR-08 có ít nhất 1 test case Pass ở mỗi tầng kiểm thử có áp dụng.</li>
+<li>Cả 2 kịch bản E2E chạy trọn vẹn trên bản dựng cục bộ giống môi trường chạy thật và trên môi trường chạy thật.</li>
+<li>Kết quả thực thi được đồng bộ đầy đủ vào tab Test case trên Google Sheets.</li></ol>
+
+    <aside class="bug-template"><strong>GitHub Issue <code>bug</code> cho mọi lỗi phát hiện</strong>
+      <ul><li>Môi trường</li><li>Bước tái hiện</li><li>Kết quả mong đợi</li><li>Kết quả thực tế</li><li>Mức lỗi: Blocker, High, Normal, Low</li><li>Mã test case</li><li>Mã quy định nghiệp vụ liên quan</li></ul>
+    </aside>
+<h3 id="tình-trạng-thực-hiện-chốt-số-liệu-ngày-09/12/2026">Tình trạng thực hiện (chốt số liệu ngày 09/12/2026)</h3>
+
+    <p class="provenance"><strong>Nguồn chốt 09/12/2026</strong><br>PR đã hợp nhất vào <code>main</code>: TV1 <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/245">#245</a>, TV2 <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/231">#231</a>, TV3 <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/249">#249</a>, TV4 <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">#263</a>, TV5 <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/248">#248</a>. E2E tại commit <code>b638f50</code>.<br><a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/integration-tests.md"><code>integration-tests.md</code></a> · <a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1105#gid=1105">Test case</a> · <a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1622250403#gid=1622250403">Tổng hợp kiểm thử</a></p>
+
+      <div class="suite-grid"><div class="suite"><h4>Unit Test backend</h4><strong class="suite-number">724/724</strong><span>test Pass · 31/31 tệp</span><dl class="suite-evidence"><div><dt>Lệnh</dt><dd><code>npm test</code></dd></div><div><dt>Các bộ lõi</dt><dd>TV1 <code>#211</code>, TV2 <code>#210</code>, TV3 <code>#212</code> và TV5</dd></div><div><dt>TV4</dt><dd>101/101 test Pass · khóa đồng thời <code>ReminderJob</code> · PR <code>#263</code></dd></div></dl></div><div class="suite"><h4>Frontend UI Test</h4><strong class="suite-number">433/433</strong><span>test Pass · 30/30 tệp</span><dl class="suite-evidence"><div><dt>Lệnh</dt><dd><code>npm test</code></dd></div><div><dt>Lịch tuần</dt><dd><code>CalendarPage.test.tsx</code> · <code>TC-30</code>, <code>TC-31</code></dd></div><div><dt>Bộ theo phân hệ</dt><dd>TV3 · PR <code>#249</code> / TV5 · PR <code>#248</code></dd></div><div><dt>Họp nhóm</dt><dd><code>MeetingsPage.test.tsx</code> · 16/16 Pass · <code>TC-106</code> kiểm tra bảo mật giao diện BR-02 · PR <code>#263</code></dd></div></dl></div><div class="suite"><h4>Integration Test backend</h4><strong class="suite-number">44/44</strong><span>test Pass · 2/2 tệp · 100,0%</span><dl class="suite-evidence"><div><dt>Môi trường</dt><dd><code>npm run test:integration</code> · PostgreSQL cục bộ <code>studysync_test</code></dd></div><div><dt>33/33 · <code>backend/<wbr>tests/<wbr>integration/<wbr>api.test.ts</code></dt><dd>10 kịch bản <code>API-IT-01</code> đến <code>API-IT-10</code>. <code>API-IT-08</code> đạt 8/8 sau PR <code>#229</code> thêm <code>PATCH /api/users/me</code>. <code>API-IT-02</code> đạt 7/7 sau PR <code>#249</code> thêm <code>TC-95</code> và <code>TC-191</code>.</dd></div><div><dt>11/11 · <code>backend/<wbr>tests/<wbr>integration/<wbr>tv4-core.test.ts</code></dt><dd>PR <code>#263</code> kiểm chứng <code>TC-13</code>, <code>TC-81</code>, <code>TC-64</code>, <code>TC-65</code>, <code>TC-169</code>.</dd></div></dl></div><div class="suite"><h4>End-to-End Test</h4><strong class="suite-number">2/2</strong><span>kịch bản Pass · 100,0%</span><dl class="suite-evidence"><div><dt>Môi trường</dt><dd><code>e2e/</code> · Playwright trên Chrome · bản dựng cục bộ giống môi trường chạy thật</dd></div><div><dt><code>E2E-01</code> · <code>TC-159</code></dt><dd>12,8 giây</dd></div><div><dt><code>E2E-02</code> · <code>TC-160</code></dt><dd>2,0 giây</dd></div><div><dt>Biên bản nghiệm thu</dt><dd>Khớp Release v0.1 (<code>#149</code>).</dd></div></dl></div></div>
+      <div class="exception-pair">
+        <div><h4>Ca chưa chạy trên Sheets</h4><strong>TC-56 · TV5 · Low</strong><p>Đã đạt 100% RTL. Còn bước soát dấu <code>"..."</code> trên trình duyệt. Bộ cốt lõi đạt 34/35.</p></div>
+        <div><h4>Ca hoãn theo phạm vi</h4><strong>US-16 · Could</strong><p><code>TC-06</code>, <code>TC-28</code>, <code>TC-83</code>.</p></div>
+      </div>
+      <div class="band-row">
+        <div class="band-stat"><span>Đạt trong phạm vi</span><b>189/190</b><small>99,5% · loại 3 ca Hoãn khỏi mẫu số</small></div>
+        <div class="band-stat"><span>Blocker · Đạt</span><b>21/21</b><small>100,0%</small></div>
+        <div class="band-stat"><span>High · Đạt</span><b>150/150</b><small>100,0%</small></div>
+        <div class="band-stat"><span>Lỗi đang mở</span><b>0</b><small>Blocker 0 · High 0 · Normal 0 · Low 0</small></div>
+      </div></section>
+<section class="chapter" aria-labelledby="1-bảng-đánh-giá-thành-viên"><h2 id="1-bảng-đánh-giá-thành-viên">1. Bảng đánh giá thành viên</h2>
+
+
+      
+      <div class="table-wrap">
+        <table>
+          <caption id="bảng-1-1">Bảng 1.1: Đánh giá mức độ đóng góp của các thành viên Nhóm 04</caption>
+          <thead><tr><th scope="col" class="number-heading">MSSV</th><th scope="col">Họ Tên</th><th scope="col" class="number-heading">% đóng góp (tối đa 100%)</th><th scope="col">Chữ ký</th></tr></thead><tbody>
+          <tr><th scope="row" class="number">24120195</th><td>Nguyễn Đình Trung Kiên</td><td class="number">100%</td><td><img src="data:image/webp;base64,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" alt="Chữ ký Nguyễn Đình Trung Kiên" width="130" height="98"></td></tr>
+<tr><th scope="row" class="number">24120404</th><td>Trịnh Nguyễn Huỳnh Nhi</td><td class="number">100%</td><td><img src="data:image/webp;base64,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" alt="Chữ ký Trịnh Nguyễn Huỳnh Nhi" width="130" height="64"></td></tr>
+<tr><th scope="row" class="number">24120226</th><td>Lê Huỳnh Anh Thư</td><td class="number">100%</td><td><img src="data:image/webp;base64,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" alt="Chữ ký Lê Huỳnh Anh Thư" width="130" height="89"></td></tr>
+<tr><th scope="row" class="number">24120143</th><td>Đỗ Quỳnh Anh Thư</td><td class="number">100%</td><td><img src="data:image/webp;base64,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" alt="Chữ ký Đỗ Quỳnh Anh Thư" width="130" height="55"></td></tr>
+<tr><th scope="row" class="number">24120319</th><td>Đào Ngọc Hưng</td><td class="number">100%</td><td><img src="data:image/webp;base64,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" alt="Chữ ký Đào Ngọc Hưng" width="130" height="69"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      </section>
+<section class="chapter" aria-labelledby="2-test-case"><h2 id="2-test-case">2. Test case</h2>
+<h3 id="21-danh-sách-các-test-case">2.1 Danh sách các test case</h3>
+
+    <p class="section-lead"><a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1105#gid=1105">Danh mục TC-01 đến TC-193 trên Sheets</a> · Bản Compact giữ 35 ca cốt lõi và dùng ba trục tổng hợp: phân hệ, tầng kiểm thử và quy định nghiệp vụ.</p>
+<figure class="visual-pair" aria-labelledby="so-ca-theo-phan-he"><div><p class="chart-title" id="so-ca-theo-phan-he">Số ca theo phân hệ</p><strong class="feature-value">193</strong><p>Tổng số ca, gộp cả bốn trạng thái</p></div><dl class="plot"><div><dt>TV1</dt><dd>13</dd><i style="--w:14.444444444444443%" aria-hidden="true"></i></div><div><dt>TV2</dt><dd>89</dd><i style="--w:98.88888888888889%" aria-hidden="true"></i></div><div><dt>TV3</dt><dd>56</dd><i style="--w:62.22222222222222%" aria-hidden="true"></i></div><div><dt>TV4</dt><dd>24</dd><i style="--w:26.666666666666668%" aria-hidden="true"></i></div><div><dt>TV5</dt><dd>11</dd><i style="--w:12.222222222222221%" aria-hidden="true"></i></div></dl></figure>
+      <p class="scroll-hint" aria-hidden="true">Cuộn ngang để xem các cột còn lại</p>
+      <p class="matrix-note" id="bảng-2-1-ghi-chu">Ở sáu cột tầng kiểm thử, ô sáng hơn biểu thị nhiều ca hơn trong cùng cột.</p>
+      <div class="table-wrap wide" tabindex="0" role="region" aria-labelledby="bảng-2-1" aria-describedby="bảng-2-1-ghi-chu">
+        <table>
+          <caption id="bảng-2-1">Bảng 2.1: Thống kê tổng hợp 193 test case theo Module, Tầng kiểm thử và kết quả thực hiện (chốt ngày 09/12/2026)</caption>
+          <thead><tr><th scope="col">Module</th><th scope="col" class="matrix-label number-heading">Unit -<br> Vitest</th><th scope="col" class="matrix-label number-heading">UI -<br> RTL</th><th scope="col" class="matrix-label number-heading">API -<br> Supertest</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Unit</th><th scope="col" class="matrix-label number-heading">Scenario -<br> API</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Playwright</th><th scope="col" class="matrix-label number-heading">Tổng số ca</th><th scope="col" class="matrix-label number-heading">Đạt</th><th scope="col" class="matrix-label number-heading">Không đạt</th><th scope="col" class="matrix-label number-heading">Hoãn (US-16)</th><th scope="col" class="matrix-label number-heading">Chưa chạy</th><th scope="col" class="matrix-label number-heading">Tỉ lệ Đạt</th></tr></thead><tbody>
+          <tr><th scope="row">TV1 (Xác thực, Nhóm, Hồ sơ)</th><td class="number measure" style="--shade:0.047">3</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.059">8</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.076">2</td><td class="number" style="--shade:0.036">0</td><td class="number">13</td><td class="number">13</td><td class="number">0</td><td class="number">0</td><td class="number">0</td><td class="number">100,0%</td></tr>
+<tr><th scope="row">TV2 (Lịch cố định, Việc cần làm, Nạp tệp)</th><td class="number measure" style="--shade:0.156">33</td><td class="number measure" style="--shade:0.156">9</td><td class="number measure" style="--shade:0.156">41</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.156">6</td><td class="number" style="--shade:0.036">0</td><td class="number">89</td><td class="number">86</td><td class="number">0</td><td class="number">3</td><td class="number">0</td><td class="number">96,6%</td></tr>
+<tr><th scope="row">TV3 (Xếp lịch tự động, Bù và Tái xếp lịch)</th><td class="number measure" style="--shade:0.152">32</td><td class="number measure" style="--shade:0.063">2</td><td class="number measure" style="--shade:0.077">14</td><td class="number measure" style="--shade:0.156">4</td><td class="number measure" style="--shade:0.096">3</td><td class="number measure" style="--shade:0.156">1</td><td class="number">56</td><td class="number">56</td><td class="number">0</td><td class="number">0</td><td class="number">0</td><td class="number">100,0%</td></tr>
+<tr><th scope="row">TV4 (Họp nhóm, Lời mời, Nhắc việc, E2E-01)</th><td class="number measure" style="--shade:0.069">9</td><td class="number measure" style="--shade:0.049">1</td><td class="number measure" style="--shade:0.065">10</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.096">3</td><td class="number measure" style="--shade:0.156">1</td><td class="number">24</td><td class="number">24</td><td class="number">0</td><td class="number">0</td><td class="number">0</td><td class="number">100,0%</td></tr>
+<tr><th scope="row">TV5 (Kanban 3 cột, Thống kê tuần)</th><td class="number measure" style="--shade:0.040">1</td><td class="number measure" style="--shade:0.049">1</td><td class="number measure" style="--shade:0.059">8</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.056">1</td><td class="number" style="--shade:0.036">0</td><td class="number">11</td><td class="number">10</td><td class="number">0</td><td class="number">0</td><td class="number">1</td><td class="number">90,9%</td></tr>
+<tr class="total"><th scope="row"><strong>Tổng cộng</strong></th><td class="number"><strong>78</strong></td><td class="number"><strong>13</strong></td><td class="number"><strong>81</strong></td><td class="number"><strong>4</strong></td><td class="number"><strong>15</strong></td><td class="number"><strong>2</strong></td><td class="number"><strong>193</strong></td><td class="number"><strong>189</strong></td><td class="number"><strong>0</strong></td><td class="number"><strong>3</strong></td><td class="number"><strong>1</strong></td><td class="number"><strong>97,9%</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+<h4 class="detail-heading">Ngoại lệ và phạm vi tính tỉ lệ</h4>
+
+    <dl class="source-map">
+      <div><dt>Hoãn · 3 ca</dt><dd><code>TC-06</code>, <code>TC-28</code>, <code>TC-83</code> · TV2 · <code>[API - Supertest]</code> · Normal.<br>US-16 (Could) hoãn theo phạm vi phát hành, QĐ-S4-05 tại Biên bản Buổi 7, <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/259">Issue #259</a>.</dd></div>
+      <div><dt>Chưa chạy · 1 ca</dt><dd><code>TC-56</code> · TV5 · <code>[UI - RTL]</code> · Low. RTL đạt 100% trên 5 màn hình, còn soát dấu <code>"..."</code> trên trình duyệt.</dd></div>
+    </dl>
+    <div class="visual-pair" role="group" aria-labelledby="ti-le-dat-trong-pham-vi">
+      <div><p class="chart-title" id="ti-le-dat-trong-pham-vi">Tỉ lệ Đạt trong phạm vi thực thi</p><strong class="feature-value">99,5%</strong><p>189/190 · TV1: 13/13 · TV2: 86/86 · TV3: 56/56 · TV4: 24/24. Bốn phân hệ này đạt 100,0% trong phạm vi.</p></div>
+      <dl class="plot"><div><dt>Blocker · 100,0%</dt><dd>21/21</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>High · 100,0%</dt><dd>150/150</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>Normal · 16/16 trong phạm vi · 3 Hoãn</dt><dd>16/19</dd><i style="--w:84.21052631578947%" aria-hidden="true"></i></div><div><dt>Low · TC-56 chờ soát trực quan</dt><dd>2/3</dd><i style="--w:66.66666666666666%" aria-hidden="true"></i></div></dl>
+    </div>
+<figure class="visual-pair reverse" aria-labelledby="ca-theo-quy-dinh"><div><p class="chart-title" id="ca-theo-quy-dinh">Ca có mã BR và ca thuật toán</p><strong class="feature-value">165 <small>/ 193</small></strong><p>21 ca tích hợp phủ 2 đến 4 BR, tổng 192 lượt phủ. Tám BR đều có ca Đạt ở mọi tầng có áp dụng.</p></div>
+    <div><div class="split-bar" aria-hidden="true"><i style="flex:165"></i><i style="flex:28"></i></div><dl class="split-label"><div><dt>Có mã BR</dt><dd>165 ca</dd></div><div><dt>Thuật toán xếp lịch, tìm giờ rảnh chung và khóa đồng thời</dt><dd>28 ca · TV3: 21 · TV4: 7</dd></div></dl></div></figure>
+      <p class="scroll-hint" aria-hidden="true">Cuộn ngang để xem các cột còn lại</p>
+      <p class="matrix-note" id="bảng-2-2-ghi-chu">Ở sáu cột tầng kiểm thử, ô sáng hơn biểu thị nhiều lượt phủ hơn trong cùng cột.</p>
+      <div class="table-wrap wide" tabindex="0" role="region" aria-labelledby="bảng-2-2" aria-describedby="bảng-2-2-ghi-chu">
+        <table>
+          <caption id="bảng-2-2">Bảng 2.2: Độ phủ 193 test case theo Quy định nghiệp vụ (BR-01 đến BR-08) và Tầng kiểm thử</caption>
+          <thead><tr><th scope="col">Nhóm quy định</th><th scope="col" class="matrix-label number-heading">Unit -<br> Vitest</th><th scope="col" class="matrix-label number-heading">UI -<br> RTL</th><th scope="col" class="matrix-label number-heading">API -<br> Supertest</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Unit</th><th scope="col" class="matrix-label number-heading">Scenario -<br> API</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Playwright</th><th scope="col" class="matrix-label number-heading">Tổng lượt phủ</th><th scope="col" class="matrix-label">Kết quả thực thi</th></tr></thead><tbody>
+          <tr><th scope="row">BR-01 (Không xếp trùng lịch cố định)</th><td class="number measure" style="--shade:0.081">9</td><td class="number measure" style="--shade:0.076">1</td><td class="number measure" style="--shade:0.080">7</td><td class="number measure" style="--shade:0.156">4</td><td class="number measure" style="--shade:0.116">4</td><td class="number measure" style="--shade:0.156">1</td><td class="number">26</td><td>26/26 Đạt (100,0%)</td></tr>
+<tr><th scope="row">BR-02 (Bảo mật lịch cá nhân của nhóm)</th><td class="number measure" style="--shade:0.051">3</td><td class="number measure" style="--shade:0.076">1</td><td class="number measure" style="--shade:0.080">7</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.156">6</td><td class="number measure" style="--shade:0.156">1</td><td class="number">18</td><td>18/18 Đạt (100,0%)</td></tr>
+<tr><th scope="row">BR-03 (Chỉ áp dụng lịch sau khi xác nhận)</th><td class="number measure" style="--shade:0.041">1</td><td class="number measure" style="--shade:0.116">2</td><td class="number measure" style="--shade:0.087">8</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.116">4</td><td class="number measure" style="--shade:0.156">1</td><td class="number">16</td><td>16/16 Đạt (100,0%)</td></tr>
+<tr><th scope="row">BR-04 (Hạn chót bắt buộc, mặc định 60 phút)</th><td class="number measure" style="--shade:0.051">3</td><td class="number measure" style="--shade:0.076">1</td><td class="number measure" style="--shade:0.087">8</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.116">4</td><td class="number" style="--shade:0.036">0</td><td class="number">16</td><td>16/16 Đạt (100,0%)</td></tr>
+<tr><th scope="row">BR-05 (Giới hạn tệp nhập 5 MB)</th><td class="number measure" style="--shade:0.051">3</td><td class="number measure" style="--shade:0.116">2</td><td class="number measure" style="--shade:0.087">8</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.056">1</td><td class="number" style="--shade:0.036">0</td><td class="number">14</td><td>12 Đạt, 2 Hoãn US-16 (<code>TC-06</code>, <code>TC-83</code>)</td></tr>
+<tr><th scope="row">BR-06 (Từ chối nguyên tử tệp lỗi, tối đa 20 lỗi)</th><td class="number measure" style="--shade:0.126">18</td><td class="number measure" style="--shade:0.076">1</td><td class="number measure" style="--shade:0.143">17</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.056">1</td><td class="number" style="--shade:0.036">0</td><td class="number">37</td><td>36 Đạt, 1 Hoãn US-16 (<code>TC-28</code>)</td></tr>
+<tr><th scope="row">BR-07 (Hiển thị UTC+7, lưu và truyền UTC <code>Z</code>)</th><td class="number measure" style="--shade:0.071">7</td><td class="number measure" style="--shade:0.156">3</td><td class="number measure" style="--shade:0.112">12</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.116">4</td><td class="number" style="--shade:0.036">0</td><td class="number">26</td><td>26/26 Đạt (100,0%)</td></tr>
+<tr><th scope="row">BR-08 (Chuẩn hóa NFC, biên 100 và 200 ký tự)</th><td class="number measure" style="--shade:0.111">15</td><td class="number measure" style="--shade:0.116">2</td><td class="number measure" style="--shade:0.156">19</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.096">3</td><td class="number" style="--shade:0.036">0</td><td class="number">39</td><td>38 Đạt, 1 Chưa chạy (<code>TC-56</code>, đạt 100% RTL)</td></tr>
+<tr><th scope="row">Thuật toán và đồng thời (không gắn mã BR riêng)</th><td class="number measure" style="--shade:0.156">24</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.061">4</td><td class="number" style="--shade:0.036">0</td><td class="number" style="--shade:0.036">0</td><td class="number" style="--shade:0.036">0</td><td class="number">28</td><td>28/28 Đạt (100,0%)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+
+<div class="band-row bug-summary"><div class="band-stat"><span>Đã phát hiện</span><b>4</b><small>Blocker 2 · High 2</small></div><div class="band-stat"><span>Đã sửa và đóng</span><b>4</b><small>Toàn bộ lỗi đã phát hiện</small></div><div class="band-stat"><span>Đang mở</span><b>0</b><small>Bốn mức độ đều bằng 0</small></div></div>
+      
+      <div class="table-wrap">
+        <table>
+          <caption id="bảng-2-3">Bảng 2.3: Thống kê lỗi phát hiện và trạng thái xử lý theo mức độ</caption>
+          <thead><tr><th scope="col">Mức độ lỗi</th><th scope="col">Đã phát hiện</th><th scope="col">Đã sửa và đóng</th><th scope="col">Đang mở</th><th scope="col">Tham chiếu Issue / Pull Request</th></tr></thead><tbody>
+          <tr><th scope="row">Blocker</th><td class="number">2</td><td class="number">2</td><td class="number">0</td><td>Issue <code>#185</code> (PR <code>#186</code>, sửa lỗi hồi quy kiểm tra cuối tuần <code>TC-106</code>); Issue <code>#189</code> (PR <code>#190</code>, bổ sung middleware <code>authenticate</code> trên các endpoint TV2 và TV3)</td></tr>
+<tr><th scope="row">High</th><td class="number">2</td><td class="number">2</td><td class="number">0</td><td>PR <code>#229</code> (bổ sung endpoint <code>PATCH /api/users/me</code> mở khóa <code>API-IT-08</code>); PR <code>#231</code> (chỉnh mã lỗi tệp sai phần mở rộng sang <code>422 FILE_INVALID</code> cho <code>TC-09</code>)</td></tr>
+<tr><th scope="row">Normal</th><td class="number">0</td><td class="number">0</td><td class="number">0</td><td>Không có</td></tr>
+<tr><th scope="row">Low</th><td class="number">0</td><td class="number">0</td><td class="number">0</td><td>Không có</td></tr>
+<tr class="total"><th scope="row"><strong>Tổng cộng</strong></th><td class="number"><strong>4</strong></td><td class="number"><strong>4</strong></td><td class="number"><strong>0</strong></td><td><strong>Không còn lỗi Blocker hoặc High đang mở</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+
+    <figure class="coverage"><figcaption>35 ca cốt lõi · 34 Đạt trên Sheets</figcaption>
+    <div class="coverage-grid">
+      <div class="coverage-stat"><b>8/8</b><strong>Quy định nghiệp vụ</strong><span>Tối thiểu 3 ca mỗi BR</span></div>
+      <div><strong>6/6 tầng kiểm thử</strong><dl><div><dt>Unit - Vitest</dt><dd>3</dd><i style="--w:20%" aria-hidden="true"></i></div><div><dt>UI - RTL</dt><dd>4</dd><i style="--w:26.666666666666668%" aria-hidden="true"></i></div><div><dt>API - Supertest</dt><dd>7</dd><i style="--w:46.666666666666664%" aria-hidden="true"></i></div><div><dt>Scenario - Unit</dt><dd>4</dd><i style="--w:26.666666666666668%" aria-hidden="true"></i></div><div><dt>Scenario - API</dt><dd>15</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>Scenario - Playwright</dt><dd>2</dd><i style="--w:13.333333333333334%" aria-hidden="true"></i></div></dl></div>
+      <div><strong>5/5 phân hệ</strong><dl><div><dt>TV1</dt><dd>4</dd><i style="--w:33.33333333333333%" aria-hidden="true"></i></div><div><dt>TV2</dt><dd>12</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>TV3</dt><dd>9</dd><i style="--w:75%" aria-hidden="true"></i></div><div><dt>TV4</dt><dd>7</dd><i style="--w:58.333333333333336%" aria-hidden="true"></i></div><div><dt>TV5</dt><dd>3</dd><i style="--w:25%" aria-hidden="true"></i></div></dl><span>TC-56 đã đạt phần tự động RTL.</span></div>
+    </div></figure>
+<form class="find" role="search" hidden><label for="case-query">Tìm trong 35 test case</label><div class="find-controls"><input id="case-query" type="search" placeholder="Mã ca, phân hệ hoặc từ khóa" autocomplete="off"><span id="case-count" role="status"></span></div></form>
+      
+      <div class="table-wrap">
+        <table data-core>
+          <caption id="bảng-2-4">Bảng 2.4: Danh sách 35 test case cốt lõi</caption>
+          <thead><tr><th scope="col">STT</th><th scope="col">Tên test case</th><th scope="col">Đối tượng test</th><th scope="col">Ý nghĩa</th></tr></thead><tbody>
+          <tr><th scope="row" class="number">1</th><td><code>TC-57</code> Không xếp khung giờ học đề xuất, khung giờ bù và tái xếp đè lên sự kiện cố định</td><td>Engine xếp lịch TV3 (U021, U022, U023)</td><td>Bảo đảm BR-01 ở mức thuật toán cho cả 3 luồng xếp lịch</td></tr>
+<tr><th scope="row" class="number">2</th><td><code>TC-58</code> Hai khoảng nối tiếp <code>[07:30, 09:30)</code> và <code>[09:30, 11:00)</code> không tính là trùng</td><td>Thư viện khoảng thời gian, engine TV3</td><td>Kiểm tra biên nửa mở của BR-01, tránh bỏ phí khoảng rảnh sát sự kiện</td></tr>
+<tr><th scope="row" class="number">3</th><td><code>TC-59</code> Lịch kín hoặc không đủ khoảng trống trước hạn chót</td><td>Engine xếp lịch TV3</td><td>Engine không xếp ép đè lịch cố định khi không còn chỗ (BR-01)</td></tr>
+<tr><th scope="row" class="number">4</th><td><code>TC-85</code> Lịch trống và lịch trùng một phần</td><td>Engine xếp lịch TV3</td><td>Engine chỉ xếp vào phần không giao với sự kiện cố định (BR-01)</td></tr>
+<tr><th scope="row" class="number">5</th><td><code>TC-60</code> Nhập tay 2 sự kiện cố định chồng nhau</td><td><code>POST /api/events</code> (TV2)</td><td>Vẫn lưu kèm cảnh báo <code>FIXED_EVENT_OVERLAP</code> và gộp khoảng bận (BR-01)</td></tr>
+<tr><th scope="row" class="number">6</th><td><code>TC-61</code> Chặn lộ tên, loại, địa điểm, ghi chú sự kiện riêng tư khi tìm giờ họp</td><td><code>POST /api/groups/{groupId}/meeting-slots/search</code> (TV4)</td><td>Bảo đảm BR-02 trên API tìm giờ rảnh chung</td></tr>
+<tr><th scope="row" class="number">7</th><td><code>TC-62</code> Chặn lộ chi tiết sự kiện riêng tư khi gửi và xem lời mời họp</td><td>API đề xuất buổi họp và lời mời (TV4)</td><td>Bảo đảm BR-02 trên luồng lời mời họp nhóm</td></tr>
+<tr><th scope="row" class="number">8</th><td><code>TC-63</code> Bảo mật lịch cá nhân khi thành viên mới tham gia nhóm bằng liên kết mời</td><td>API liên kết mời và nhóm (TV1)</td><td>Thành viên mới không thấy được lịch riêng của người khác (BR-02)</td></tr>
+<tr><th scope="row" class="number">9</th><td><code>TC-64</code> Đề xuất xếp lịch, giờ bù, tái xếp ở trạng thái chờ</td><td><code>POST /api/scheduler/auto-plan</code>, <code>missed-session</code>, <code>replan</code> (TV3)</td><td>Lịch tuần không đổi khi sinh viên chưa xác nhận (BR-03)</td></tr>
+<tr><th scope="row" class="number">10</th><td><code>TC-65</code> Xác nhận 1 chạm chỉ lưu 1 lần, chặn đề xuất cũ</td><td><code>POST /api/scheduler/confirm</code> (TV3)</td><td>Chống lưu trùng khi bấm nhiều lần và chặn áp dụng đề xuất đã cũ (BR-03)</td></tr>
+<tr><th scope="row" class="number">11</th><td><code>TC-66</code> Bắt buộc hạn chót cho việc cần làm và thẻ Kanban</td><td><code>POST /api/tasks</code>, <code>POST /api/groups/{groupId}/cards</code> (TV2, TV5)</td><td>Thiếu <code>dueAt</code> trả <code>400 VALIDATION_ERROR</code> (BR-04)</td></tr>
+<tr><th scope="row" class="number">12</th><td><code>TC-67</code> Lưu việc cần làm hoặc thẻ Kanban có hạn chót đã qua</td><td><code>POST /api/tasks</code>, <code>POST /api/groups/{groupId}/cards</code> (TV2, TV5)</td><td>Vẫn lưu HTTP <code>201</code> kèm cảnh báo <code>DEADLINE_PASSED</code> (BR-04)</td></tr>
+<tr><th scope="row" class="number">13</th><td><code>TC-68</code> Thời lượng mặc định 60 phút cho việc cần làm</td><td><code>POST /api/tasks</code>, <code>POST /api/groups/{groupId}/cards</code> (TV2, TV5)</td><td>Việc cần làm gán mặc định 60 phút, thẻ Kanban không có thời lượng (BR-04)</td></tr>
+<tr><th scope="row" class="number">14</th><td><code>TC-143</code> Kịch bản tích hợp IT-01: luồng xếp lịch học hoàn chỉnh</td><td>TV1, TV2, TV3 (<code>API-IT-01</code>)</td><td>Kiểm tra trọn luồng tạo sự kiện, việc cần làm, đề xuất, xác nhận, xem lịch tuần (BR-01, BR-03, BR-07)</td></tr>
+<tr><th scope="row" class="number">15</th><td><code>TC-144</code> Kịch bản tích hợp IT-02 (Demo 2): báo lỡ buổi học và chọn khung giờ bù 1 chạm</td><td>TV2, TV3 (<code>API-IT-03</code>)</td><td>Bảo đảm tình huống demo 2 chạy đúng (BR-01, BR-03, BR-07)</td></tr>
+<tr><th scope="row" class="number">16</th><td><code>TC-145</code> Kịch bản tích hợp IT-03 (Demo 1): nhóm 5 người tìm giờ họp và phản hồi lời mời</td><td>TV1, TV2, TV4 (<code>API-IT-04</code>)</td><td>Bảo đảm tình huống demo 1 chạy đúng (BR-02, BR-07, BR-08)</td></tr>
+<tr><th scope="row" class="number">17</th><td><code>TC-146</code> Kịch bản tích hợp IT-04: bảng Kanban và thống kê giờ học tuần</td><td>TV1, TV3, TV5 (<code>API-IT-06</code>, <code>API-IT-10</code>)</td><td>Phân quyền thẻ Kanban, lọc, sắp xếp và cộng đúng phút học tuần (BR-02, BR-04, BR-07, BR-08)</td></tr>
+<tr><th scope="row" class="number">18</th><td><code>TC-158</code> Kịch bản tích hợp IT-05: nạp tệp lịch, biên 5 MB, dừng ngắt nguyên tử</td><td>TV2 (<code>API-IT-07</code>)</td><td>Kiểm tra liền mạch BR-05, BR-06 và cảnh báo trùng BR-01 khi nạp tệp <code>.ics</code> và <code>.csv</code></td></tr>
+<tr><th scope="row" class="number">19</th><td><code>TC-147</code> Kịch bản tích hợp IT-06: vòng đời tài khoản, liên kết mời và nhóm</td><td>TV1, TV4, TV5 (<code>API-IT-08</code>)</td><td>Chuyển Trưởng nhóm, rời nhóm và xóa nhóm không làm mất lịch cá nhân (BR-02, BR-08)</td></tr>
+<tr><th scope="row" class="number">20</th><td><code>TC-159</code> Kịch bản End-to-End E2E-01 (Demo 1): tìm giờ họp nhóm 5 người</td><td>Giao diện và backend TV1, TV2, TV4 (Playwright)</td><td>5 thành viên nạp thời khóa biểu, Trưởng nhóm tìm giờ họp, gửi lời mời và thành viên xác nhận trên trình duyệt mà không lộ tên sự kiện riêng tư (BR-02)</td></tr>
+<tr><th scope="row" class="number">21</th><td><code>TC-160</code> Kịch bản End-to-End E2E-02 (Demo 2): tái xếp lịch khi bỏ lỡ buổi học</td><td>Giao diện và backend TV2, TV3 (Playwright)</td><td>Báo lỡ buổi học, nhận tối đa 2 khung giờ bù không đè lịch cố định và chọn bằng 1 chạm trên trình duyệt (BR-01, BR-03)</td></tr>
+<tr><th scope="row" class="number">22</th><td><code>TC-03</code> Chấp nhận tệp <code>.ics</code> đúng 5 MB (5.242.880 byte)</td><td>Endpoint nạp lịch TV2</td><td>Biên trên của BR-05, chứng minh quy ước 1 MB bằng 1.024 × 1.024 byte</td></tr>
+<tr><th scope="row" class="number">23</th><td><code>TC-04</code> Giao diện chặn tệp 5.242.881 byte</td><td><code>ImportFileForm</code> (TV2)</td><td>Chặn tệp vượt 5 MB ngay tại giao diện, báo lỗi tiếng Việt (BR-05)</td></tr>
+<tr><th scope="row" class="number">24</th><td><code>TC-129</code> Tệp <code>.ics</code> có 25 khối VEVENT lỗi</td><td><code>POST /api/events/import/ics</code> (TV2)</td><td>Trả <code>422 FILE_INVALID</code> với đúng 20 lỗi trong <code>details</code> và <code>totalErrors = 25</code> (BR-06)</td></tr>
+<tr><th scope="row" class="number">25</th><td><code>TC-30</code> Nhập 06:30 Thứ Hai giờ Việt Nam và hiển thị lại đúng</td><td><code>EventForm</code>, <code>WeekCalendar</code> (TV2)</td><td>Gửi API <code>23:30Z</code> Chủ Nhật và hiển thị lại đúng 06:30 Thứ Hai (BR-07)</td></tr>
+<tr><th scope="row" class="number">26</th><td><code>TC-142</code> Tên đề xuất buổi họp 0, 1, 200, 201 code point</td><td><code>POST /api/groups/{groupId}/meeting-proposals</code> (TV4)</td><td>Kiểm tra biên dưới và biên trên của BR-08 trên dữ liệu họp nhóm TV4</td></tr>
+<tr><th scope="row" class="number">27</th><td><code>TC-56</code> Hiển thị tên dài tối đa, cắt bớt kèm dấu <code>&quot;...&quot;</code> nhưng không cắt dữ liệu gốc</td><td>Giao diện thẻ nhóm, hồ sơ, sự kiện, việc cần làm, thẻ Kanban (TV1, TV2, TV5)</td><td>Tên dài đúng 100 và 200 ký tự hiển thị gọn trong khung mà dữ liệu gốc vẫn nguyên vẹn (BR-08)</td></tr>
+<tr><th scope="row" class="number">28</th><td><code>TC-139</code> Việc cần làm cách hạn hơn 24 giờ sinh đủ 2 mốc nhắc</td><td><code>POST /api/tasks</code>, <code>GET /api/users/me/reminders</code> (TV4)</td><td>Mốc nhắc 24 giờ và 1 giờ trước hạn chót tính đúng theo UTC (BR-04, BR-07)</td></tr>
+<tr><th scope="row" class="number">29</th><td><code>TC-169</code> Hai lượt quét nhắc việc (<code>ReminderJob</code>) chạy đồng thời</td><td><code>ReminderJob</code>, bảng <code>reminders</code> (TV4)</td><td>Mỗi mốc nhắc chỉ được gửi đúng 1 lần nhờ khóa dòng <code>FOR UPDATE SKIP LOCKED</code></td></tr>
+<tr><th scope="row" class="number">30</th><td><code>TC-100</code> Middleware xác thực JWT và kiểm tra quyền trả <code>401 UNAUTHORIZED</code> và <code>403 FORBIDDEN</code></td><td>Middleware <code>authenticate</code>, <code>MembershipService</code> (TV1)</td><td>Kiểm tra chặn truy cập trái phép ở tầng Unit trước khi vào controller (BR-02)</td></tr>
+<tr><th scope="row" class="number">31</th><td><code>TC-50</code> Ràng buộc <code>CHECK</code> phòng thủ ở CSDL trên cả 6 bảng lưu tên</td><td>PostgreSQL <code>CHECK</code> trên <code>users</code>, <code>groups</code>, <code>fixed_events</code>, <code>tasks</code>, <code>meeting_proposals</code>, <code>kanban_cards</code> (TV1)</td><td>Bảo đảm CSDL từ chối trực tiếp chuỗi rỗng và chuỗi chưa cắt khoảng trắng trên cả 6 bảng (BR-08)</td></tr>
+<tr><th scope="row" class="number">32</th><td><code>TC-09</code> Từ chối tệp sai phần mở rộng (<code>.pdf</code>, <code>.txt</code>) với mã <code>422 FILE_INVALID</code> và bỏ trống trường <code>line</code></td><td><code>POST /api/events/import/ics</code>, <code>POST /api/events/import/csv</code> (TV2)</td><td>Xác minh chuẩn mã lỗi 422 cấp tệp và hồi quy bản sửa lỗi ở PR <code>#231</code> (BR-06)</td></tr>
+<tr><th scope="row" class="number">33</th><td><code>TC-31</code> Biên ngày và tuần khi hiển thị Lịch tuần lúc 23:59 Chủ Nhật (<code>16:59Z</code>) và 00:00 Thứ Hai (<code>17:00Z</code>)</td><td><code>WeekCalendar</code>, hàm quy đổi giờ Việt Nam (TV2)</td><td>Xác minh sự kiện <code>16:59Z</code> nằm ở Chủ Nhật tuần trước và <code>17:00Z</code> nằm ở đầu Thứ Hai tuần mới (BR-07)</td></tr>
+<tr><th scope="row" class="number">34</th><td><code>TC-190</code> Tái xếp lịch (<code>planReplan</code>) khi thêm sự kiện cố định nối tiếp sát khung giờ học</td><td><code>SchedulerEngine.planReplan</code> (TV3, U023)</td><td>Bảo đảm khung 15:00 đến 16:00 không bị dời khi thêm sự kiện cố định 14:00 đến 15:00 nối tiếp (BR-01)</td></tr>
+<tr><th scope="row" class="number">35</th><td><code>TC-151</code> Validator thẻ Kanban không tự gán 60 phút và từ chối trường <code>durationMinutes</code></td><td>Validator và thực thể <code>KanbanCard</code> (TV5, U041)</td><td>Kiểm tra ở tầng Unit sự tách biệt giữa việc cần làm và thẻ Kanban theo BR-04</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="no-results" hidden>Không tìm thấy test case. Thử bỏ bớt từ khóa.</p>
+<h3 id="22-đặc-tả-các-test-case">2.2 Đặc tả các test case</h3>
+
+    <div class="case-preface"><p><strong>10 ca trọng yếu</strong> · 2 ca mỗi phân hệ · Bảng 2.5 đến 2.14.<br>Integration (API), Frontend (UI) và End-to-End · đủ 2 kịch bản demo.</p>
+    <p>Kết quả chạy chính thức đã vào <code>main</code><br><a href="https://github.com/NMCNPM-StudySync/StudySync/pull/231">#231</a> · <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/245">#245</a> · <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/248">#248</a> · <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/249">#249</a> · <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">#263</a></p></div>
+<details class="case" id="221-test-case-1">
+          <summary><span class="case-index">2.2.1 Test case 1</span><span class="case-key">TC-147 <span>TV1</span><b>Vòng đời tài khoản và nhóm</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-5" class="in-case">Bảng 2.5: Đặc tả test case TC-147</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-147: Kịch bản tích hợp IT-06, vòng đời tài khoản, liên kết mời, chuyển Trưởng nhóm và rời nhóm</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U001 Đăng ký (US-01)</li> <li>U002 Đăng nhập (US-02)</li> <li>U003 Tạo nhóm (US-03)</li> <li>U004 Tạo và tạo lại liên kết mời (US-04)</li> <li>U005 Tham gia nhóm (US-05)</li> <li>U006 Cập nhật hồ sơ (US-06)</li> <li>U007 Rời nhóm (US-07)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>CSDL PostgreSQL kiểm thử sạch (<code>TEST_DATABASE_URL</code>).</li> <li>Hạn 7 ngày của liên kết mời được kiểm tra bằng cách cập nhật trực tiếp <code>invitation_links.expires_at</code> trong CSDL kiểm thử vì fake timer của Node.js không đổi được hàm <code>now()</code> của PostgreSQL.</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li>Người dùng A, B, C, D (email theo mẫu <code>it-...@it.studysync-test.example.com</code>).</li> <li>Mật khẩu sai quy tắc: <code>abc12</code>, <code>abcdefgh</code>, <code>12345678</code>, chuỗi 73 ký tự.</li> <li>Tên hiển thị mới <code>&quot;  Nguyễn Văn An (K24)  &quot;</code> và chuỗi 101 ký tự.</li> <li>Nhóm &quot;Nhóm vòng đời&quot;</li> <li>thẻ Kanban &quot;Thẻ của B&quot;, &quot;Thẻ của A&quot;, &quot;Thẻ của D&quot;</li> <li>đề xuất buổi họp &quot;Họp vòng đời nhóm&quot;.</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ul class="facts"><li>Đăng ký trùng email (khác hoa thường) trả <code>409 CONFLICT</code></li> <li>mật khẩu sai quy tắc trả <code>400</code></li> <li>đăng nhập sai mật khẩu trả <code>401</code>.</li> <li>Cập nhật hồ sơ <code>PATCH /api/users/me</code>: tên được cắt khoảng trắng hai đầu, 101 ký tự trả <code>400</code> (BR-08).</li> <li>Liên kết mời cũ sau khi tạo lại trả <code>404</code></li> <li>tham gia lần đầu trả <code>201</code> (<code>alreadyMember = false</code>), lần hai trả <code>200</code> (<code>alreadyMember = true</code>)</li> <li>liên kết hết hạn trả <code>404</code>.</li> <li>Thành viên thường D rời nhóm: thẻ của D về chưa giao.</li> <li>Chuyển Trưởng nhóm trả <code>200</code> (<code>myRole = &quot;member&quot;</code>), B có <code>canOrganizeMeetings = false</code>.</li> <li>Trưởng nhóm rời nhóm thiếu <code>successorId</code> trả <code>400</code>, có <code>successorId</code> trả <code>200</code> (<code>groupDeleted = false</code>), thẻ của A về chưa giao, <code>totalCount</code> của đề xuất buổi họp giảm.</li> <li>Thành viên cuối rời nhóm trả <code>200</code> (<code>groupDeleted = true</code>), dữ liệu nhóm bị xóa theo <code>ON DELETE CASCADE</code>, lịch cá nhân của A còn nguyên.</li> <li>Mức lỗi nếu không đạt: High.</li></ul></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Đăng ký, đăng nhập, gọi <code>GET /api/users/me</code>.</li><li>Gọi <code>PATCH /api/users/me</code>.</li><li>A tạo nhóm, gọi <code>POST .../invite-link</code> rồi <code>POST .../invite-link/regenerate</code>.</li><li>Kiểm tra <code>GET /api/invitations/{token}</code> với token cũ và mới; B gọi <code>POST /api/invitations/{token}/join</code> hai lần; D tham gia nhóm.</li><li>Cập nhật liên kết hết hạn trong CSDL và thử tham gia bằng C.</li><li>Giao thẻ Kanban cho B, A, D và gửi đề xuất buổi họp; D rời nhóm.</li><li>Gọi <code>PUT /api/groups/{groupId}/leader</code> chuyển sang B rồi chuyển lại A.</li><li>A gọi <code>POST /api/groups/{groupId}/leave</code> không có và có <code>successorId</code> là mã của B.</li><li>Thành viên cuối B rời nhóm và kiểm tra dữ liệu nhóm cùng lịch cá nhân của A.</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><code>API-IT-08</code> Pass (8/8 ca, trong đó ca vòng đời nhóm đạt <code>792 ms</code>) khi chạy trên PostgreSQL 18 cục bộ ngày 07/12/2026 tại commit <code>437836a</code> (PR <code>#245</code>, tổng bộ <code>test:integration</code> lúc đó đạt 32/32 trong 10,04 giây) và chạy lại Pass ngày 08/12/2026 trên PostgreSQL 16 (<code>studysync_test</code>, tổng bộ 44/44 Pass): đạt trọn vẹn đăng ký, đăng nhập, <code>PATCH /api/users/me</code>, tạo, tạo lại và hết hạn liên kết mời, tham gia lặp, D rời nhóm, chuyển Trưởng nhóm, A rời nhóm kèm <code>successorId</code> và xóa <code>CASCADE</code> khi thành viên cuối rời (giữ nguyên <code>fixed_events</code> của A).</td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="222-test-case-2">
+          <summary><span class="case-index">2.2.2 Test case 2</span><span class="case-key">TC-63 <span>TV1</span><b>Quyền riêng tư khi tham gia nhóm</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-6" class="in-case">Bảng 2.6: Đặc tả test case TC-63</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-63: Bảo mật lịch cá nhân khi thành viên mới tham gia nhóm bằng liên kết mời (BR-02)</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U004 Tạo liên kết mời (US-04)</li> <li>U005 Tham gia nhóm bằng liên kết mời (US-05)</li> <li>U031 Tìm giờ họp chung (US-23)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>CSDL PostgreSQL kiểm thử sạch (<code>TEST_DATABASE_URL</code>).</li> <li>Sinh viên C đã có sẵn sự kiện cố định, việc cần làm và khung giờ học trong lịch cá nhân trước khi vào nhóm.</li> <li>Trưởng nhóm và một thành viên đã ở trong nhóm</li> <li>giờ hệ thống cố định lúc 06:00 Thứ Hai 07/01/2030 giờ Việt Nam (<code>2030-01-06T23:00:00.000Z</code>).</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li>Sự kiện cố định riêng của C: <code>title = &quot;Khám bệnh riêng tư của C&quot;</code>, <code>startsAt = 2030-01-08T01:00:00.000Z</code>, <code>endsAt = 2030-01-08T03:00:00.000Z</code>, <code>kind = &quot;other&quot;</code>, <code>location = &quot;Phòng khám Bí Mật 99&quot;</code>, <code>notes = &quot;Ghi chú y tế không được lộ&quot;</code>.</li> <li>Việc cần làm của C: <code>title = &quot;Bài tập riêng của C&quot;</code> đã xếp khung <code>study_slots</code>.</li> <li><code>token</code> liên kết mời của nhóm.</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ul class="facts"><li>C tham gia nhóm thành công (<code>201</code>, <code>alreadyMember = false</code>).</li> <li>Mọi phản hồi của các API nhóm mà Trưởng nhóm gọi (<code>GET /api/groups/{groupId}</code>, <code>POST .../meeting-slots/search</code>, <code>GET .../cards</code>, <code>GET .../meeting-proposals</code>) không chứa <code>email</code>, tên, loại, địa điểm, ghi chú, nguồn của sự kiện cố định, cũng không chứa dữ liệu việc cần làm hay <code>studySlot.id</code> của C.</li> <li>API tìm giờ họp chỉ dùng <code>startsAt</code>, <code>endsAt</code> của <code>fixed_events</code> để tính bận hoặc rảnh (khi tìm vào khoảng <code>study_slots</code> đầu tiên của C vẫn rảnh 3/3; khi tìm vào khoảng bận của C trả <code>partialSlots</code> chỉ có <code>displayName</code>).</li> <li>Mức lỗi nếu không đạt: Blocker (vi phạm BR-02).</li></ul></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>C tạo sự kiện cố định, việc cần làm và xác nhận xếp lịch để có <code>study_slots</code>.</li><li>C gọi <code>GET /api/invitations/{token}</code> rồi <code>POST /api/invitations/{token}/join</code>.</li><li>Trưởng nhóm gọi <code>GET /api/groups/{groupId}</code>, <code>POST /api/groups/{groupId}/meeting-slots/search</code> (khoảng trống, khoảng bận của C và khoảng <code>study_slots</code> đầu tiên của C), <code>GET /api/groups/{groupId}/cards</code> và <code>GET /api/groups/{groupId}/meeting-proposals</code>.</li><li>Chuyển toàn bộ phản hồi ở bước 3 thành chuỗi và kiểm tra không xuất hiện bất kỳ chuỗi nhận diện hay trường riêng tư nào của C.</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><code>API-IT-08</code> ca <code>TC-63</code> Pass (1/1, <code>403 ms</code>) trên PostgreSQL 18 cục bộ ngày 07/12/2026 tại commit <code>437836a</code> (PR <code>#245</code>) và chạy lại Pass ngày 08/12/2026 trên PostgreSQL 16 (<code>studysync_test</code>, tổng bộ 44/44 Pass): C vào nhóm hợp lệ, API tìm giờ họp chỉ phản ánh trạng thái bận hoặc rảnh từ <code>fixed_events</code> kèm <code>displayName</code>, bỏ qua <code>study_slots</code> và không lộ <code>email</code>, <code>title</code>, <code>location</code>, <code>notes</code>, <code>source</code> hay <code>kind</code>.</td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="223-test-case-3">
+          <summary><span class="case-index">2.2.3 Test case 3</span><span class="case-key">TC-158 <span>TV2</span><b>Nạp tệp và giới hạn 5 MB</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-7" class="in-case">Bảng 2.7: Đặc tả test case TC-158</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-158: Kịch bản tích hợp IT-05, nạp tệp lịch, biên 5 MB, dừng ngắt nguyên tử và cảnh báo trùng lịch</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U014 Nạp lịch từ tệp <code>.ics</code> (US-11)</li> <li>U015 Nạp lịch từ tệp <code>.csv</code> (US-15)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>Sinh viên đã đăng nhập, có JWT hợp lệ, chạy trên CSDL PostgreSQL kiểm thử riêng (<code>TEST_DATABASE_URL</code>).</li> <li>Tệp mẫu lấy từ <code>samples/import/</code> hoặc sinh trực tiếp trong mã kiểm thử (tệp 5 MB được sinh trong bộ nhớ bằng dòng đệm <code>X-PAD</code>, không lưu vào kho mã nguồn).</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li>(a) <code>hop-le.ics</code> có 2 VEVENT hợp lệ.</li> <li>(b) Tệp <code>.ics</code> đúng 5.242.880 byte.</li> <li>(c) Tệp <code>.ics</code> 5.242.881 byte.</li> <li>(d) <code>trung-lich.ics</code> có 2 VEVENT trùng giờ.</li> <li>(e) <code>thieu-dtstart.ics</code> có 2 VEVENT hợp lệ và 1 VEVENT thiếu <code>DTSTART</code>.</li> <li>(f) <code>samples/import/ics/err_F5_over_20_errors.ics</code> có 25 VEVENT lỗi.</li> <li>(g) Tệp <code>lich_hoc.pdf</code> 50 KB sai phần mở rộng (<code>TC-09</code>).</li> <li>(h) <code>samples/import/csv/err_A3_missing_required_cols.csv</code> thiếu cột bắt buộc.</li> <li>(i) <code>samples/import/csv/00_valid_standard.csv</code> hợp lệ, đủ 7 cột bắt buộc.</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ul class="facts"><li>(a) HTTP 200, <code>totalEvents = 2</code>, không có <code>warnings</code>.</li> <li>(b) HTTP 200 (biên BR-05).</li> <li>(c) <code>413 FILE_TOO_LARGE</code> (BR-05).</li> <li>(d) HTTP 200 kèm <code>warnings[].code = &quot;FIXED_EVENT_OVERLAP&quot;</code> (BR-01).</li> <li>(e) <code>422 FILE_INVALID</code>, <code>details</code> có số dòng bắt đầu khối VEVENT lỗi, số sự kiện cố định trong CSDL không đổi (BR-06).</li> <li>(f) <code>422 FILE_INVALID</code>, <code>details</code> có đúng 20 phần tử, <code>totalErrors = 25</code>, CSDL không đổi (BR-06).</li> <li>(g) <code>422 FILE_INVALID</code>, <code>details</code> có 1 phần tử và bỏ trống trường <code>line</code>, CSDL không đổi (BR-06).</li> <li>(h) <code>422 FILE_INVALID</code>.</li> <li>(i) HTTP 200, các sự kiện được lưu vào lịch cá nhân.</li> <li>Mức lỗi nếu không đạt: High.</li></ul></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td>Lần lượt gửi các tệp (a) đến (g) lên <code>POST /api/events/import/ics</code> và các tệp (h), (i) lên <code>POST /api/events/import/csv</code>; sau các tệp lỗi (e), (f) và (g), truy vấn đếm lại số bản ghi trong bảng <code>fixed_events</code> của người dùng trong CSDL để xác minh dừng ngắt nguyên tử.</td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><code>API-IT-07</code> Pass (1/1, <code>182 ms</code>) trên PostgreSQL 16 cục bộ ngày 05/12/2026 tại PR <code>#231</code> (commit <code>04ceb88</code>, đồng thời sửa xong lỗi mã HTTP tệp sai phần mở rộng từ <code>400 VALIDATION_ERROR</code> sang <code>422 FILE_INVALID</code> cho <code>TC-09</code>) và chạy lại Pass ngày 08/12/2026 trên PostgreSQL 16 (<code>studysync_test</code>, tổng bộ 44/44 Pass): đạt đủ 9 tình huống gồm biên đúng 5.242.880 byte (<code>200</code>), thừa 1 byte (<code>413</code>), cảnh báo <code>FIXED_EVENT_OVERLAP</code> (<code>200</code>), dừng ngắt nguyên tử khi thiếu <code>DTSTART</code> (<code>422</code>, 0 bản ghi mới), cắt đúng 20 lỗi đầu với <code>totalErrors = 25</code>, <code>lich_hoc.pdf</code> trả <code>422 FILE_INVALID</code> bỏ trống trường <code>line</code>, tệp <code>.csv</code> thiếu cột trả <code>422</code> và <code>.csv</code> chuẩn trả <code>200</code>.</td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="224-test-case-4">
+          <summary><span class="case-index">2.2.4 Test case 4</span><span class="case-key">TC-30 <span>TV2</span><b>Giờ Việt Nam và UTC khi thêm sự kiện</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-8" class="in-case">Bảng 2.8: Đặc tả test case TC-30</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-30: Nhập 06:30 Thứ Hai giờ Việt Nam, gửi API 23:30Z Chủ Nhật và hiển thị lại đúng (BR-07)</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U011 Nhập sự kiện cố định (US-08)</li> <li>U013 Xem lịch tuần (US-10)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>Kiểm thử thành phần giao diện bằng Vitest và React Testing Library (jsdom) tại <code>frontend/tests/pages/CalendarPage.test.tsx</code>.</li> <li>Biểu mẫu thêm sự kiện cố định và lưới Lịch tuần được render đầy đủ</li> <li>lời gọi API được giả lập để kiểm tra payload gửi đi và dữ liệu trả về.</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td>Ngày Thứ Hai 02/11/2026, giờ bắt đầu 06:30, giờ kết thúc 08:30 theo giờ Việt Nam (UTC+7).</td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ul class="facts"><li>Payload gửi lên API có <code>&quot;startsAt&quot;: &quot;2026-11-01T23:30:00.000Z&quot;</code> (Chủ Nhật theo UTC) và <code>&quot;endsAt&quot;: &quot;2026-11-02T01:30:00.000Z&quot;</code>.</li> <li>Khi nhận lại dữ liệu UTC từ API, lưới Lịch tuần quy đổi và hiển thị khối sự kiện đúng khung 06:30 đến 08:30 trên cột Thứ Hai 02/11/2026.</li> <li>Mức lỗi nếu không đạt: High.</li></ul></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Render trang Lịch tuần và mở biểu mẫu thêm sự kiện cố định.</li><li>Chọn ngày, giờ bắt đầu, giờ kết thúc theo Input Data rồi bấm &quot;Lưu&quot;.</li><li>Kiểm tra payload của lời gọi API tạo sự kiện.</li><li>Kiểm tra vị trí và nhãn giờ hiển thị của khối sự kiện trên cột Thứ Hai 02/11/2026 của lưới Lịch tuần sau khi nhận dữ liệu API.</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td>Pass (<code>495 ms</code>) trên <code>frontend/tests/pages/CalendarPage.test.tsx</code> (ca <code>TC-30 (BR-07)</code>) ngày 05/12/2026 tại PR <code>#231</code> (commit <code>04ceb88</code>) và chạy lại Pass cùng toàn bộ bộ kiểm thử giao diện ngày 08/12/2026 (30/30 tệp, 433/433 test Pass trong 10,79 giây): biểu mẫu quy đổi 06:30 đến 08:30 Thứ Hai 02/11/2026 giờ Việt Nam thành <code>startsAt = &quot;2026-11-01T23:30:00.000Z&quot;</code> và <code>endsAt = &quot;2026-11-02T01:30:00.000Z&quot;</code>, sau đó lưới Lịch tuần hiển thị lại chính xác khung 06:30 đến 08:30 trên cột Thứ Hai 02/11/2026.</td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="225-test-case-5">
+          <summary><span class="case-index">2.2.5 Test case 5</span><span class="case-key">TC-143 <span>TV3</span><b>Xếp lịch với sự kiện cố định</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-9" class="in-case">Bảng 2.9: Đặc tả test case TC-143</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-143: Kịch bản tích hợp IT-01, luồng xếp lịch học hoàn chỉnh</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U011 Nhập sự kiện cố định (US-08)</li> <li>U012 Thêm việc cần làm (US-09)</li> <li>U021 Đề xuất và xác nhận khung giờ học (US-17, US-18)</li> <li>U013 Xem lịch tuần (US-10)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>Sinh viên đã đăng ký và đăng nhập, có JWT hợp lệ.</li> <li>Giờ hệ thống cố định lúc 06:00 Thứ Hai 07/01/2030 giờ Việt Nam (<code>2030-01-06T23:00:00.000Z</code>).</li> <li>Chạy trên CSDL PostgreSQL kiểm thử riêng (<code>TEST_DATABASE_URL</code>).</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li>Sự kiện &quot;Lớp Toán&quot;: <code>2030-01-07T00:00:00.000Z</code> đến <code>2030-01-07T02:00:00.000Z</code> (07:00 đến 09:00 Thứ Hai).</li> <li>Sự kiện &quot;Lớp Lý&quot;: <code>2030-01-07T03:00:00.000Z</code> đến <code>2030-01-07T05:00:00.000Z</code> (10:00 đến 12:00 Thứ Hai).</li> <li>Việc cần làm &quot;Ôn thi CSDL&quot;: <code>dueAt = 2030-01-11T10:00:00.000Z</code> (17:00 Thứ Sáu), <code>durationMinutes = 120</code>, <code>priority = &quot;high&quot;</code>.</li> <li>Tham số lịch tuần <code>weekStart = 2030-01-07T00:00:00.000Z</code>.</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ul class="facts"><li>Bước 4: HTTP 200, đề xuất có <code>status = &quot;pending&quot;</code>, <code>taskResults[].result = &quot;full&quot;</code>, mọi khung giờ không giao với 2 sự kiện cố định và kết thúc trước hạn chót (BR-01)</li> <li>lịch tuần lúc này chưa có khung <code>scheduled</code> nào (BR-03).</li> <li>Bước 5: HTTP 200, <code>status = &quot;accepted&quot;</code>, mọi phần tử <code>savedSlots[]</code> có <code>status = &quot;scheduled&quot;</code>.</li> <li>Bước 6: HTTP 200, lịch tuần có đủ 2 sự kiện cố định, việc &quot;Ôn thi CSDL&quot; và các khung <code>scheduled</code> vừa lưu</li> <li>mọi mốc thời gian có dạng UTC kèm mili giây <code>.000Z</code> (BR-07).</li> <li>Mức lỗi nếu không đạt: Blocker.</li></ul></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Gọi <code>POST /api/events</code> tạo &quot;Lớp Toán&quot;.</li><li>Gọi <code>POST /api/events</code> tạo &quot;Lớp Lý&quot;.</li><li>Gọi <code>POST /api/tasks</code> tạo &quot;Ôn thi CSDL&quot;.</li><li>Gọi <code>POST /api/scheduler/auto-plan</code>, sau đó gọi <code>GET /api/schedule/week</code> để kiểm tra lịch tuần chưa thay đổi.</li><li>Gọi <code>POST /api/scheduler/confirm</code> với <code>proposalId</code> lấy từ bước 4 và <code>action = &quot;accept&quot;</code>.</li><li>Gọi <code>GET /api/schedule/week?weekStart=2030-01-07T00:00:00.000Z</code>.</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><ul class="facts"><li>Chạy lại ngày 08/12/2026 trên PostgreSQL 18 cục bộ (<code>studysync_test</code>, PR <code>#249</code>, commit <code>927e33a</code>, 33/33 Pass) và xác nhận lại ngày 08/12/2026 trên PostgreSQL 16 (tổng bộ 44/44 Pass; các lần chạy trước ngày 30/11/2026 và 07/12/2026 đều Pass): <code>API-IT-01</code> Pass (1/1).</li> <li>Đề xuất ở trạng thái <code>pending</code>, <code>taskResults[].result = &quot;full&quot;</code>, không khung nào giao 2 sự kiện cố định</li> <li>lịch tuần chưa có khung <code>scheduled</code> trước bước xác nhận</li> <li>sau khi xác nhận, lịch tuần trả đủ 2 sự kiện cố định, việc &quot;Ôn thi CSDL&quot; và các khung vừa lưu với mọi mốc thời gian chuẩn <code>.000Z</code>.</li></ul></td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="226-test-case-6">
+          <summary><span class="case-index">2.2.6 Test case 6</span><span class="case-key">TC-144 <span>TV3</span><b>Bù buổi học và xác nhận</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-10" class="in-case">Bảng 2.10: Đặc tả test case TC-144</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-144: Kịch bản tích hợp IT-02 (Demo 2), báo lỡ buổi học và chọn khung giờ bù 1 chạm</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U022 Báo lỡ buổi học và nhận khung giờ bù (US-19, US-20)</li> <li>U021 Xác nhận đề xuất (US-18)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>Sinh viên đã có lịch như Test case 5 (<code>TC-143</code>) và đã chấp nhận đề xuất nên có ít nhất 1 khung học <code>scheduled</code>.</li> <li>Giờ hệ thống được đẩy tới 5 phút sau <code>startsAt</code> của khung đầu tiên (khung đã đến giờ bắt đầu).</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li><code>slotId</code> của khung <code>scheduled</code> đầu tiên (khung bị lỡ).</li> <li>Hai sự kiện cố định &quot;Lớp Toán&quot;, &quot;Lớp Lý&quot; và việc &quot;Ôn thi CSDL&quot; (<code>dueAt = 2030-01-11T10:00:00.000Z</code>, <code>durationMinutes = 120</code>) như Test case 5 (<code>TC-143</code>).</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ul class="facts"><li>Bước 1: HTTP 200, khung cũ chuyển sang <code>missed</code></li> <li><code>data.proposal.kind = &quot;makeup&quot;</code>, <code>status = &quot;pending&quot;</code>, trả về 1 hoặc 2 khung bù không giao sự kiện cố định (BR-01), bắt đầu sau thời điểm hiện tại, nằm trong 7 ngày tới và kết thúc trước hạn chót.</li> <li>Bước 2: HTTP 200, khung được chọn chuyển sang <code>scheduled</code>, khung bù còn lại bị xóa (BR-03).</li> <li>Bước 3: gọi lặp vẫn trả HTTP 200 và không sinh thêm khung mới.</li> <li>Bước 4: khung cũ giữ <code>missed</code>, khung bù hiển thị <code>scheduled</code>.</li> <li>Luồng lỗi: báo lỡ khung chưa đến giờ hoặc khung đã <code>studied</code> trả <code>400 VALIDATION_ERROR</code></li> <li>khi không còn chỗ bù trả HTTP 200 kèm cảnh báo <code>NO_MAKEUP_SLOT</code> và <code>data.proposal = null</code>.</li> <li>Mức lỗi nếu không đạt: Blocker.</li></ul></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Gọi <code>POST /api/scheduler/missed-session</code> với <code>slotId</code> của khung bị lỡ.</li><li>Gọi <code>POST /api/scheduler/confirm</code> với <code>proposalId</code> của đề xuất bù, <code>action = &quot;accept&quot;</code> và <code>slotId</code> của khung bù được chọn.</li><li>Gửi lại đúng yêu cầu ở bước 2 để mô phỏng thao tác chạm nhiều lần.</li><li>Gọi <code>GET /api/schedule/week?weekStart=2030-01-07T00:00:00.000Z</code>.</li><li>Kiểm tra bổ sung các nhánh lỗi: báo lỡ khung chưa đến giờ, khung đã <code>studied</code>, và trường hợp lịch kín không còn chỗ bù (<code>NO_MAKEUP_SLOT</code>).</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><ul class="facts"><li>Chạy lại ngày 08/12/2026 trên PostgreSQL 18 cục bộ (<code>studysync_test</code>, PR <code>#249</code>, commit <code>927e33a</code>) và xác nhận lại ngày 08/12/2026 trên PostgreSQL 16 (tổng bộ 44/44 Pass): <code>API-IT-03</code> Pass (2/2).</li> <li>Luồng chính: khung cũ chuyển <code>missed</code></li> <li>đề xuất <code>makeup</code> có đúng 2 khung bù ở hai ngày khác nhau, không giao sự kiện cố định, nằm trong 7 ngày tới và trước hạn chót</li> <li>chọn khung thứ nhất thì khung bù còn lại bị xóa khỏi lịch tuần (BR-03)</li> <li>chạm xác nhận lần hai vẫn trả HTTP 200 và danh sách khung không đổi</li> <li>trên lịch tuần, khung cũ giữ <code>missed</code> và khung bù ở trạng thái <code>scheduled</code></li> <li>báo lỡ khung chưa đến giờ hoặc đã <code>studied</code> đều trả <code>400 VALIDATION_ERROR</code>.</li> <li>Luồng <code>NO_MAKEUP_SLOT</code>: HTTP 200, kèm cảnh báo <code>NO_MAKEUP_SLOT</code>, <code>data.proposal = null</code> và <code>missedSlot.status = &quot;missed&quot;</code>.</li></ul></td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="227-test-case-7">
+          <summary><span class="case-index">2.2.7 Test case 7</span><span class="case-key">TC-159 <span>TV4</span><b>Tìm giờ họp cho nhóm 5 người</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-11" class="in-case">Bảng 2.11: Đặc tả test case TC-159</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-159: Kịch bản End-to-End E2E-01 (Demo 1), tìm giờ họp nhóm 5 người</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U014 Nạp lịch từ tệp <code>.ics</code> (US-11)</li> <li>U031 Tìm giờ họp chung (US-23)</li> <li>U032 Gửi lời mời họp (US-24)</li> <li>U033 Xác nhận lời mời họp (US-25)</li> <li>U034 Xem trạng thái phản hồi lời mời (US-27)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>Chạy tự động bằng Playwright (<code>e2e/tests/e2e-01-group-meeting.spec.ts</code>) trên trình duyệt Google Chrome thật, kết nối bản dựng cục bộ giống môi trường chạy thật (<code>backend</code> cổng <code>3100</code>, <code>frontend</code> <code>vite preview</code> cổng <code>4173</code>) và CSDL PostgreSQL 16 kiểm thử riêng (<code>studysync_test</code>, dọn dữ liệu giả trước và sau khi chạy).</li> <li>Nhóm gồm 5 tài khoản giả (Trưởng nhóm và 4 thành viên) đã tham gia cùng nhóm &quot;Nhóm Đồ Án 04 E2E&quot; qua liên kết mời.</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li>5 tài khoản giả (<code>e2e-...@e2e.studysync-test.example.com</code>), mỗi tài khoản 1 tệp <code>.ics</code> hợp lệ cho tuần kế tiếp (giờ Việt Nam) chứa sự kiện cố định mang tên, địa điểm và ghi chú riêng tư (ví dụ <code>&quot;Khám nha sĩ riêng tư của Kiên&quot;</code> tại <code>&quot;Phòng khám Q1&quot;</code>, <code>&quot;Ca làm thêm bí mật của Nhi&quot;</code> tại <code>&quot;Quán cà phê Quận 3&quot;</code>, <code>&quot;Học gia sư riêng của QAThư&quot;</code>, <code>&quot;Lịch phỏng vấn kín của HAThư&quot;</code>, <code>&quot;Lịch tập gym cá nhân của Hưng&quot;</code>), bố trí bận rải rác từ Thứ Hai đến Thứ Ba để giữ chung các khung rảnh hoàn toàn 5/5.</li> <li>Tiêu đề buổi họp: <code>&quot;Họp chốt báo cáo kiểm thử M5&quot;</code>, thời lượng 60 phút.</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ol class="steps"><li>Cả 5 thành viên nạp tệp <code>.ics</code> thành công tại <code>/calendar/import</code>, hiển thị thông báo <code>&quot;Nạp thành công 1 sự kiện vào lịch cá nhân&quot;</code>.</li><li>Khi Trưởng nhóm mở <code>/groups/{groupId}/meetings</code> và chuyển sang tuần mục tiêu, API <code>POST /api/groups/{groupId}/meeting-slots/search</code> trả HTTP <code>200</code>, <code>allFreeSlots[]</code> có <code>availableCount = 5</code>, <code>totalMembers = 5</code>, mọi mốc thời gian chuẩn ISO 8601 UTC <code>.000Z</code> (BR-07).</li><li>Cả phản hồi mạng lẫn toàn bộ nội dung DOM bản đồ nhiệt chỉ hiện trạng thái bận hoặc rảnh (<code>5/5</code>, <code>&quot;Cả 5 người rảnh&quot;</code>) và tên hiển thị, không xuất hiện bất kỳ tên sự kiện, địa điểm hay ghi chú riêng tư nào (BR-02).</li><li>Bấm <code>&quot;Gửi lời mời họp&quot;</code> rồi <code>&quot;Xác nhận gửi lời mời&quot;</code> trả HTTP <code>201</code>, <code>invitationsSent = 4</code>, thẻ buổi họp hiện <code>&quot;Đã xác nhận: 1&quot;</code>, <code>&quot;Chờ phản hồi: 4&quot;</code>.</li><li>Thành viên A đăng nhập, mở tab <code>&quot;Lời mời chờ phản hồi (1)&quot;</code>, bấm <code>&quot;Chấp nhận&quot;</code> 1 chạm trả HTTP <code>200</code> (<code>status = &quot;accepted&quot;</code>), bộ đếm tab cập nhật về <code>(0)</code>.</li><li>Trưởng nhóm tải lại trang thấy <code>&quot;Đã xác nhận: 2&quot;</code>, <code>&quot;Chờ phản hồi: 3&quot;</code>; bấm <code>&quot;Xem phản hồi&quot;</code> hiển thị Thành viên A <code>&quot;Đã xác nhận&quot;</code> và phản hồi API chi tiết không chứa <code>email</code> hay dữ liệu lịch cá nhân (BR-02).</li></ol><p class="expected-severity">Mức lỗi nếu không đạt: Blocker.</p></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Từng thành viên trong 5 tài khoản đăng nhập qua <code>/login</code>, mở <code>/calendar/import</code>, chọn tệp <code>.ics</code> cá nhân và bấm <code>&quot;Tải lên và nạp thời khóa biểu&quot;</code>.</li><li>Trưởng nhóm đăng nhập, mở <code>/groups/{groupId}/meetings</code>, bấm nút <code>&quot;Tuần sau&quot;</code> để kích hoạt tìm giờ rảnh chung và kiểm tra payload mạng cùng DOM trang.</li><li>Bấm <code>&quot;Gửi lời mời họp&quot;</code>, nhập tiêu đề <code>&quot;Họp chốt báo cáo kiểm thử M5&quot;</code>, bấm <code>&quot;Xác nhận gửi lời mời&quot;</code>.</li><li>Đăng xuất và đăng nhập tài khoản Thành viên A, mở <code>/groups/{groupId}/meetings</code>, chọn tab <code>&quot;Lời mời chờ phản hồi (1)&quot;</code> và bấm <code>&quot;Chấp nhận&quot;</code>.</li><li>Đăng nhập lại Trưởng nhóm, mở <code>/groups/{groupId}/meetings</code>, kiểm tra bộ đếm phản hồi và bấm <code>&quot;Xem phản hồi&quot;</code> để soát chi tiết thành viên và kiểm tra không rò rỉ dữ liệu BR-02.</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><ul class="facts"><li>Đạt 100% khi chạy Playwright ngày 07/12/2026 (nhánh của PR <code>#263</code>, tệp <code>e2e/tests/e2e-01-group-meeting.spec.ts</code>, hoàn thành trong 12,8 giây trên Google Chrome và PostgreSQL 16 <code>studysync_test</code>): cả 5 thành viên nạp <code>.ics</code> thành công</li> <li>API <code>search</code> trả HTTP <code>200</code> với khung 5/5 chuẩn UTC <code>.000Z</code>, 0 chuỗi sự kiện, địa điểm hay ghi chú riêng tư rò rỉ trên phản hồi mạng và DOM (BR-02)</li> <li>gửi lời mời trả HTTP <code>201</code> (<code>invitationsSent = 4</code>)</li> <li>Thành viên A xác nhận 1 chạm trả HTTP <code>200</code></li> <li>Trưởng nhóm thấy cập nhật tức thì <code>&quot;Đã xác nhận: 2&quot;</code>, <code>&quot;Chờ phản hồi: 3&quot;</code>, chi tiết không lộ email hay sự kiện cá nhân.</li> <li>Kết quả nhất quán với Integration Test <code>API-IT-04</code> (Pass 2/2) và biên bản nghiệm thu Release v0.1 (<code>#149</code>).</li></ul></td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="228-test-case-8">
+          <summary><span class="case-index">2.2.8 Test case 8</span><span class="case-key">TC-160 <span>TV4</span><b>Tái xếp lịch khi lỡ buổi học</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-12" class="in-case">Bảng 2.12: Đặc tả test case TC-160</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-160: Kịch bản End-to-End E2E-02 (Demo 2), tái xếp lịch khi bỏ lỡ buổi học</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U022 Báo lỡ buổi học và nhận khung giờ bù (US-19, US-20)</li> <li>U021 Xác nhận đề xuất (US-18)</li> <li>U013 Xem lịch tuần (US-10)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>Chạy tự động bằng Playwright (<code>e2e/tests/e2e-02-missed-session.spec.ts</code>) trên trình duyệt Google Chrome thật, kết nối bản dựng cục bộ giống môi trường chạy thật (<code>backend</code> cổng <code>3100</code>, <code>frontend</code> <code>vite preview</code> cổng <code>4173</code>) và CSDL PostgreSQL 16 kiểm thử riêng (<code>studysync_test</code>).</li> <li>Tài khoản sinh viên giả đã có 2 sự kiện cố định, 1 việc cần làm và 1 khung giờ học <code>&quot;Đã xếp&quot;</code> đã đến giờ bắt đầu trong tuần hiện tại (mô phỏng qua cập nhật <code>starts_at</code> và <code>ends_at</code> trong CSDL kiểm thử về trước thời điểm hiện tại 90 phút).</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li>Tài khoản sinh viên giả (<code>e2e-...@e2e.studysync-test.example.com</code>).</li> <li>Hai sự kiện cố định ngày kế tiếp: <code>&quot;Lớp Toán cố định&quot;</code> (07:00 đến 09:00 giờ Việt Nam) và <code>&quot;Ca làm thêm tối&quot;</code> (18:00 đến 21:00 giờ Việt Nam).</li> <li>Việc cần làm: <code>&quot;Ôn thi CSDL&quot;</code>, <code>durationMinutes = 60</code>, <code>priority = &quot;high&quot;</code>, hạn chót 17:00 giờ Việt Nam sau 4 ngày.</li> <li>Một khung <code>study_slots</code> trạng thái <code>scheduled</code> của việc <code>&quot;Ôn thi CSDL&quot;</code> đã qua giờ bắt đầu.</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ol class="steps"><li>Sau khi đăng nhập, <code>/calendar</code> hiển thị buổi học <code>&quot;Ôn thi CSDL&quot;</code>.</li><li>Tại <code>/scheduler</code>, chọn <code>&quot;Báo việc phát sinh&quot;</code>, chọn <code>&quot;Bỏ lỡ buổi học&quot;</code>, chọn khung <code>&quot;Ôn thi CSDL&quot;</code> rồi bấm <code>&quot;Ghi nhận bỏ lỡ và xem khung bù&quot;</code>: API <code>POST /api/scheduler/missed-session</code> trả HTTP <code>200</code>, khung cũ chuyển <code>status = &quot;missed&quot;</code>, <code>proposal.kind = &quot;makeup&quot;</code>, <code>status = &quot;pending&quot;</code>, trả về 1 đến 2 khung giờ bù chuẩn UTC <code>.000Z</code> (BR-07), không giao với <code>&quot;Lớp Toán cố định&quot;</code> và <code>&quot;Ca làm thêm tối&quot;</code> (BR-01), nằm trong 7 ngày tới và kết thúc trước hạn chót.</li><li>Hộp thoại <code>&quot;Xem trước thay đổi&quot;</code> hiển thị <code>&quot;Buổi đã lỡ&quot;</code> và nhóm chọn <code>&quot;Chọn khung giờ bù&quot;</code>; gọi <code>GET /api/schedule/week</code> trước khi xác nhận cho thấy lịch tuần chưa có khung giờ bù nào (BR-03).</li><li>Chạm chọn 1 khung giờ bù và bấm <code>&quot;Chấp nhận thay đổi&quot;</code>: API <code>POST /api/scheduler/confirm</code> trả HTTP <code>200</code> (<code>status = &quot;accepted&quot;</code>), trình duyệt chuyển về <code>/calendar</code> kèm thông báo <code>&quot;Đã áp dụng lịch mới: lưu 1 khung giờ học vào lịch tuần.&quot;</code>, buổi cũ giữ trạng thái <code>missed</code>, khung bù ở trạng thái <code>scheduled</code>.</li><li>Gửi lặp lại yêu cầu <code>confirm</code> với cùng <code>proposalId</code> và <code>slotId</code> vẫn trả HTTP <code>200</code>, không tạo thêm khung trùng (BR-03).</li></ol><p class="expected-severity">Mức lỗi nếu không đạt: Blocker.</p></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Khởi tạo sinh viên giả, 2 sự kiện cố định, việc <code>&quot;Ôn thi CSDL&quot;</code> và khung học đã đến giờ bắt đầu trên <code>studysync_test</code>.</li><li>Đăng nhập qua <code>/login</code>, xác nhận <code>/calendar</code> hiển thị <code>&quot;Ôn thi CSDL&quot;</code>.</li><li>Mở <code>/scheduler</code>, bấm <code>&quot;Báo việc phát sinh&quot;</code>, chọn mục <code>&quot;Bỏ lỡ buổi học&quot;</code>, chọn buổi <code>&quot;Ôn thi CSDL&quot;</code> và bấm <code>&quot;Ghi nhận bỏ lỡ và xem khung bù&quot;</code>.</li><li>Kiểm tra phản hồi <code>missed-session</code>, kiểm tra hộp thoại <code>&quot;Xem trước thay đổi&quot;</code> và xác minh <code>GET /api/schedule/week</code> chưa chứa khung bù (BR-03).</li><li>Chạm chọn khung giờ bù đề xuất và bấm <code>&quot;Chấp nhận thay đổi&quot;</code>.</li><li>Kiểm tra điều hướng về <code>/calendar</code>, thông báo thành công, trạng thái <code>missed</code> và <code>scheduled</code> trên lịch tuần, cùng tính idempotent khi gửi lặp <code>confirm</code>.</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><ul class="facts"><li>Đạt 100% khi chạy Playwright ngày 07/12/2026 (nhánh của PR <code>#263</code>, tệp <code>e2e/tests/e2e-02-missed-session.spec.ts</code>, hoàn thành trong 2,0 giây trên Google Chrome và PostgreSQL 16 <code>studysync_test</code>): báo lỡ trả HTTP <code>200</code> với 2 khung giờ bù không giao lịch cố định (BR-01) và chuẩn UTC <code>.000Z</code> (BR-07)</li> <li>lịch tuần chưa thêm khung bù trước khi bấm xác nhận (BR-03)</li> <li>chạm chọn khung bù và bấm <code>&quot;Chấp nhận thay đổi&quot;</code> trả HTTP <code>200</code>, chuyển về <code>/calendar</code> kèm thông báo thành công, buổi cũ giữ <code>missed</code>, khung bù ở trạng thái <code>scheduled</code></li> <li>gọi lặp <code>confirm</code> trả HTTP <code>200</code> không sinh khung trùng.</li> <li>Kết quả nhất quán với <code>API-IT-03</code> (Pass 2/2) và biên bản nghiệm thu Release v0.1 (<code>#149</code>).</li></ul></td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="229-test-case-9">
+          <summary><span class="case-index">2.2.9 Test case 9</span><span class="case-key">TC-146 <span>TV5</span><b>Bảng Kanban và thống kê giờ học tuần</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-13" class="in-case">Bảng 2.13: Đặc tả test case TC-146</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-146: Kịch bản tích hợp IT-04, bảng Kanban và thống kê giờ học tuần</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U041 Tạo thẻ Kanban (US-29)</li> <li>U042 Chuyển cột thẻ (US-30)</li> <li>U043 Giao thẻ (US-31)</li> <li>U044 Lọc thẻ (US-32)</li> <li>U046 Sửa, xóa thẻ (US-34)</li> <li>U024 Đánh dấu đã học (US-22)</li> <li>U045 Thống kê giờ học tuần (US-33)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>Nhóm gồm Trưởng nhóm, thành viên A, thành viên B và 1 người ngoài nhóm.</li> <li>Giờ hệ thống cố định lúc 06:00 Thứ Hai 07/01/2030 giờ Việt Nam.</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li>Thẻ &quot;Viết báo cáo&quot; (Trưởng nhóm tạo, hạn 17:00 Thứ Sáu 11/01/2030), thẻ &quot;Chuẩn bị slide&quot; (B tạo, hạn 17:00 Thứ Tư 09/01/2030), thẻ &quot;Soát lỗi chính tả&quot; (Trưởng nhóm tạo, hạn 17:00 Thứ Sáu).</li> <li>Việc cần làm cá nhân của B &quot;Ôn tập cá nhân của B&quot;, <code>durationMinutes = 60</code>.</li> <li>Khoảng thống kê <code>from = 2030-01-06T17:00:00.000Z</code>, <code>to = 2030-01-13T17:00:00.000Z</code>.</li> <li>Tên thẻ 200 và 201 ký tự để kiểm tra BR-08.</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ul class="facts"><li>Giao thẻ: A hoặc B gọi trả <code>403 FORBIDDEN</code>, Trưởng nhóm gọi trả HTTP 200.</li> <li>Chuyển cột: chuyển được theo mọi hướng giữa <code>todo</code>, <code>in_progress</code>, <code>done</code></li> <li>giá trị khác trả <code>400</code>.</li> <li>Sửa và xóa: A (được giao nhưng không phải người tạo) nhận <code>403</code></li> <li>Trưởng nhóm sửa trả <code>200</code>, xóa trả <code>204</code> không có nội dung.</li> <li>Danh sách thẻ sắp theo <code>dueAt</code>, <code>createdAt</code>, <code>id</code> tăng dần</li> <li>lọc theo <code>assigneeId</code> và <code>unassigned</code> trả đúng tập thẻ.</li> <li>Tên 201 ký tự trả <code>400 VALIDATION_ERROR</code>, 200 ký tự trả <code>201</code> (BR-08).</li> <li>Người ngoài nhóm xem thẻ nhận <code>403</code>.</li> <li>Thống kê: <code>totalMinutes</code> của B bằng đúng số phút khung đã học, kể cả khi việc gốc bị xóa (khung <code>studied</code> còn lại với <code>taskId = null</code>)</li> <li><code>totalMinutes</code> của A bằng 0</li> <li>tuần nằm hoàn toàn ở tương lai trả <code>400</code>.</li> <li>Mức lỗi nếu không đạt: High.</li></ul></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Tạo 3 thẻ Kanban bằng <code>POST /api/groups/{groupId}/cards</code>.</li><li>A, B rồi Trưởng nhóm lần lượt gọi <code>PATCH .../cards/{cardId}/assignee</code> giao thẻ &quot;Viết báo cáo&quot; cho A.</li><li>A gọi <code>PATCH .../cards/{cardId}/status</code> qua các cột.</li><li>A rồi Trưởng nhóm gọi <code>PATCH .../cards/{cardId}</code> và <code>DELETE .../cards/{cardId}</code>.</li><li>Gọi <code>GET .../cards</code>, lọc theo <code>assigneeId</code> của A và lọc <code>assigneeId=unassigned</code>.</li><li>B xếp lịch, chấp nhận, đánh dấu <code>POST /api/scheduler/completed-session</code>, rồi xóa việc gốc bằng <code>DELETE /api/tasks/{taskId}</code>.</li><li>A và B gọi <code>GET /api/statistics/weekly</code>.</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><ul class="facts"><li>Pass trên <code>backend/tests/tv5-integration.test.ts</code> (ca <code>TC-146 Kịch bản tích hợp IT-04</code>, commit <code>9799bd1</code>, 26/11/2026) và Integration Test trên CSDL PostgreSQL thật ngày 30/11/2026 (commit <code>7ba7d6e</code>) cùng lần chạy lại ngày 08/12/2026 trên PostgreSQL 16 (<code>studysync_test</code>, tổng bộ 44/44 Pass): <code>API-IT-06</code> Pass (1/1), <code>API-IT-10</code> Pass (1/1).</li> <li>Phân quyền giao, sửa và xóa thẻ Kanban (<code>403</code>, <code>200</code>, <code>204</code>), lọc và sắp xếp thẻ (<code>dueAt</code>, <code>createdAt</code>, <code>id</code> tăng dần), kiểm tra BR-08 (200 và 201 ký tự) và cộng phút học tuần (kể cả khung <code>studied</code> có <code>taskId = null</code>) đều khớp kết quả mong đợi.</li></ul></td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details>
+<details class="case" id="2210-test-case-10">
+          <summary><span class="case-index">2.2.10 Test case 10</span><span class="case-key">TC-56 <span>TV5</span><b>Tên dài và dấu cắt bớt</b></span><span class="case-result">Chưa chạy (đã đạt phần RTL)</span><span class="chevron" aria-hidden="true"></span></summary>
+          
+      
+      <div class="table-wrap">
+        <table class="case-table" role="table">
+          <caption id="bảng-2-14" class="in-case">Bảng 2.14: Đặc tả test case TC-56</caption>
+          <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-56: Hiển thị tên dài tối đa, cắt bớt kèm dấu &quot;...&quot; nhưng không cắt dữ liệu gốc (BR-08)</strong></td></tr>
+          <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U003 Tạo nhóm (US-03)</li> <li>U006 Cập nhật hồ sơ (US-06)</li> <li>U011 Nhập sự kiện cố định (US-08)</li> <li>U012 Thêm việc cần làm (US-09)</li> <li>U041 Tạo thẻ Kanban (US-29)</li></ul></td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td><ul class="facts"><li>Kiểm thử thành phần giao diện bằng Vitest và React Testing Library (jsdom).</li> <li>Phần hiển thị dấu <code>&quot;...&quot;</code> thực tế trên giao diện được đối chiếu trực tiếp bằng mắt trên trình duyệt.</li></ul></td></tr>
+<tr><th scope="row"><strong>Input Data</strong></th><td><ul class="facts"><li>Tên nhóm và tên hiển thị ở hồ sơ dài đúng 100 ký tự</li> <li>tên thẻ Kanban, sự kiện cố định và việc cần làm dài đúng 200 ký tự.</li></ul></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ul class="facts"><li>Các phần tử hiển thị tên có thuộc tính cắt bớt (<code>truncate</code>, <code>line-clamp-2</code>, <code>line-clamp-3</code> hoặc <code>text-overflow: ellipsis</code>) khi tràn khung</li> <li>chuỗi dữ liệu gốc trong state hoặc props vẫn giữ nguyên đủ 100 và 200 ký tự.</li> <li>Mức lỗi nếu không đạt: Low.</li></ul></td></tr>
+<tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Render thẻ nhóm, hồ sơ, sự kiện cố định, việc cần làm và thẻ Kanban với dữ liệu ở Input Data.</li><li>Kiểm tra lớp CSS cắt bớt trên các phần tử hiển thị.</li><li>Kiểm tra dữ liệu gốc không bị cắt ngắn.</li><li>Mở giao diện trực tiếp trên trình duyệt để xác nhận dấu <code>&quot;...&quot;</code> hiển thị đúng.</li></ol></td></tr>
+<tr><th scope="row"><strong>Actual Output</strong></th><td><ul class="facts"><li>Đạt 100% phần kiểm thử tự động RTL (jsdom) trên <code>frontend/tests/pages/Br08FormsAndTruncation.test.tsx</code>, <code>frontend/tests/pages/CalendarPage.test.tsx</code> và <code>frontend/tests/pages/KanbanPage.test.tsx</code> (<code>TC-KB-16</code>) tại PR <code>#248</code> (chạy ngày 07/12/2026, hợp nhất ngày 08/12/2026 tại commit <code>2d94ac4</code>) và chạy lại ngày 08/12/2026 trong bộ Frontend 433/433 Pass trên 30/30 tệp: tên nhóm, hồ sơ (100 ký tự trên <code>Header</code>, <code>GroupsPage</code>, <code>GroupDetailPanel</code>, <code>KanbanHeader</code>) cùng sự kiện cố định, việc cần làm, thẻ Kanban (200 ký tự trên <code>CalendarSidebar</code>, <code>WeekGridView</code>, <code>KanbanCardItem</code> và thông báo) đều gắn lớp cắt bớt (<code>truncate</code>, <code>line-clamp-2</code>, <code>line-clamp-3</code>), giữ nguyên chuỗi dữ liệu gốc 100 và 200 ký tự.</li> <li>Trên Google Sheets, ca này tạm giữ trạng thái Chưa chạy (mức Low) cho tới khi hoàn tất lượt soát trực quan dấu <code>&quot;...&quot;</code> trên trình duyệt thật.</li></ul></td></tr>
+<tr><th scope="row"><strong>Result</strong></th><td>Chưa chạy (đã đạt phần RTL)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      
+        </details></section></article>
+  </div>
+</main>
+<footer class="footer">
+  <div class="footer-band"><div class="frame"><strong>Tài liệu kiểm thử M5</strong><div><a class="pill secondary" href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/Test-Report-StudySync.md">Đọc bản Markdown</a><button type="button" class="pill primary" data-print hidden>In báo cáo</button></div></div></div>
+  <div class="frame"><span>StudySync · Nhóm 04</span><a href="#noi-dung">Về đầu báo cáo</a></div>
+</footer>
+<script>
+(() => {
+  const toc = document.querySelector('.toc');
+  const links = [...toc.querySelectorAll('a')];
+  const targets = links.map(link => document.getElementById(decodeURIComponent(link.hash.slice(1))));
+  const cases = [...document.querySelectorAll('.case')];
+  function openTarget() {
+    const target = targets.find(node => '#' + encodeURI(node.id) === location.hash);
+    if (target?.matches('.case')) target.open = true;
+  }
+  links.forEach((link, index) => link.addEventListener('click', () => {
+    const target = targets[index];
+    if (target.matches('.case')) target.open = true;
+
+  }));
+  addEventListener('hashchange', openTarget);
+  openTarget();
+
+  let updateQueued = false;
+  function syncLocation() {
+    let current = -1;
+    for (let i = 0; i < targets.length; i++) {
+      if (targets[i].getBoundingClientRect().top <= 88) current = i;
+    }
+    links.forEach((link, i) => {
+      if (i === current) link.setAttribute('aria-current','location');
+      else link.removeAttribute('aria-current');
+    });
+    updateQueued = false;
+  }
+  addEventListener('scroll', () => {
+    if (!updateQueued) requestAnimationFrame(syncLocation);
+    updateQueued = true;
+  }, {passive: true});
+  syncLocation();
+
+  const form = document.querySelector('.find');
+  const search = document.querySelector('#case-query');
+  const shown = document.querySelector('#case-count');
+  const empty = document.querySelector('.no-results');
+  const normalize = text => text.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+  const rows = Array.from(document.querySelector('table[data-core]').tBodies[0].rows, row => [row, normalize(row.textContent)]);
+  function filterCases() {
+    const words = normalize(search.value.trim()).split(/\s+/).filter(Boolean);
+    let count = 0;
+    rows.forEach(([row, text]) => {
+      row.hidden = !words.every(word => text.includes(word));
+      if (!row.hidden) count++;
+    });
+    shown.textContent = count + ' / ' + rows.length + ' ca';
+    empty.hidden = count !== 0;
+  }
+  search.addEventListener('input', filterCases);
+  form.addEventListener('submit', event => event.preventDefault());
+  form.hidden = false;
+  filterCases();
+
+  document.querySelectorAll('[data-print]').forEach(button => {
+    button.hidden = false;
+    button.addEventListener('click', () => window.print());
+  });
+  let states;
+  addEventListener('beforeprint', () => {
+    if (states) return;
+    states = [toc, ...cases].map(node => [node, node.open]);
+    states.forEach(([node]) => { node.open = true; });
+  });
+  addEventListener('afterprint', () => {
+    states?.forEach(([node, wasOpen]) => { node.open = wasOpen; });
+    states = null;
+    syncLocation();
+  });
+})();</script>
+</body>
+</html>
