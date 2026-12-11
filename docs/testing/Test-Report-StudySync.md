@@ -116,7 +116,7 @@ Nhóm mở Issue gắn nhãn `bug` cho mỗi lỗi. Issue ghi môi trường, b�
 
 Danh mục và kết quả từng ca nằm ở [tab Test case](https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1105#gid=1105) và [tab Tổng hợp kiểm thử](https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1622250403#gid=1622250403). Xem [bộ kịch bản tích hợp API](./integration-tests.md). Nguồn cho các đợt kiểm thử trên `main` gồm [sửa phản hồi cho tệp nạp sai định dạng (PR #231)](https://github.com/NMCNPM-StudySync/StudySync/pull/231), [kiểm thử tài khoản, vòng đời nhóm và phân quyền (PR #245)](https://github.com/NMCNPM-StudySync/StudySync/pull/245), [kiểm thử giao diện tên dài và Kanban (PR #248)](https://github.com/NMCNPM-StudySync/StudySync/pull/248), [kiểm thử báo lỡ và tái xếp lịch (PR #249)](https://github.com/NMCNPM-StudySync/StudySync/pull/249) và [đợt kiểm thử TV4 và hai kịch bản Playwright (PR #263)](https://github.com/NMCNPM-StudySync/StudySync/pull/263).
 
-- **Kết quả trên Google Sheets:** 189/193 ca Đạt (97,9%). Trong 190 ca thuộc phạm vi, 189 ca Đạt (99,5%). Ba ca Hoãn (`TC-06`, `TC-28`, `TC-83`), một ca Chưa chạy (`TC-56`) và không có ca Không đạt. Cả 21 ca Blocker và 150 ca High đều Đạt. Còn thiếu bước soát trực quan của `TC-56` để đạt mục tiêu 190/193 trong [Biên bản Buổi 7](https://docs.google.com/document/d/1kl_f5gEf9lRu0ip4TJPgNG_2rDsR3oLzR4ZwU4zF7qw/edit?tab=t.zfppaeufi8h9).
+- **Kết quả trên Google Sheets tại mốc khóa 09/12/2026:** 189/193 ca Đạt (97,9%). Trong 190 ca thuộc phạm vi, 189 ca Đạt (99,5%). Ba ca Hoãn (`TC-06`, `TC-28`, `TC-83`), một ca Chưa chạy (`TC-56`) và không có ca Không đạt. Cả 21 ca Blocker và 150 ca High đều Đạt. Tại mốc khóa, còn thiếu bước soát trực quan của `TC-56` để đạt mục tiêu 190/193 trong [Biên bản Buổi 7](https://docs.google.com/document/d/1kl_f5gEf9lRu0ip4TJPgNG_2rDsR3oLzR4ZwU4zF7qw/edit?tab=t.zfppaeufi8h9).
 - **Unit Test backend (`npm test`):** 724/724 ca Đạt trên 31 tệp. Các bộ kiểm thử gồm [kiểm thử lõi tài khoản và nhóm TV1 (Issue #211)](https://github.com/NMCNPM-StudySync/StudySync/issues/211), [kiểm thử lõi lịch, việc cần làm và nạp tệp TV2 (Issue #210)](https://github.com/NMCNPM-StudySync/StudySync/issues/210), [kiểm thử lõi xếp lịch TV3 (Issue #212)](https://github.com/NMCNPM-StudySync/StudySync/issues/212), TV4 (101/101 ca, gồm [kiểm tra hai lượt `ReminderJob` chạy đồng thời](https://github.com/NMCNPM-StudySync/StudySync/pull/263)) và TV5.
 - **Frontend UI Test (`npm test`):** 433/433 ca Đạt trên 30 tệp. `CalendarPage.test.tsx` kiểm tra `TC-30` và `TC-31`. PR #248 có [kiểm thử giao diện tên dài và Kanban](https://github.com/NMCNPM-StudySync/StudySync/pull/248). `MeetingsPage.test.tsx` đạt 16/16, gồm [ca bảo mật giao diện `TC-106` cho BR-02](https://github.com/NMCNPM-StudySync/StudySync/pull/263).
 - **Integration Test backend (`npm run test:integration`, PostgreSQL cục bộ `studysync_test`):** 44/44 ca Đạt trên 2 tệp. `api.test.ts` đạt 33/33. Trong đó, `API-IT-08` đạt 8/8 sau khi [bổ sung `PATCH /api/users/me`](https://github.com/NMCNPM-StudySync/StudySync/pull/229). `API-IT-02` đạt 7/7, gồm [`TC-95` về tái xếp khi có sự kiện cố định mới và phép kiểm API bổ sung cho `TC-191` về giữ trạng thái `missed` khi tái xếp](https://github.com/NMCNPM-StudySync/StudySync/pull/249). `tv4-core.test.ts` đạt 11/11, gồm [`TC-13` từ chối lưu các bản ghi trong tệp lỗi, `TC-81` từ chối CSV lớn hơn giới hạn đúng 1 byte, cùng `TC-64`, `TC-65` và `TC-169`](https://github.com/NMCNPM-StudySync/StudySync/pull/263).
@@ -124,6 +124,8 @@ Danh mục và kết quả từng ca nằm ở [tab Test case](https://docs.goog
 - **Lỗi tồn đọng theo mức độ:** 0 Blocker, 0 High, 0 Normal, 0 Low (chi tiết xem Bảng 2.3).
 
 Bằng chứng sau mốc khóa: [Log kiểm thử tích hợp v0.2.0 (Issue #208)](https://github.com/NMCNPM-StudySync/StudySync/issues/208#issuecomment-7613885034) ghi 50/50 ca Đạt trên PostgreSQL cục bộ tại `427b3d4`. Issue cũng xác nhận triển khai trên Render và Vercel, migration trên Supabase và kiểm tra nhanh tài khoản đã đăng nhập trên Staging. [Đợt hồi quy v0.3 (Issue #255)](https://github.com/NMCNPM-StudySync/StudySync/issues/255) còn mở.
+
+**Cập nhật ngày 12/12/2026.** Sau khi chạy TC-56 ngày 12/12/2026: 190/193 ca Đạt (98,4%), 190/190 trong phạm vi (100%), 3 ca Hoãn, 0 Không đạt và 0 Chưa chạy. TV5 đạt 11/11, mức Low đạt 3/3, BR-08 đạt 39/39 và danh sách cốt lõi đạt 35/35. Các bảng khóa giữ mốc 09/12/2026. Xem [ảnh kiểm thử TC-56](#ảnh-kiểm-thử-tc-56).
 ---
 
 ## 1. Bảng đánh giá thành viên
@@ -158,8 +160,8 @@ Bằng chứng sau mốc khóa: [Log kiểm thử tích hợp v0.2.0 (Issue #208
 Ghi chú cho Bảng 2.1:
 
 - `TC-06`, `TC-28`, `TC-83` thuộc TV2, nhãn `[API - Supertest]`, mức Normal. Ba ca Hoãn theo quyết định của Buổi 7, được ghi ở [phiếu công việc về biên bản Sprint 4 (Issue #259)](https://github.com/NMCNPM-StudySync/StudySync/issues/259). Trong phạm vi thực thi, TV1 đạt 13/13, TV2 đạt 86/86, TV3 đạt 56/56 và TV4 đạt 24/24.
-- Ca duy nhất ở trạng thái Chưa chạy trên Sheets là `TC-56` (TV5, nhãn `[UI - RTL]`, mức Low). RTL đã đạt cho 5 loại tên. Bước kiểm tra dấu `"..."` trên trình duyệt còn chờ.
-- Kết quả theo mức độ nếu ca không đạt: Blocker 21/21, High 150/150, Normal 16/19 (3 ca Hoãn), Low 2/3 (`TC-56` chờ soát trực quan).
+- Tại mốc khóa, ca duy nhất ở trạng thái Chưa chạy trên Sheets là `TC-56` (TV5, nhãn `[UI - RTL]`, mức Low). RTL đã đạt cho 5 loại tên. Bước trực quan đạt ngày 12/12/2026.
+- Kết quả theo mức độ nếu ca không đạt: Blocker 21/21, High 150/150, Normal 16/19 (3 ca Hoãn), Low 2/3 (`TC-56` chờ soát trực quan tại mốc khóa).
 
 **Bảng 2.2: Độ phủ theo quy định nghiệp vụ và nhãn kiểm thử trong danh mục 193 test case**
 
@@ -189,7 +191,7 @@ Ghi chú cho Bảng 2.2: Trong 165 ca có mã BR, 21 ca gắn từ 2 đến 4 m�
 
 [Thư Q.A. xác nhận lỗi trang họp nhóm #185 thuộc mức High](https://github.com/NMCNPM-StudySync/StudySync/issues/217#issuecomment-7620836089). Cả bốn lỗi đã được sửa và đóng.
 
-Danh sách cốt lõi có đủ 6 nhãn trên Sheets: `[Unit - Vitest]` (3), `[UI - RTL]` (4), `[API - Supertest]` (7), `[Scenario - Unit]` (4), `[Scenario - API]` (15) và `[Scenario - Playwright]` (2). Mỗi BR có ít nhất 3 ca đại diện. Theo phân hệ, danh sách có TV1 (4), TV2 (12), TV3 (9), TV4 (7) và TV5 (3). Có 34/35 ca Đạt; `TC-56` đã đạt RTL và chờ kiểm tra trực quan.
+Danh sách cốt lõi có đủ 6 nhãn trên Sheets: `[Unit - Vitest]` (3), `[UI - RTL]` (4), `[API - Supertest]` (7), `[Scenario - Unit]` (4), `[Scenario - API]` (15) và `[Scenario - Playwright]` (2). Mỗi BR có ít nhất 3 ca đại diện. Theo phân hệ, danh sách có TV1 (4), TV2 (12), TV3 (9), TV4 (7) và TV5 (3). Tại mốc khóa, 34/35 ca Đạt. Sau lượt soát `TC-56` ngày 12/12/2026, cả 35/35 ca đã Đạt.
 
 **Bảng 2.4: Danh sách 35 test case cốt lõi**
 
@@ -221,7 +223,7 @@ Danh sách cốt lõi có đủ 6 nhãn trên Sheets: `[Unit - Vitest]` (3), `[U
 | 24 | `TC-129` Tệp `.ics` có 25 khối VEVENT lỗi | `POST /api/events/import/ics` (TV2) | Trả `422 FILE_INVALID` với đúng 20 lỗi trong `details` và `totalErrors = 25` (BR-06) |
 | 25 | `TC-30` Nhập 06:30 Thứ Hai giờ Việt Nam và hiển thị lại đúng | `EventForm`, `WeekCalendar` (TV2) | Gửi API `23:30Z` Chủ Nhật và hiển thị lại đúng 06:30 Thứ Hai (BR-07) |
 | 26 | `TC-142` Tên đề xuất buổi họp 0, 1, 200, 201 code point | `POST /api/groups/{groupId}/meeting-proposals` (TV4) | Tên có 1 hoặc 200 code point được chấp nhận. Tên 0 hoặc 201 code point bị từ chối (BR-08) |
-| 27 | `TC-56` Hiển thị tên dài tối đa, cắt bớt kèm dấu `"..."` nhưng không cắt dữ liệu gốc | Giao diện thẻ nhóm, hồ sơ, sự kiện, việc cần làm, thẻ Kanban (TV1, TV2, TV5) | RTL kiểm tra lớp cắt bớt và giữ nguyên dữ liệu tên dài 100 hoặc 200 ký tự. Dấu `"..."` còn chờ kiểm tra trên trình duyệt (BR-08) |
+| 27 | `TC-56` Hiển thị tên dài tối đa, cắt bớt kèm dấu `"..."` nhưng không cắt dữ liệu gốc | Giao diện thẻ nhóm, hồ sơ, sự kiện, việc cần làm, thẻ Kanban (TV1, TV2, TV5) | RTL kiểm tra lớp cắt bớt và giữ nguyên dữ liệu tên dài 100 hoặc 200 ký tự. Lượt soát trên Staging ngày 12/12/2026 xác nhận dấu `"..."` và chuỗi gốc ở cả 5 loại tên (BR-08) |
 | 28 | `TC-139` Việc cần làm cách hạn hơn 24 giờ sinh đủ 2 mốc nhắc | `POST /api/tasks`, `GET /api/users/me/reminders` (TV4) | Mốc nhắc 24 giờ và 1 giờ trước hạn chót tính đúng theo UTC (BR-04, BR-07) |
 | 29 | `TC-169` Hai lượt quét nhắc việc (`ReminderJob`) chạy đồng thời | `ReminderJob`, bảng `reminders` (TV4) | Mỗi mốc nhắc chỉ được gửi đúng 1 lần nhờ khóa dòng `FOR UPDATE SKIP LOCKED` |
 | 30 | `TC-100` Middleware xác thực JWT và kiểm tra quyền trả `401 UNAUTHORIZED` và `403 FORBIDDEN` | Middleware `authenticate`, `MembershipService` (TV1) | Kiểm tra chặn truy cập trái phép ở tầng Unit trước khi vào controller (BR-02) |
@@ -372,5 +374,17 @@ Hai đặc tả cho mỗi phân hệ, gồm cả hai luồng demo chạy bằng 
 | **Input Data** | Tên nhóm và tên hiển thị ở hồ sơ dài đúng 100 ký tự; tên thẻ Kanban, sự kiện cố định và việc cần làm dài đúng 200 ký tự. |
 | **Expected Output** | Các phần tử hiển thị tên có thuộc tính cắt bớt (`truncate`, `line-clamp-2`, `line-clamp-3` hoặc `text-overflow: ellipsis`). Khi mở trình duyệt và để tên tràn khung, tên hiển thị có dấu `"..."`. Dữ liệu trong state hoặc props giữ đủ 100 hoặc 200 ký tự. Mức lỗi nếu không đạt: Low. |
 | **Test steps** | 1. Hiển thị thẻ nhóm, hồ sơ, sự kiện cố định, việc cần làm và thẻ Kanban với tên đủ 100 hoặc 200 ký tự. 2. Kiểm tra lớp CSS cắt bớt trên các phần tử hiển thị. 3. Kiểm tra dữ liệu gốc không bị cắt ngắn. 4. Mở giao diện trực tiếp trên trình duyệt để xác nhận dấu `"..."` hiển thị đúng. |
-| **Actual Output** | Phần RTL (jsdom) đạt ngày 07/12/2026 theo [kiểm thử giao diện tên dài và Kanban (PR #248)](https://github.com/NMCNPM-StudySync/StudySync/pull/248), hợp nhất ngày 08/12/2026 tại [`2d94ac4`](https://github.com/NMCNPM-StudySync/StudySync/commit/2d94ac4). Các tệp gồm `Br08FormsAndTruncation.test.tsx`, `CalendarPage.test.tsx` và `KanbanPage.test.tsx` (ca `TC-KB-16`). Bộ Frontend chạy lại ngày 08/12/2026 đạt 433/433 trên 30 tệp.<br><br>RTL tìm thấy lớp cắt bớt (`truncate`, `line-clamp-2`, `line-clamp-3`) và xác nhận chuỗi gốc còn đủ độ dài. Ca kiểm tra tên nhóm và hồ sơ ở mốc 100 ký tự, tên sự kiện cố định, việc cần làm và thẻ Kanban ở mốc 200 ký tự. Các điểm kiểm tra gồm `Header`, `GroupsPage`, `GroupDetailPanel`, `KanbanHeader`, `CalendarSidebar`, `WeekGridView`, `KanbanCardItem` và thông báo. Trên Sheets, ca giữ trạng thái Chưa chạy cho tới khi soát dấu `"..."` trên trình duyệt. |
-| **Result** | Chưa chạy (đã đạt phần RTL) |
+| **Actual Output** | Phần RTL (jsdom) đạt ngày 07/12/2026 theo [kiểm thử giao diện tên dài và Kanban (PR #248)](https://github.com/NMCNPM-StudySync/StudySync/pull/248), hợp nhất ngày 08/12/2026 tại [`2d94ac4`](https://github.com/NMCNPM-StudySync/StudySync/commit/2d94ac4). Các tệp gồm `Br08FormsAndTruncation.test.tsx`, `CalendarPage.test.tsx` và `KanbanPage.test.tsx` (ca `TC-KB-16`). Bộ Frontend chạy lại ngày 08/12/2026 đạt 433/433 trên 30 tệp.<br><br>RTL tìm thấy lớp cắt bớt (`truncate`, `line-clamp-2`, `line-clamp-3`) và xác nhận chuỗi gốc còn đủ độ dài. Ca kiểm tra tên nhóm và hồ sơ ở mốc 100 ký tự, tên sự kiện cố định, việc cần làm và thẻ Kanban ở mốc 200 ký tự. Các điểm kiểm tra gồm `Header`, `GroupsPage`, `GroupDetailPanel`, `KanbanHeader`, `CalendarSidebar`, `WeekGridView`, `KanbanCardItem` và thông báo.<br><br>Ngày 12/12/2026, soát trực quan trên StudySync Staging bằng Chromium 158 trên Windows (khung nhìn 1.440 × 900 px), dùng tài khoản và dữ liệu giả. Dấu ba chấm xuất hiện khi tên tràn khung ở cả 5 loại. Sau khi mở lại hồ sơ hoặc tải lại trang, chuỗi gốc còn nguyên 100 ký tự với tên nhóm và hồ sơ, 200 ký tự với tên sự kiện cố định, việc cần làm và thẻ Kanban. |
+| **Result** | Passed |
+
+##### Ảnh kiểm thử TC-56
+
+![Nhóm, 100 ký tự, có dấu cắt bớt trên Staging](./images/tc-56/group.jpg)
+
+![Hồ sơ, 100 ký tự, có dấu cắt bớt trên Staging](./images/tc-56/profile.jpg)
+
+![Sự kiện cố định, 200 ký tự, có dấu cắt bớt trên Staging](./images/tc-56/event.jpg)
+
+![Việc cần làm, 200 ký tự, có dấu cắt bớt trên Staging](./images/tc-56/task.jpg)
+
+![Thẻ Kanban, 200 ký tự, có dấu cắt bớt trên Staging](./images/tc-56/kanban.jpg)
