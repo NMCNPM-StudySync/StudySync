@@ -181,13 +181,13 @@ Ghi chú cho Bảng 2.2: Trong 165 ca có mã BR, 21 ca gắn từ 2 đến 4 m�
 
 | **Mức độ lỗi** | **Đã phát hiện** | **Đã sửa và đóng** | **Đang mở** | **Tham chiếu Issue / Pull Request** |
 | :--- | :---: | :---: | :---: | :--- |
-| Blocker | 2 | 2 | 0 | [Ca kiểm thử trang họp nhóm lỗi khi chạy vào cuối tuần (Issue #185)](https://github.com/NMCNPM-StudySync/StudySync/issues/185), [sửa `MeetingsPage.test.tsx` (PR #186)](https://github.com/NMCNPM-StudySync/StudySync/pull/186); [thiếu xác thực ở các endpoint TV2 và TV3 (Issue #189)](https://github.com/NMCNPM-StudySync/StudySync/issues/189), [bổ sung middleware `authenticate` (PR #190)](https://github.com/NMCNPM-StudySync/StudySync/pull/190) |
-| High | 2 | 2 | 0 | [thiếu API cập nhật hồ sơ (Issue #221)](https://github.com/NMCNPM-StudySync/StudySync/issues/221), [thêm `PATCH /api/users/me` để chạy `API-IT-08` (PR #229)](https://github.com/NMCNPM-StudySync/StudySync/pull/229); [trả `422 FILE_INVALID` cho tệp sai phần mở rộng ở `TC-09` (PR #231)](https://github.com/NMCNPM-StudySync/StudySync/pull/231) |
+| Blocker | 1 | 1 | 0 | [thiếu xác thực ở các endpoint TV2 và TV3 (Issue #189)](https://github.com/NMCNPM-StudySync/StudySync/issues/189), [bổ sung middleware `authenticate` (PR #190)](https://github.com/NMCNPM-StudySync/StudySync/pull/190) |
+| High | 3 | 3 | 0 | [Ca kiểm thử trang họp nhóm lỗi khi chạy vào cuối tuần (Issue #185)](https://github.com/NMCNPM-StudySync/StudySync/issues/185), [sửa `MeetingsPage.test.tsx` (PR #186)](https://github.com/NMCNPM-StudySync/StudySync/pull/186); [thiếu API cập nhật hồ sơ (Issue #221)](https://github.com/NMCNPM-StudySync/StudySync/issues/221), [thêm `PATCH /api/users/me` để chạy `API-IT-08` (PR #229)](https://github.com/NMCNPM-StudySync/StudySync/pull/229); [trả `422 FILE_INVALID` cho tệp sai phần mở rộng ở `TC-09` (PR #231)](https://github.com/NMCNPM-StudySync/StudySync/pull/231) |
 | Normal | 0 | 0 | 0 | Không có |
 | Low | 0 | 0 | 0 | Không có |
 | **Tổng cộng** | **4** | **4** | **0** | **Không còn lỗi Blocker hoặc High đang mở** |
 
-Phân loại theo [bảng khóa kết quả kiểm thử ngày 09/12 (Issue #214)](https://github.com/NMCNPM-StudySync/StudySync/issues/214#issuecomment-7489010200). [Issue #185 về ca kiểm thử trang họp nhóm](https://github.com/NMCNPM-StudySync/StudySync/issues/185) ghi High. Trong bảng khóa, lỗi này thuộc nhóm Blocker và đang chờ xác nhận lại. Bốn lỗi đều đã đóng.
+[Thư Q.A](https://github.com/NMCNPM-StudySync/StudySync/issues/217#issuecomment-7620836089). Cả bốn lỗi đã được sửa và đóng.
 
 Danh sách cốt lõi có đủ 6 nhãn trên Sheets: `[Unit - Vitest]` (3), `[UI - RTL]` (4), `[API - Supertest]` (7), `[Scenario - Unit]` (4), `[Scenario - API]` (15) và `[Scenario - Playwright]` (2). Mỗi BR có ít nhất 3 ca đại diện. Theo phân hệ, danh sách có TV1 (4), TV2 (12), TV3 (9), TV4 (7) và TV5 (3). Có 34/35 ca Đạt; `TC-56` đã đạt RTL và chờ kiểm tra trực quan.
 
