@@ -389,7 +389,31 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
   .case .table-wrap { padding: 0; }
   details::details-content { content-visibility: visible; block-size: auto; }
   table[data-core] tr[hidden] { display: table-row !important; }
-}</style>
+}
+/* Report reading and print layout */
+.score-frame::before { content: none; }
+.scorecard { background: var(--surface); box-shadow: none; border: 1px solid var(--line); }
+.scorecard figcaption { padding-block: .85rem; }
+.bar .deferred, .legend .deferred dt::before { background: #a5abbf; }
+.legend dt, .band-stat span, .band-stat small, .matrix-note, .exception-pair h4 { font-size: .875rem; line-height: 1.45; }
+.rate, .suite, .case-result { line-height: 1.5; }
+h1, h2, h3 { letter-spacing: normal; }
+.toc a { min-block-size: 44px; align-content: center; }
+.targets section, .scope-pairs section, .suite, .band-stat, .coverage, .bug-template { background: transparent; border-radius: 0; border-block-start: 1px solid var(--line); }
+.layer-map, .test-diagram { margin: 1rem 0; padding: .85rem 1rem; border-block: 1px solid var(--line); }
+.layer-map figcaption, .test-diagram figcaption { font-weight: 650; margin-bottom: .65rem; }
+.layer-map dl, .test-diagram ol { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
+.layer-map dl > div, .test-diagram li { padding-inline-start: .7rem; border-inline-start: 2px solid var(--line); }
+.layer-map dt, .test-diagram strong { display: block; font-weight: 650; }
+.layer-map dd, .test-diagram li span { display: block; margin: .2rem 0 0; }
+.table-scroll-status { margin: .5rem 0 .25rem; font-size: .875rem; }
+.table-wrap:focus-visible { outline-offset: 2px; }
+@media print {
+  .layer-map, .test-diagram { break-inside: avoid; }
+  .layer-map, .test-diagram, .scorecard, .suite, .case-result, .scope-pairs section, .targets section, .band-stat, .coverage, .bug-template, .use-cases li, .case summary { background: transparent; color: #141414; box-shadow: none; }
+  .table-scroll-status { display: none !important; }
+}
+</style>
 </head>
 <body>
 <a class="skip" href="#noi-dung">Đến nội dung</a>
@@ -397,7 +421,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
   <span class="brand">StudySync</span>
   <nav class="top-links" aria-label="Các phần báo cáo"><a href="#kế-hoạch-kiểm-thử-test-plan">Kế hoạch</a><a href="#21-danh-sách-các-test-case">Kết quả</a><a href="#1-bảng-đánh-giá-thành-viên">Thành viên</a><a href="#22-đặc-tả-các-test-case">Đặc tả</a></nav>
   <div class="actions">
-    <a class="pill secondary" href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/Test-Report-StudySync.md">Bản Markdown</a>
+    <a class="pill secondary" href="./Test-Report-StudySync.md">Bản Markdown</a>
     <button type="button" class="pill primary" data-print hidden>In báo cáo</button>
   </div>
 </header>
@@ -411,11 +435,10 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
         </div>
         <h1 id="tài-liệu-kiểm-thử-m5">TÀI LIỆU <span class="title-unit">KIỂM THỬ (M5)</span></h1>
         <div class="cover-meta"><p><strong>Đồ án:</strong> StudySync - Ứng dụng hỗ trợ quản lý lịch học và tối ưu thời gian cho sinh viên</p><p><strong>Nhóm thực hiện:</strong> Nhóm 04</p><p><strong>Mã số sinh viên:</strong> 24120143 - 24120195 - 24120226 - 24120319 - 24120404</p></div>
-        <div class="hero-links"><a class="pill primary" href="#21-danh-sách-các-test-case">Xem kết quả kiểm thử</a><a class="pill secondary" href="#22-đặc-tả-các-test-case">Xem đặc tả</a></div>
       </div>
       <div class="score-frame">
         <figure class="scorecard">
-          <figcaption><span class="window-label"><i aria-hidden="true"></i>Kết quả kiểm thử</span><time datetime="2026-12-09">09/12/2026</time></figcaption>
+          <figcaption><span class="window-label">Kết quả kiểm thử</span><time datetime="2026-12-09">09/12/2026</time></figcaption>
           <div class="score-primary"><span><strong>193</strong> test case</span><div class="rate"><b>97,9%</b> Đạt trên tổng số ca</div></div>
           <div class="bar" aria-hidden="true"><span class="passed" style="--size:189"></span><span class="deferred" style="--size:3"></span><span class="pending" style="--size:1"></span></div>
           <dl class="legend"><div class="passed"><dt>Đạt</dt><dd>189</dd></div><div class="failed"><dt>Không đạt</dt><dd>0</dd></div><div class="deferred"><dt>Hoãn</dt><dd>3</dd></div><div class="pending"><dt>Chưa chạy</dt><dd>1</dd></div></dl>
@@ -447,12 +470,6 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
     </aside>
     <article aria-label="Nội dung báo cáo kiểm thử M5"><section class="chapter" aria-labelledby="giới-thiệu-tài-liệu-kiểm-thử"><h2 id="giới-thiệu-tài-liệu-kiểm-thử">Giới thiệu tài liệu kiểm thử</h2>
 
-    <ol class="route-map">
-      <li><a href="#kế-hoạch-kiểm-thử-test-plan"><strong>Kế hoạch</strong><span>Phạm vi, công cụ và kết quả</span></a></li>
-      <li><a href="#bảng-2-1"><b>193</b><strong>Kết quả kiểm thử</strong><span>TC-01 đến TC-193 · phân hệ, nhãn kiểm thử và quy định nghiệp vụ (BR)</span></a></li>
-      <li><a href="#bảng-2-4"><b>35</b><strong>Ca cốt lõi</strong><span>Mục 2.1</span></a></li>
-      <li><a href="#22-đặc-tả-các-test-case"><b>10</b><strong>Đặc tả test case</strong><span>Mục 2.2</span></a></li>
-    </ol>
     <dl class="source-map">
       <div><dt>Chiến lược kiểm thử hệ thống</dt><dd><a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/strategy.md"><code>strategy.md</code></a></dd></div>
       <div><dt>Kịch bản tích hợp API (Application Programming Interface)</dt><dd><a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/integration-tests.md"><code>integration-tests.md</code></a></dd></div>
@@ -460,7 +477,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
     </dl>
 <h3>Quy ước</h3>
 <ul><li><code>TC-xx</code> là mã ca trên tab Test case. <code>IT-xx</code> là mã kịch bản tích hợp liên phân hệ ở mục 7 của <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/strategy.md">chiến lược kiểm thử</a>. <code>API-IT-xx</code> là mã kịch bản chạy trong <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/backend/tests/integration/api.test.ts">bộ kiểm thử tích hợp API</a>.</li><li>Mã Use Case <code>Uxxx</code> và mã User Story <code>US-xx</code> lấy theo <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/traceability-matrix.md">ma trận truy vết yêu cầu</a>. Tên các phân hệ <code>TV1</code> đến <code>TV5</code> nằm ở Bảng 2.1. Các mã quy định nghiệp vụ <code>BR-01</code> đến <code>BR-08</code> nằm ở Bảng 2.2 và được giải thích trong <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/README.md#quy-định-nghiệp-vụ">quy định nghiệp vụ của nhóm</a>.</li><li>Giờ trong báo cáo dùng giờ Việt Nam (UTC+7), trừ các mốc được ghi rõ theo UTC. API nhận chuỗi ISO 8601 có hậu tố <code>Z</code>, có thể bỏ phần mili giây. Phản hồi có ba chữ số mili giây (BR-07).</li></ul>
-<div class="table-wrap"><table><caption id="doi-chieu-ma">Đối chiếu mã kịch bản và mã ca</caption><thead><tr><th scope="col"><strong>Kịch bản trong kế hoạch</strong></th><th scope="col"><strong>Mã trong repo</strong></th><th scope="col"><strong>Mã ca trên Sheets</strong></th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-labelledby="doi-chieu-ma"><table><caption id="doi-chieu-ma">Đối chiếu mã kịch bản và mã ca</caption><thead><tr><th scope="col"><strong>Kịch bản trong kế hoạch</strong></th><th scope="col"><strong>Mã trong repo</strong></th><th scope="col"><strong>Mã ca trên Sheets</strong></th></tr></thead><tbody>
 <tr><th scope="row">Xếp lịch học và tái xếp khi có sự kiện cố định mới (<code>IT-01</code>)</th><td><code>API-IT-01</code> (luồng chính), <code>API-IT-02</code> (nhánh lỗi và biên)</td><td><code>TC-143</code>, <code>TC-95</code> (tái xếp khi sự kiện mới trùng khung đã xếp), <code>TC-191</code> (phép kiểm API bổ sung về giữ trạng thái <code>missed</code> khi tái xếp)</td></tr>
 <tr><th scope="row">Báo lỡ và chọn khung giờ bù (<code>IT-02</code>)</th><td><code>API-IT-03</code></td><td><code>TC-144</code></td></tr>
 <tr><th scope="row">Tìm giờ họp và phản hồi lời mời (<code>IT-03</code>)</th><td><code>API-IT-04</code>, <code>API-IT-05</code></td><td><code>TC-145</code></td></tr>
@@ -485,17 +502,17 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 <div class="scope-pairs">
     <section><h4>Trong phạm vi</h4><dl class="scope-detail">
       <div><dt>Backend · TV1 đến TV5</dt><dd>Thư viện khoảng thời gian, middleware xác thực bằng JSON Web Token (JWT), kiểm tra quyền nhóm, bộ kiểm tra đầu vào, bộ phân tích tệp <code>.ics</code>/<code>.csv</code>, bộ xếp lịch, tìm giờ rảnh chung, nhắc việc.</dd></div>
-      <div><dt>Giao diện và giao tiếp</dt><dd>Thành phần React có logic nghiệp vụ và các nhóm endpoint REST API.</dd></div>
+      <div><dt>React và REST API</dt><dd>Thành phần React có logic nghiệp vụ và các nhóm endpoint REST API.</dd></div>
       <div><dt>End-to-End</dt><dd>2 kịch bản kiểm thử đầu cuối.</dd></div></dl></section>
     <section><h4>Ngoài phạm vi</h4><dl class="scope-detail">
       <div><dt><code>US-16</code> · Could · Hoãn</dt><dd>Nhập thời khóa biểu từ ảnh, theo <a href="https://docs.google.com/document/d/11eykJpnI5Yyl3wxH_Y6P173RNIto9kZa7LjCrNHWrbU/edit?usp=sharing">Mục 3.7 tài liệu dự án</a> và <a href="https://docs.google.com/document/d/1kl_f5gEf9lRu0ip4TJPgNG_2rDsR3oLzR4ZwU4zF7qw/edit?tab=t.zfppaeufi8h9">quyết định QĐ-S4-05 của Buổi 7</a>. Các ca <code>TC-06</code>, <code>TC-28</code>, <code>TC-83</code> giữ trạng thái Hoãn.</dd></div>
-      <div><dt>Tải và tương thích trình duyệt diện rộng</dt><dd>Các lượt soát trực quan dùng Chrome trên máy tính, Safari và Chrome trên điện thoại.</dd></div></dl></section>
+      <div><dt>Kiểm thử tải và tương thích diện rộng</dt><dd>Nhóm không kiểm thử tải hoặc tương thích diện rộng. Các lượt soát trực quan dùng Chrome trên máy tính, Safari và Chrome trên điện thoại.</dd></div></dl></section>
     </div>
 <h3 id="các-tầng-kiểm-thử">Các tầng kiểm thử</h3>
-<figure class="layer-figure"><figcaption>4 tầng kiểm thử · 6 nhãn trên Sheets</figcaption><ol><li>Unit - Vitest</li><li>Scenario - Unit</li><li>UI - RTL</li><li>API - Supertest</li><li>Scenario - API</li><li>Scenario - Playwright</li></ol></figure>
+<figure class="layer-map"><figcaption>4 tầng kiểm thử và 6 nhãn trên Sheets</figcaption><dl><div><dt>Unit</dt><dd>Unit - Vitest</dd><dd>Scenario - Unit</dd></div><div><dt>Frontend</dt><dd>UI - RTL</dd></div><div><dt>Integration</dt><dd>API - Supertest</dd><dd>Scenario - API</dd></div><div><dt>End-to-End</dt><dd>Scenario - Playwright</dd></div></dl></figure>
 
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-kh-1">
         <table>
           <caption id="bảng-kh-1">Bảng KH.1: Các tầng kiểm thử, công cụ và phạm vi</caption>
           <thead><tr><th scope="col">Tầng</th><th scope="col">Nhãn trên Sheets</th><th scope="col">Công cụ</th><th scope="col">Phạm vi</th></tr></thead><tbody>
@@ -510,7 +527,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 <h3 id="môi-trường-và-dữ-liệu-kiểm-thử">Môi trường và dữ liệu kiểm thử</h3>
 
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-kh-2">
         <table>
           <caption id="bảng-kh-2">Bảng KH.2: Môi trường kiểm thử</caption>
           <thead><tr><th scope="col">Môi trường</th><th scope="col">Mục đích</th><th scope="col">Dữ liệu</th></tr></thead><tbody>
@@ -543,15 +560,16 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
     </aside>
 <h3 id="tình-trạng-thực-hiện-chốt-số-liệu-ngày-09/12/2026">Tình trạng thực hiện (chốt số liệu ngày 09/12/2026)</h3>
 
-<p class="provenance">Số liệu lấy từ <a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1105#gid=1105">tab Test case</a> và <a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1622250403#gid=1622250403">tab Tổng hợp kiểm thử</a>. Xem <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/integration-tests.md">bộ kịch bản tích hợp API</a> và các thay đổi đã hợp nhất vào <code>main</code>, gồm <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/231">sửa phản hồi cho tệp nạp sai định dạng (PR #231)</a>, <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/245">kiểm thử tài khoản, vòng đời nhóm và phân quyền (PR #245)</a>, <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/248">kiểm thử giao diện tên dài và Kanban (PR #248)</a>, <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/249">kiểm thử báo lỡ và tái xếp lịch (PR #249)</a> và <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">đợt kiểm thử TV4 và hai kịch bản Playwright (PR #263)</a>.</p>
+<p class="provenance">Danh mục và kết quả từng ca nằm ở <a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1105#gid=1105">tab Test case</a> và <a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1622250403#gid=1622250403">tab Tổng hợp kiểm thử</a>. Xem <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/integration-tests.md">bộ kịch bản tích hợp API</a>. Nguồn cho các đợt kiểm thử trên <code>main</code> gồm <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/231">sửa phản hồi cho tệp nạp sai định dạng (PR #231)</a>, <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/245">kiểm thử tài khoản, vòng đời nhóm và phân quyền (PR #245)</a>, <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/248">kiểm thử giao diện tên dài và Kanban (PR #248)</a>, <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/249">kiểm thử báo lỡ và tái xếp lịch (PR #249)</a> và <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">đợt kiểm thử TV4 và hai kịch bản Playwright (PR #263)</a>.</p>
 
       <div class="suite-grid">
         <div class="suite"><h4>Unit Test backend</h4><strong class="suite-number">724/724</strong><span>ca Đạt · 31 tệp</span><dl class="suite-evidence"><div><dt>Lệnh chạy</dt><dd><code>npm test</code></dd></div><div><dt>Bằng chứng</dt><dd>Các bộ kiểm thử gồm <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/211">kiểm thử lõi tài khoản và nhóm TV1 (Issue #211)</a>, <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/210">kiểm thử lõi lịch, việc cần làm và nạp tệp TV2 (Issue #210)</a>, <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/212">kiểm thử lõi xếp lịch TV3 (Issue #212)</a>, TV4 (101/101 ca, gồm <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">kiểm tra hai lượt <code>ReminderJob</code> chạy đồng thời</a>) và TV5.</dd></div></dl></div>
-        <div class="suite"><h4>Frontend UI Test</h4><strong class="suite-number">433/433</strong><span>ca Đạt · 30 tệp</span><dl class="suite-evidence"><div><dt>Lệnh chạy</dt><dd><code>npm test</code></dd></div><div><dt>Bằng chứng</dt><dd>Gồm <code>TC-30</code> và <code>TC-31</code> trong <code>CalendarPage.test.tsx</code>, <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/248">kiểm thử giao diện tên dài và Kanban</a> và <code>MeetingsPage.test.tsx</code> (16/16 ca, gồm <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">ca bảo mật giao diện <code>TC-106</code> cho BR-02</a>).</dd></div></dl></div>
+        <div class="suite"><h4>Frontend UI Test</h4><strong class="suite-number">433/433</strong><span>ca Đạt · 30 tệp</span><dl class="suite-evidence"><div><dt>Lệnh chạy</dt><dd><code>npm test</code></dd></div><div><dt>Bằng chứng</dt><dd><code>CalendarPage.test.tsx</code> kiểm tra <code>TC-30</code> và <code>TC-31</code>. PR #248 có <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/248">kiểm thử giao diện tên dài và Kanban</a>. <code>MeetingsPage.test.tsx</code> đạt 16/16, gồm <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">ca bảo mật giao diện <code>TC-106</code> cho BR-02</a>.</dd></div></dl></div>
         <div class="suite"><h4>Integration Test backend</h4><strong class="suite-number">44/44</strong><span>ca Đạt · 2 tệp</span><dl class="suite-evidence"><div><dt>Lệnh chạy</dt><dd><code>npm run test:integration</code> · PostgreSQL cục bộ <code>studysync_test</code></dd></div><div><dt>Bằng chứng</dt><dd><code>api.test.ts</code> đạt 33/33. Trong đó, <code>API-IT-08</code> đạt 8/8 sau khi <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/229">bổ sung <code>PATCH /api/users/me</code></a>. <code>API-IT-02</code> đạt 7/7, gồm <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/249"><code>TC-95</code> về tái xếp khi có sự kiện cố định mới và phép kiểm API bổ sung cho <code>TC-191</code> về giữ trạng thái <code>missed</code> khi tái xếp</a>. <code>tv4-core.test.ts</code> đạt 11/11, gồm <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263"><code>TC-13</code> từ chối lưu các bản ghi trong tệp lỗi, <code>TC-81</code> từ chối CSV lớn hơn giới hạn đúng 1 byte, cùng <code>TC-64</code>, <code>TC-65</code> và <code>TC-169</code></a>.</dd></div></dl></div>
         <div class="suite"><h4>End-to-End Test</h4><strong class="suite-number">2/2</strong><span>kịch bản Đạt</span><dl class="suite-evidence"><div><dt>Thư mục</dt><dd><code>e2e/</code></dd></div><div><dt>Bằng chứng</dt><dd>Nhóm chạy <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">hai kịch bản Playwright tìm giờ họp và chọn khung giờ bù</a> ngày 07/12/2026 trên nhánh kiểm thử, dùng Google Chrome, bản dựng cục bộ giống môi trường chạy thật và PostgreSQL 16. <code>E2E-01</code> (<code>TC-159</code>) mất 12,8 giây và <code>E2E-02</code> (<code>TC-160</code>) mất 2,0 giây. Nhánh được hợp nhất vào <code>main</code> ngày 09/12/2026 tại <a href="https://github.com/NMCNPM-StudySync/StudySync/commit/b638f50"><code>b638f50</code></a>. Kết quả trên Staging v0.1 nằm trong <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/149">biên bản nghiệm thu Release v0.1 (Issue #149)</a>.</dd></div></dl></div>
       </div>
-<p class="provenance">Bằng chứng sau mốc khóa: <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/208#issuecomment-7613885034">Log kiểm thử tích hợp v0.2.0 (Issue #208)</a> ghi 50/50 ca Đạt trên PostgreSQL cục bộ tại <code>427b3d4</code>. Issue này cũng ghi nhận kiểm tra triển khai và tài khoản trên Staging. Bằng chứng Playwright của M5 là lần chạy cục bộ ngày 07/12/2026. <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/255">Đợt hồi quy v0.3 (Issue #255)</a> còn mở.</p>
+<p class="provenance">Bằng chứng sau mốc khóa: <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/208#issuecomment-7613885034">Log kiểm thử tích hợp v0.2.0 (Issue #208)</a> ghi 50/50 ca Đạt trên PostgreSQL cục bộ tại <code>427b3d4</code>. Issue cũng xác nhận triển khai trên Render và Vercel, migration trên Supabase và kiểm tra nhanh tài khoản đã đăng nhập trên Staging. <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/255">Đợt hồi quy v0.3 (Issue #255)</a> còn mở.</p>
+<figure class="test-diagram"><figcaption>Mốc và môi trường kiểm thử</figcaption><ol><li><strong>Staging v0.1</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/issues/149">Biên bản nghiệm thu v0.1</a></span></li><li><strong>07/12/2026 · Cục bộ</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">Playwright 2/2</a>, Chrome và PostgreSQL 16.</span></li><li><strong>09/12/2026 · Chốt M5</strong><span>Hợp nhất tại <a href="https://github.com/NMCNPM-StudySync/StudySync/commit/b638f50"><code>b638f50</code></a>. Bộ tích hợp tại mốc khóa đạt 44/44.</span></li><li><strong>Sau mốc khóa · v0.2</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/issues/208#issuecomment-7613885034">Tích hợp 50/50</a> trên PostgreSQL cục bộ tại <code>427b3d4</code>.</span></li></ol></figure>
       <div class="exception-pair">
         <div><h4>Ca chưa chạy trên Sheets</h4><strong>TC-56 · TV5 · Low</strong><p>RTL đã đạt cho 5 loại tên. Còn thiếu bước soát trực quan của <code>TC-56</code> để đạt mục tiêu 190/193 trong <a href="https://docs.google.com/document/d/1kl_f5gEf9lRu0ip4TJPgNG_2rDsR3oLzR4ZwU4zF7qw/edit?tab=t.zfppaeufi8h9">Biên bản Buổi 7</a>.</p></div>
         <div><h4>Ca hoãn theo phạm vi</h4><strong>US-16 · Could</strong><p><code>TC-06</code>, <code>TC-28</code>, <code>TC-83</code>.</p></div>
@@ -565,7 +583,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 <section class="chapter" aria-labelledby="1-bảng-đánh-giá-thành-viên"><h2 id="1-bảng-đánh-giá-thành-viên">1. Bảng đánh giá thành viên</h2>
 
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-1-1">
         <table>
           <caption id="bảng-1-1">Bảng 1.1: Đánh giá mức độ đóng góp của các thành viên Nhóm 04</caption>
           <thead><tr><th scope="col" class="number-heading">MSSV</th><th scope="col">Họ Tên</th><th scope="col" class="number-heading">% đóng góp (tối đa 100%)</th><th scope="col">Chữ ký</th></tr></thead><tbody>
@@ -583,9 +601,8 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 
 
 <figure class="visual-pair" aria-labelledby="so-ca-theo-phan-he"><div><p class="chart-title" id="so-ca-theo-phan-he">Số ca theo phân hệ</p><strong class="feature-value">193</strong><p>Gồm cả ca Hoãn và Chưa chạy</p></div><dl class="plot"><div><dt>TV1</dt><dd>13</dd><i style="--w:14.444444444444443%" aria-hidden="true"></i></div><div><dt>TV2</dt><dd>89</dd><i style="--w:98.88888888888889%" aria-hidden="true"></i></div><div><dt>TV3</dt><dd>56</dd><i style="--w:62.22222222222222%" aria-hidden="true"></i></div><div><dt>TV4</dt><dd>24</dd><i style="--w:26.666666666666668%" aria-hidden="true"></i></div><div><dt>TV5</dt><dd>11</dd><i style="--w:12.222222222222221%" aria-hidden="true"></i></div></dl></figure>
-      <p class="scroll-hint" aria-hidden="true">Cuộn ngang để xem các cột còn lại</p>
       <p class="matrix-note" id="bảng-2-1-ghi-chu">Ở sáu cột nhãn kiểm thử, ô sáng hơn biểu thị nhiều ca hơn trong cùng cột.</p>
-      <div class="table-wrap wide" tabindex="0" role="region" aria-labelledby="bảng-2-1" aria-describedby="bảng-2-1-ghi-chu">
+      <div class="table-wrap wide" role="region" aria-labelledby="bảng-2-1">
         <table>
           <caption id="bảng-2-1">Bảng 2.1: Tổng hợp 193 test case theo phân hệ, nhãn kiểm thử và kết quả (chốt ngày 09/12/2026)</caption>
           <thead><tr><th scope="col">Module</th><th scope="col" class="matrix-label number-heading">Unit -<br> Vitest</th><th scope="col" class="matrix-label number-heading">UI -<br> RTL</th><th scope="col" class="matrix-label number-heading">API -<br> Supertest</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Unit</th><th scope="col" class="matrix-label number-heading">Scenario -<br> API</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Playwright</th><th scope="col" class="matrix-label number-heading">Tổng số ca</th><th scope="col" class="matrix-label number-heading">Đạt</th><th scope="col" class="matrix-label number-heading">Không đạt</th><th scope="col" class="matrix-label number-heading">Hoãn (US-16)</th><th scope="col" class="matrix-label number-heading">Chưa chạy</th><th scope="col" class="matrix-label number-heading">Tỉ lệ Đạt</th></tr></thead><tbody>
@@ -609,11 +626,10 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
       <div><p class="chart-title" id="ti-le-dat-trong-pham-vi">Tỉ lệ Đạt trong phạm vi thực thi</p><strong class="feature-value">99,5%</strong><p>189/190 · TV1: 13/13 · TV2: 86/86 · TV3: 56/56 · TV4: 24/24.</p></div>
       <dl class="plot"><div><dt>Blocker · 100,0%</dt><dd>21/21</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>High · 100,0%</dt><dd>150/150</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>Normal · 16/16 trong phạm vi · 3 Hoãn</dt><dd>16/19</dd><i style="--w:84.21052631578947%" aria-hidden="true"></i></div><div><dt>Low · TC-56 chờ soát trực quan</dt><dd>2/3</dd><i style="--w:66.66666666666666%" aria-hidden="true"></i></div></dl>
     </div>
-<figure class="visual-pair reverse" aria-labelledby="ca-theo-quy-dinh"><div><p class="chart-title" id="ca-theo-quy-dinh">Ca có mã BR và ca thuật toán</p><strong class="feature-value">165 <small>/ 193</small></strong><p>21 ca gắn từ 2 đến 4 mã BR. Một ca có thể xuất hiện ở nhiều dòng trong 192 lượt gắn. Tám BR đều có ca Đạt ở mọi tầng có áp dụng.</p></div>
+<figure class="visual-pair reverse" aria-labelledby="ca-theo-quy-dinh"><div><p class="chart-title" id="ca-theo-quy-dinh">Ca có mã BR và ca thuật toán</p><strong class="feature-value">165 <small>/ 193</small></strong><p>21 ca gắn từ 2 đến 4 mã BR. Tổng cộng có 192 lượt gắn BR vì một ca có thể gắn nhiều BR. Tám BR đều có ca Đạt ở mọi tầng có áp dụng.</p></div>
     <div><div class="split-bar" aria-hidden="true"><i style="flex:165"></i><i style="flex:28"></i></div><dl class="split-label"><div><dt>Có mã BR</dt><dd>165 ca</dd></div><div><dt>Thuật toán xếp lịch, tìm giờ rảnh chung và khóa đồng thời</dt><dd>28 ca · TV3: 21 · TV4: 7</dd></div></dl></div></figure>
-      <p class="scroll-hint" aria-hidden="true">Cuộn ngang để xem các cột còn lại</p>
       <p class="matrix-note" id="bảng-2-2-ghi-chu">Ở sáu cột nhãn kiểm thử, ô sáng hơn biểu thị nhiều lượt phủ hơn trong cùng cột.</p>
-      <div class="table-wrap wide" tabindex="0" role="region" aria-labelledby="bảng-2-2" aria-describedby="bảng-2-2-ghi-chu">
+      <div class="table-wrap wide" role="region" aria-labelledby="bảng-2-2">
         <table>
           <caption id="bảng-2-2">Bảng 2.2: Độ phủ theo quy định nghiệp vụ và nhãn kiểm thử trong danh mục 193 test case</caption>
           <thead><tr><th scope="col">Nhóm quy định</th><th scope="col" class="matrix-label number-heading">Unit -<br> Vitest</th><th scope="col" class="matrix-label number-heading">UI -<br> RTL</th><th scope="col" class="matrix-label number-heading">API -<br> Supertest</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Unit</th><th scope="col" class="matrix-label number-heading">Scenario -<br> API</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Playwright</th><th scope="col" class="matrix-label number-heading">Tổng lượt phủ</th><th scope="col" class="matrix-label">Kết quả thực thi</th></tr></thead><tbody>
@@ -631,9 +647,9 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
       </div>
       
 
-<div class="band-row bug-summary"><div class="band-stat"><span>Đã phát hiện</span><b>4</b><small>Blocker 1 · High 3</small></div><div class="band-stat"><span>Đã sửa và đóng</span><b>4</b><small>4/4</small></div><div class="band-stat"><span>Đang mở</span><b>0</b><small>Bốn mức độ đều bằng 0</small></div></div>
+
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-3">
         <table>
           <caption id="bảng-2-3">Bảng 2.3: Thống kê lỗi phát hiện và trạng thái xử lý theo mức độ</caption>
           <thead><tr><th scope="col">Mức độ lỗi</th><th scope="col">Đã phát hiện</th><th scope="col">Đã sửa và đóng</th><th scope="col">Đang mở</th><th scope="col">Tham chiếu Issue / Pull Request</th></tr></thead><tbody>
@@ -645,17 +661,17 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
           </tbody>
         </table>
       </div>
-<p><a href="https://github.com/NMCNPM-StudySync/StudySync/issues/217#issuecomment-7620836089">Thư Q.A</a>. Cả bốn lỗi đã được sửa và đóng.</p>
+<p><a href="https://github.com/NMCNPM-StudySync/StudySync/issues/217#issuecomment-7620836089">Thư Q.A. xác nhận lỗi trang họp nhóm #185 thuộc mức High</a>. Cả bốn lỗi đã được sửa và đóng.</p>
 
     <figure class="coverage"><figcaption>35 ca cốt lõi · 34 Đạt trên Sheets</figcaption>
     <div class="coverage-grid">
-      <div class="coverage-stat"><b>8/8</b><strong>Quy định nghiệp vụ</strong><span>Tối thiểu 3 ca mỗi BR</span></div>
+      <p class="coverage-context">Mỗi BR có ít nhất 3 ca đại diện.</p>
       <div><strong>6 nhãn trên Sheets</strong><dl><div><dt>Unit - Vitest</dt><dd>3</dd><i style="--w:20%" aria-hidden="true"></i></div><div><dt>UI - RTL</dt><dd>4</dd><i style="--w:26.666666666666668%" aria-hidden="true"></i></div><div><dt>API - Supertest</dt><dd>7</dd><i style="--w:46.666666666666664%" aria-hidden="true"></i></div><div><dt>Scenario - Unit</dt><dd>4</dd><i style="--w:26.666666666666668%" aria-hidden="true"></i></div><div><dt>Scenario - API</dt><dd>15</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>Scenario - Playwright</dt><dd>2</dd><i style="--w:13.333333333333334%" aria-hidden="true"></i></div></dl></div>
-      <div><strong>5/5 phân hệ</strong><dl><div><dt>TV1</dt><dd>4</dd><i style="--w:33.33333333333333%" aria-hidden="true"></i></div><div><dt>TV2</dt><dd>12</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>TV3</dt><dd>9</dd><i style="--w:75%" aria-hidden="true"></i></div><div><dt>TV4</dt><dd>7</dd><i style="--w:58.333333333333336%" aria-hidden="true"></i></div><div><dt>TV5</dt><dd>3</dd><i style="--w:25%" aria-hidden="true"></i></div></dl><span>TC-56 đã đạt phần tự động RTL.</span></div>
+      <div><strong>Ca cốt lõi theo phân hệ</strong><dl><div><dt>TV1</dt><dd>4</dd><i style="--w:33.33333333333333%" aria-hidden="true"></i></div><div><dt>TV2</dt><dd>12</dd><i style="--w:100%" aria-hidden="true"></i></div><div><dt>TV3</dt><dd>9</dd><i style="--w:75%" aria-hidden="true"></i></div><div><dt>TV4</dt><dd>7</dd><i style="--w:58.333333333333336%" aria-hidden="true"></i></div><div><dt>TV5</dt><dd>3</dd><i style="--w:25%" aria-hidden="true"></i></div></dl><span>TC-56 đã đạt phần tự động RTL.</span></div>
     </div></figure>
 <form class="find" role="search" hidden><label for="case-query">Tìm trong 35 test case</label><div class="find-controls"><input id="case-query" type="search" placeholder="Mã ca, phân hệ hoặc từ khóa" autocomplete="off"><span id="case-count" role="status"></span></div></form>
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-4">
         <table data-core>
           <caption id="bảng-2-4">Bảng 2.4: Danh sách 35 test case cốt lõi</caption>
           <thead><tr><th scope="col">STT</th><th scope="col">Tên test case</th><th scope="col">Đối tượng test</th><th scope="col">Ý nghĩa</th></tr></thead><tbody>
@@ -706,7 +722,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
           <summary><span class="case-index">2.2.1 Test case 1</span><span class="case-key">TC-147 <span>TV1</span><b>Vòng đời tài khoản và nhóm</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-5">
         <table class="case-table" role="table">
           <caption id="bảng-2-5" class="in-case">Bảng 2.5: Đặc tả test case TC-147</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-147: Kịch bản tích hợp IT-06, vòng đời tài khoản, liên kết mời, chuyển Trưởng nhóm và rời nhóm</strong></td></tr>
@@ -727,7 +743,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
           <summary><span class="case-index">2.2.2 Test case 2</span><span class="case-key">TC-63 <span>TV1</span><b>Quyền riêng tư khi tham gia nhóm</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-6">
         <table class="case-table" role="table">
           <caption id="bảng-2-6" class="in-case">Bảng 2.6: Đặc tả test case TC-63</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-63: Bảo mật lịch cá nhân khi thành viên mới tham gia nhóm bằng liên kết mời (BR-02)</strong></td></tr>
@@ -748,7 +764,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
           <summary><span class="case-index">2.2.3 Test case 3</span><span class="case-key">TC-158 <span>TV2</span><b>Nạp tệp và giới hạn 5 MB</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-7">
         <table class="case-table" role="table">
           <caption id="bảng-2-7" class="in-case">Bảng 2.7: Đặc tả test case TC-158</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-158: Kịch bản tích hợp IT-05, nạp tệp lịch, biên 5 MB, từ chối toàn bộ tệp lỗi và cảnh báo trùng lịch</strong></td></tr>
@@ -764,12 +780,13 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
         </table>
       </div>
       
-        </details>
+        <figure class="test-diagram"><figcaption>Xử lý tệp nạp lịch</figcaption><ol><li><strong>Tệp hợp lệ</strong><span>HTTP 200, lưu sự kiện. Sự kiện trùng giờ có cảnh báo.</span></li><li><strong>Tệp vượt giới hạn 1 byte</strong><span>HTTP 413 FILE_TOO_LARGE.</span></li><li><strong>Tệp lỗi</strong><span>HTTP 422 FILE_INVALID. Tệp .ics có lỗi không làm tăng số sự kiện đã lưu.</span></li></ol></figure>
+</details>
 <details class="case" id="224-test-case-4">
           <summary><span class="case-index">2.2.4 Test case 4</span><span class="case-key">TC-30 <span>TV2</span><b>Giờ Việt Nam và UTC khi thêm sự kiện</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-8">
         <table class="case-table" role="table">
           <caption id="bảng-2-8" class="in-case">Bảng 2.8: Đặc tả test case TC-30</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-30: Nhập 06:30 Thứ Hai giờ Việt Nam, gửi API 23:30Z Chủ Nhật và hiển thị lại đúng (BR-07)</strong></td></tr>
@@ -785,12 +802,13 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
         </table>
       </div>
       
-        </details>
+        <figure class="test-diagram"><figcaption>Một thời điểm ở hai múi giờ</figcaption><ol><li><strong>Chủ Nhật theo UTC</strong><span>01/11/2026, 23:30Z</span></li><li><strong>Thứ Hai theo giờ Việt Nam</strong><span>02/11/2026, 06:30 (UTC+7)</span></li></ol></figure>
+</details>
 <details class="case" id="225-test-case-5">
           <summary><span class="case-index">2.2.5 Test case 5</span><span class="case-key">TC-143 <span>TV3</span><b>Xếp lịch với sự kiện cố định</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-9">
         <table class="case-table" role="table">
           <caption id="bảng-2-9" class="in-case">Bảng 2.9: Đặc tả test case TC-143</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-143: Kịch bản tích hợp IT-01, luồng xếp lịch học hoàn chỉnh</strong></td></tr>
@@ -811,7 +829,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
           <summary><span class="case-index">2.2.6 Test case 6</span><span class="case-key">TC-144 <span>TV3</span><b>Bù buổi học và xác nhận</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-10">
         <table class="case-table" role="table">
           <caption id="bảng-2-10" class="in-case">Bảng 2.10: Đặc tả test case TC-144</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-144: Kịch bản tích hợp IT-02 (Demo 2), báo lỡ buổi học và chọn khung giờ bù 1 chạm</strong></td></tr>
@@ -832,7 +850,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
           <summary><span class="case-index">2.2.7 Test case 7</span><span class="case-key">TC-159 <span>TV4</span><b>Tìm giờ họp cho nhóm 5 người</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-11">
         <table class="case-table" role="table">
           <caption id="bảng-2-11" class="in-case">Bảng 2.11: Đặc tả test case TC-159</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-159: Kịch bản End-to-End E2E-01 (Demo 1), tìm giờ họp nhóm 5 người</strong></td></tr>
@@ -842,39 +860,41 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 <tr><th scope="row"><strong>Expected Output</strong></th><td><ol class="steps"><li>Cả 5 thành viên nạp tệp <code>.ics</code> thành công tại <code>/calendar/import</code>, hiển thị thông báo <code>&quot;Nạp thành công 1 sự kiện vào lịch cá nhân&quot;</code>.</li><li>Khi Trưởng nhóm mở <code>/groups/{groupId}/meetings</code> và chuyển sang tuần mục tiêu, API <code>POST /api/groups/{groupId}/meeting-slots/search</code> trả HTTP <code>200</code>, khung đầu tiên trong <code>allFreeSlots[]</code> có <code>availableCount = 5</code>, <code>totalMembers = 5</code>, <code>startsAt</code> và <code>endsAt</code> theo ISO 8601 UTC với ba chữ số mili giây và hậu tố <code>Z</code> (BR-07).</li><li>Bản đồ nhiệt hiển thị khung giờ và số người rảnh (<code>5/5</code>, <code>&quot;Cả 5 người rảnh&quot;</code>). Phản hồi API tìm giờ và nội dung bản đồ nhiệt không chứa tên sự kiện, địa điểm hoặc ghi chú riêng tư (BR-02).</li><li>Bấm <code>&quot;Gửi lời mời họp&quot;</code> rồi <code>&quot;Xác nhận gửi lời mời&quot;</code> trả HTTP <code>201</code>, <code>invitationsSent = 4</code>, thẻ buổi họp hiện <code>&quot;Đã xác nhận: 1&quot;</code>, <code>&quot;Chờ phản hồi: 4&quot;</code>.</li><li>Thành viên A đăng nhập, mở tab <code>&quot;Lời mời chờ phản hồi (1)&quot;</code>, bấm <code>&quot;Chấp nhận&quot;</code> 1 chạm trả HTTP <code>200</code> (<code>status = &quot;accepted&quot;</code>), bộ đếm tab cập nhật về <code>(0)</code>.</li><li>Trưởng nhóm đăng nhập lại và mở trang họp, thấy <code>&quot;Đã xác nhận: 2&quot;</code>, <code>&quot;Chờ phản hồi: 3&quot;</code>; bấm <code>&quot;Xem phản hồi&quot;</code> hiển thị Thành viên A <code>&quot;Đã xác nhận&quot;</code> và phản hồi API chi tiết không chứa <code>email</code> hay dữ liệu lịch cá nhân (BR-02). Mức lỗi nếu không đạt: Blocker.</li></ol></td></tr>
 <tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Từng thành viên trong 5 tài khoản đăng nhập qua <code>/login</code>, mở <code>/calendar/import</code>, chọn tệp <code>.ics</code> cá nhân và bấm <code>&quot;Tải lên và nạp thời khóa biểu&quot;</code>.</li><li>Trưởng nhóm đăng nhập, mở <code>/groups/{groupId}/meetings</code>, bấm nút <code>&quot;Tuần sau&quot;</code> để tìm giờ rảnh. Kiểm tra phản hồi mạng và nội dung hiển thị trên trang.</li><li>Bấm <code>&quot;Gửi lời mời họp&quot;</code>, nhập tiêu đề <code>&quot;Họp chốt báo cáo kiểm thử M5&quot;</code>, bấm <code>&quot;Xác nhận gửi lời mời&quot;</code>.</li><li>Đăng xuất và đăng nhập tài khoản Thành viên A, mở <code>/groups/{groupId}/meetings</code>, chọn tab <code>&quot;Lời mời chờ phản hồi (1)&quot;</code> và bấm <code>&quot;Chấp nhận&quot;</code>.</li><li>Đăng nhập lại Trưởng nhóm, mở <code>/groups/{groupId}/meetings</code>, kiểm tra bộ đếm phản hồi và bấm <code>&quot;Xem phản hồi&quot;</code> để soát chi tiết thành viên và kiểm tra không rò rỉ dữ liệu BR-02.</li></ol></td></tr>
 <tr><th scope="row"><strong>Actual Output</strong></th><td><p>Đạt ngày 07/12/2026 (12,8 giây) trên nhánh <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">kiểm thử Playwright tìm giờ họp (PR #263)</a>. Playwright chạy trên Google Chrome, bản dựng cục bộ giống môi trường chạy thật và PostgreSQL 16 (<code>studysync_test</code>).</p>
-<p>Cả 5 thành viên nạp <code>.ics</code> thành công. API tìm giờ trả <code>200</code>. Khung đầu tiên có 5/5 người rảnh và mốc ISO 8601 UTC có ba chữ số mili giây, hậu tố <code>Z</code>. Phản hồi mạng và bản đồ nhiệt không lộ tên, địa điểm hoặc ghi chú sự kiện riêng tư. Gửi lời mời trả <code>201</code> với <code>invitationsSent = 4</code>. Thành viên A chấp nhận và nhận <code>200</code>. Trưởng nhóm đăng nhập lại, mở trang họp và thấy &quot;Đã xác nhận: 2&quot;, &quot;Chờ phản hồi: 3&quot;. Phản hồi chi tiết không lộ email hay dữ liệu lịch riêng. <code>API-IT-04</code> đạt 2/2. <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/149">Nghiệm thu v0.1 trên Staging</a> ghi nhận một lần kiểm tra riêng.</p></td></tr>
+<p>Cả 5 thành viên nạp <code>.ics</code> thành công. API tìm giờ trả <code>200</code>. Khung đầu tiên có 5/5 người rảnh và mốc ISO 8601 UTC có ba chữ số mili giây, hậu tố <code>Z</code>. Phản hồi mạng và bản đồ nhiệt không lộ tên, địa điểm hoặc ghi chú sự kiện riêng tư. Gửi lời mời trả <code>201</code> với <code>invitationsSent = 4</code>. Thành viên A chấp nhận và nhận <code>200</code>. Trưởng nhóm đăng nhập lại, mở trang họp và thấy &quot;Đã xác nhận: 2&quot;, &quot;Chờ phản hồi: 3&quot;. Phản hồi chi tiết không lộ email hay dữ liệu lịch riêng. <code>API-IT-04</code> đạt 2/2.</p></td></tr>
 <tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
           </tbody>
         </table>
       </div>
       
-        </details>
+        <figure class="test-diagram"><figcaption>TC-159 · Từ tìm giờ đến xác nhận</figcaption><ol><li><strong>Nạp lịch</strong><span>5 tài khoản nạp .ics.</span></li><li><strong>Tìm giờ rảnh</strong><span>Khung đầu tiên có 5/5 người rảnh.</span></li><li><strong>Gửi và nhận lời mời</strong><span>Gửi 4 lời mời, thành viên A xác nhận.</span></li><li><strong>Mở lại trang họp</strong><span>Trưởng nhóm thấy 2 đã xác nhận, 3 chờ phản hồi.</span></li></ol><p><a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">Nguồn kiểm thử Playwright</a></p></figure>
+</details>
 <details class="case" id="228-test-case-8">
           <summary><span class="case-index">2.2.8 Test case 8</span><span class="case-key">TC-160 <span>TV4</span><b>Báo lỡ buổi học và chọn khung giờ bù</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-12">
         <table class="case-table" role="table">
           <caption id="bảng-2-12" class="in-case">Bảng 2.12: Đặc tả test case TC-160</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-160: Kịch bản End-to-End E2E-02 (Demo 2), báo lỡ buổi học và chọn khung giờ bù</strong></td></tr>
           <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U022 Báo lỡ buổi học và nhận khung giờ bù (US-19, US-20)</li><li>U021 Xác nhận đề xuất (US-18)</li><li>U013 Xem lịch tuần (US-10)</li></ul></td></tr>
 <tr><th scope="row"><strong>Context</strong></th><td>Chạy tự động bằng Playwright (<code>e2e/tests/e2e-02-missed-session.spec.ts</code>) trên Google Chrome, kết nối bản dựng cục bộ giống môi trường chạy thật (<code>backend</code> cổng <code>3100</code>, <code>frontend</code> <code>vite preview</code> cổng <code>4173</code>) và CSDL PostgreSQL 16 kiểm thử riêng (<code>studysync_test</code>). Tài khoản sinh viên giả đã có 2 sự kiện cố định, 1 việc cần làm và 1 khung giờ học <code>&quot;Đã xếp&quot;</code> đã đến giờ bắt đầu trong tuần hiện tại. Mã kiểm thử đặt <code>starts_at</code> sớm hơn thời điểm hiện tại tối đa 90 phút, với mốc sớm nhất là 00:05 thứ Hai theo giờ Việt Nam, rồi đặt <code>ends_at</code> sau đó 60 phút.</td></tr>
 <tr><th scope="row"><strong>Input Data</strong></th><td>Tài khoản sinh viên giả (<code>e2e-...@e2e.studysync-test.example.com</code>). Hai sự kiện cố định ngày kế tiếp: <code>&quot;Lớp Toán cố định&quot;</code> (07:00 đến 09:00 giờ Việt Nam) và <code>&quot;Ca làm thêm tối&quot;</code> (18:00 đến 21:00 giờ Việt Nam). Việc cần làm: <code>&quot;Ôn thi CSDL&quot;</code>, <code>durationMinutes = 60</code>, <code>priority = &quot;high&quot;</code>, hạn chót 17:00 giờ Việt Nam sau 4 ngày. Một khung <code>study_slots</code> trạng thái <code>scheduled</code> của việc <code>&quot;Ôn thi CSDL&quot;</code> đã qua giờ bắt đầu.</td></tr>
-<tr><th scope="row"><strong>Expected Output</strong></th><td><ol class="steps"><li>Sau khi đăng nhập, <code>/calendar</code> hiển thị buổi học <code>&quot;Ôn thi CSDL&quot;</code>.</li><li>Tại <code>/scheduler</code>, chọn <code>&quot;Báo việc phát sinh&quot;</code>, chọn <code>&quot;Bỏ lỡ buổi học&quot;</code>, chọn khung <code>&quot;Ôn thi CSDL&quot;</code> rồi bấm <code>&quot;Ghi nhận bỏ lỡ và xem khung bù&quot;</code>: API <code>POST /api/scheduler/missed-session</code> trả HTTP <code>200</code>, khung cũ chuyển <code>status = &quot;missed&quot;</code>, <code>proposal.kind = &quot;makeup&quot;</code>, <code>status = &quot;pending&quot;</code>, trả về 1 đến 2 khung giờ bù theo ISO 8601 UTC, có ba chữ số mili giây và hậu tố <code>Z</code> (BR-07), không giao với <code>&quot;Lớp Toán cố định&quot;</code> và <code>&quot;Ca làm thêm tối&quot;</code> (BR-01), nằm trong 7 ngày tới và kết thúc trước hạn chót.</li><li>Hộp thoại <code>&quot;Xem trước thay đổi&quot;</code> hiển thị <code>&quot;Buổi đã lỡ&quot;</code> và nhóm chọn <code>&quot;Chọn khung giờ bù&quot;</code>; gọi <code>GET /api/schedule/week</code> trước khi xác nhận cho thấy lịch tuần chưa có khung giờ bù nào (BR-03).</li><li>Chạm chọn 1 khung giờ bù và bấm <code>&quot;Chấp nhận thay đổi&quot;</code>: API <code>POST /api/scheduler/confirm</code> trả HTTP <code>200</code> (<code>status = &quot;accepted&quot;</code>), trình duyệt chuyển về <code>/calendar</code> kèm thông báo <code>&quot;Đã áp dụng lịch mới: lưu 1 khung giờ học vào lịch tuần.&quot;</code>, buổi cũ giữ trạng thái <code>missed</code>. API trả đúng một khung đã lưu, là khung người dùng chọn. Nếu khung bù nằm trong tuần đang xem, lịch tuần ghi <code>scheduled</code>.</li><li>Gửi lặp lại yêu cầu <code>confirm</code> với cùng <code>proposalId</code> và <code>slotId</code> vẫn trả HTTP <code>200</code>, không tạo thêm khung trùng (BR-03). Mức lỗi nếu không đạt: Blocker.</li></ol></td></tr>
+<tr><th scope="row"><strong>Expected Output</strong></th><td><ol class="steps"><li>Sau khi đăng nhập, <code>/calendar</code> hiển thị buổi học <code>&quot;Ôn thi CSDL&quot;</code>.</li><li>Tại <code>/scheduler</code>, chọn <code>&quot;Báo việc phát sinh&quot;</code>, chọn <code>&quot;Bỏ lỡ buổi học&quot;</code>, chọn khung <code>&quot;Ôn thi CSDL&quot;</code> rồi bấm <code>&quot;Ghi nhận bỏ lỡ và xem khung bù&quot;</code>: API <code>POST /api/scheduler/missed-session</code> trả HTTP <code>200</code>, khung cũ chuyển <code>status = &quot;missed&quot;</code>, <code>proposal.kind = &quot;makeup&quot;</code>, <code>status = &quot;pending&quot;</code>, trả về 1 đến 2 khung giờ bù theo ISO 8601 UTC, có ba chữ số mili giây và hậu tố <code>Z</code> (BR-07), không giao với <code>&quot;Lớp Toán cố định&quot;</code> và <code>&quot;Ca làm thêm tối&quot;</code> (BR-01), nằm trong 7 ngày tới và kết thúc trước hạn chót.</li><li>Hộp thoại <code>&quot;Xem trước thay đổi&quot;</code> hiển thị <code>&quot;Buổi đã lỡ&quot;</code> và nhóm chọn <code>&quot;Chọn khung giờ bù&quot;</code>; gọi <code>GET /api/schedule/week</code> trước khi xác nhận cho thấy lịch tuần chưa có khung giờ bù nào (BR-03).</li><li>Chạm chọn 1 khung giờ bù và bấm <code>&quot;Chấp nhận thay đổi&quot;</code>. API <code>POST /api/scheduler/confirm</code> trả HTTP <code>200</code> (<code>status = &quot;accepted&quot;</code>). Trình duyệt chuyển về <code>/calendar</code> và hiện thông báo <code>&quot;Đã áp dụng lịch mới: lưu 1 khung giờ học vào lịch tuần.&quot;</code>, buổi cũ giữ trạng thái <code>missed</code>. API trả đúng một khung đã lưu, là khung người dùng chọn. Nếu khung bù nằm trong tuần đang xem, lịch tuần ghi <code>scheduled</code>.</li><li>Gửi lặp lại yêu cầu <code>confirm</code> với cùng <code>proposalId</code> và <code>slotId</code> vẫn trả HTTP <code>200</code>, không tạo thêm khung trùng (BR-03). Mức lỗi nếu không đạt: Blocker.</li></ol></td></tr>
 <tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Khởi tạo sinh viên giả, 2 sự kiện cố định, việc <code>&quot;Ôn thi CSDL&quot;</code> và khung học đã đến giờ bắt đầu trên <code>studysync_test</code>.</li><li>Đăng nhập qua <code>/login</code>, xác nhận <code>/calendar</code> hiển thị <code>&quot;Ôn thi CSDL&quot;</code>.</li><li>Mở <code>/scheduler</code>, bấm <code>&quot;Báo việc phát sinh&quot;</code>, chọn mục <code>&quot;Bỏ lỡ buổi học&quot;</code>, chọn buổi <code>&quot;Ôn thi CSDL&quot;</code> và bấm <code>&quot;Ghi nhận bỏ lỡ và xem khung bù&quot;</code>.</li><li>Kiểm tra phản hồi <code>missed-session</code>, kiểm tra hộp thoại <code>&quot;Xem trước thay đổi&quot;</code> và xác minh <code>GET /api/schedule/week</code> chưa chứa khung bù (BR-03).</li><li>Chạm chọn khung giờ bù đề xuất và bấm <code>&quot;Chấp nhận thay đổi&quot;</code>.</li><li>Kiểm tra điều hướng về <code>/calendar</code>, thông báo thành công, buổi cũ vẫn <code>missed</code> và khung bù nằm trong tuần hiện tại có trạng thái <code>scheduled</code>. Gửi lặp <code>confirm</code> rồi kiểm tra danh sách khung không đổi.</li></ol></td></tr>
 <tr><th scope="row"><strong>Actual Output</strong></th><td><p>Đạt ngày 07/12/2026 (2,0 giây) trên nhánh <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">kiểm thử Playwright báo lỡ buổi học (PR #263)</a>. Playwright chạy trên Google Chrome, bản dựng cục bộ giống môi trường chạy thật và PostgreSQL 16 (<code>studysync_test</code>).</p>
-<p>API báo lỡ trả <code>200</code> và hai khung giờ bù tránh lịch cố định, với thời gian ISO 8601 UTC có ba chữ số mili giây và hậu tố <code>Z</code>. Lịch tuần chưa có khung bù trước khi xác nhận. Chọn một khung và bấm &quot;Chấp nhận thay đổi&quot; trả <code>200</code>. Trình duyệt trở về <code>/calendar</code> và hiện thông báo thành công. Buổi cũ giữ <code>missed</code>. API lưu đúng khung được chọn và ca kiểm tra <code>scheduled</code> nếu khung đó nằm trong tuần đang xem. Gửi lặp <code>confirm</code> trả <code>200</code> và không tạo thêm khung. <code>API-IT-03</code> đạt 2/2. <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/149">Nghiệm thu v0.1 trên Staging</a> ghi nhận một lần kiểm tra riêng.</p></td></tr>
+<p>API báo lỡ trả <code>200</code> và hai khung giờ bù tránh lịch cố định, với thời gian ISO 8601 UTC có ba chữ số mili giây và hậu tố <code>Z</code>. Lịch tuần chưa có khung bù trước khi xác nhận. Chọn một khung và bấm &quot;Chấp nhận thay đổi&quot; trả <code>200</code>. Trình duyệt trở về <code>/calendar</code> và hiện thông báo thành công. Buổi cũ giữ <code>missed</code>. API lưu đúng khung được chọn và ca kiểm tra <code>scheduled</code> nếu khung đó nằm trong tuần đang xem. Gửi lặp <code>confirm</code> trả <code>200</code> và không tạo thêm khung. <code>API-IT-03</code> đạt 2/2.</p></td></tr>
 <tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
           </tbody>
         </table>
       </div>
       
-        </details>
+        <figure class="test-diagram"><figcaption>TC-160 · Buổi cũ và khung bù</figcaption><ol><li><strong>Báo lỡ</strong><span>Buổi cũ chuyển missed.</span></li><li><strong>Xem trước</strong><span>Lịch tuần chưa có khung bù.</span></li><li><strong>Xác nhận</strong><span>API lưu đúng một khung đã chọn.</span></li><li><strong>Kiểm tra lịch</strong><span>Nếu khung bù nằm trong tuần đang xem, lịch tuần ghi scheduled.</span></li></ol><p><a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">Nguồn kiểm thử Playwright</a></p></figure>
+</details>
 <details class="case" id="229-test-case-9">
           <summary><span class="case-index">2.2.9 Test case 9</span><span class="case-key">TC-146 <span>TV5</span><b>Bảng Kanban và thống kê giờ học tuần</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-13">
         <table class="case-table" role="table">
           <caption id="bảng-2-13" class="in-case">Bảng 2.13: Đặc tả test case TC-146</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-146: Kịch bản tích hợp IT-04, bảng Kanban và thống kê giờ học tuần</strong></td></tr>
@@ -890,17 +910,18 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
         </table>
       </div>
       
-        </details>
+        <figure class="test-diagram"><figcaption>TC-146 · Chuỗi chuyển cột đã thử</figcaption><ol><li><strong>Đang làm</strong><span>in_progress</span></li><li><strong>Đã xong</strong><span>done</span></li><li><strong>Cần làm</strong><span>todo</span></li><li><strong>Đã xong</strong><span>done</span></li></ol></figure>
+</details>
 <details class="case" id="2210-test-case-10">
           <summary><span class="case-index">2.2.10 Test case 10</span><span class="case-key">TC-56 <span>TV5</span><b>Tên dài và dấu cắt bớt</b></span><span class="case-result">Chưa chạy (đã đạt phần RTL)</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-labelledby="bảng-2-14">
         <table class="case-table" role="table">
           <caption id="bảng-2-14" class="in-case">Bảng 2.14: Đặc tả test case TC-56</caption>
           <tbody><tr><th scope="row"><strong>Test case</strong></th><td><strong>TC-56: Hiển thị tên dài tối đa, cắt bớt kèm dấu &quot;...&quot; nhưng không cắt dữ liệu gốc (BR-08)</strong></td></tr>
           <tr><th scope="row"><strong>Related Use case</strong></th><td><ul class="use-cases"><li>U003 Tạo nhóm (US-03)</li><li>U006 Cập nhật hồ sơ (US-06)</li><li>U011 Nhập sự kiện cố định (US-08)</li><li>U012 Thêm việc cần làm (US-09)</li><li>U041 Tạo thẻ Kanban (US-29)</li></ul></td></tr>
-<tr><th scope="row"><strong>Context</strong></th><td>Kiểm thử thành phần giao diện bằng Vitest và React Testing Library (jsdom). Phần RTL kiểm tra lớp CSS và tên gốc. Bước xem dấu <code>&quot;...&quot;</code> khi tên tràn khung dùng trình duyệt.</td></tr>
+<tr><th scope="row"><strong>Context</strong></th><td>Kiểm thử thành phần giao diện bằng Vitest và React Testing Library (jsdom). Phần RTL kiểm tra lớp CSS và tên gốc. Cần mở giao diện trên trình duyệt để kiểm tra dấu <code>&quot;...&quot;</code> khi tên tràn khung.</td></tr>
 <tr><th scope="row"><strong>Input Data</strong></th><td>Tên nhóm và tên hiển thị ở hồ sơ dài đúng 100 ký tự; tên thẻ Kanban, sự kiện cố định và việc cần làm dài đúng 200 ký tự.</td></tr>
 <tr><th scope="row"><strong>Expected Output</strong></th><td>Các phần tử hiển thị tên có thuộc tính cắt bớt (<code>truncate</code>, <code>line-clamp-2</code>, <code>line-clamp-3</code> hoặc <code>text-overflow: ellipsis</code>). Khi mở trình duyệt và để tên tràn khung, tên hiển thị có dấu <code>&quot;...&quot;</code>. Dữ liệu trong state hoặc props giữ đủ 100 hoặc 200 ký tự. Mức lỗi nếu không đạt: Low.</td></tr>
 <tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Hiển thị thẻ nhóm, hồ sơ, sự kiện cố định, việc cần làm và thẻ Kanban với tên đủ 100 hoặc 200 ký tự.</li><li>Kiểm tra lớp CSS cắt bớt trên các phần tử hiển thị.</li><li>Kiểm tra dữ liệu gốc không bị cắt ngắn.</li><li>Mở giao diện trực tiếp trên trình duyệt để xác nhận dấu <code>&quot;...&quot;</code> hiển thị đúng.</li></ol></td></tr>
@@ -912,13 +933,10 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
       </div>
       
         </details>
-        <h3>Ghi chú sử dụng AI</h3>
-        <p>OpenAI Codex, truy cập ngày 11/12/2026. Yêu cầu: “Chạy /humanizer và /human cho cả 2 file md và html rồi sửa các mục detect được. kiểm tra lại cả file md lần nữa với các scope trên xem có còn xung đột không”. Nhóm dùng công cụ để rà văn phong và đối chiếu nội dung từ phần giới thiệu đến Mục 2.2. Kết quả kiểm thử lấy từ các nguồn dẫn trong báo cáo.</p>
         </section></article>
   </div>
 </main>
 <footer class="footer">
-  <div class="footer-band"><div class="frame"><strong>Tài liệu kiểm thử M5</strong><div><a class="pill secondary" href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/Test-Report-StudySync.md">Đọc bản Markdown</a><button type="button" class="pill primary" data-print hidden>In báo cáo</button></div></div></div>
   <div class="frame"><span>StudySync · Nhóm 04</span><a href="#noi-dung">Về đầu báo cáo</a></div>
 </footer>
 <script>
@@ -982,6 +1000,32 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
     button.hidden = false;
     button.addEventListener('click', () => window.print());
   });
+  const tables = Array.from(document.querySelectorAll('.table-wrap[aria-labelledby]'), wrap => {
+    const hint = document.createElement('p');
+    hint.id = wrap.getAttribute('aria-labelledby') + '-cuon';
+    hint.className = 'table-scroll-status';
+    hint.textContent = 'Cuộn ngang để xem các cột còn lại.';
+    hint.hidden = true;
+    wrap.before(hint);
+    return { wrap, hint };
+  });
+  function updateScrollHints() {
+    tables.forEach(({ wrap, hint }) => {
+      const overflow = wrap.scrollWidth > wrap.clientWidth;
+      hint.hidden = !overflow;
+      if (overflow) {
+        wrap.tabIndex = 0;
+        wrap.setAttribute('aria-describedby', hint.id);
+      } else {
+        wrap.removeAttribute('tabindex');
+        wrap.removeAttribute('aria-describedby');
+      }
+    });
+  }
+  addEventListener('resize', updateScrollHints, { passive: true });
+  cases.forEach(node => node.addEventListener('toggle', updateScrollHints));
+  updateScrollHints();
+
   let states;
   addEventListener('beforeprint', () => {
     if (states) return;
