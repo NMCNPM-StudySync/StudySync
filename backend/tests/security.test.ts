@@ -45,6 +45,7 @@ describe('API security defaults', () => {
     expect(first.headers['ratelimit-limit']).toBe('1');
     expect(blocked.status).toBe(429);
     expect(blocked.headers['retry-after']).toBeDefined();
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
     expect(register.status).toBe(201);
   });
 

@@ -36,7 +36,12 @@ export function createRateLimitMiddleware(options: RateLimitOptions): RequestHan
 
     if (entry.count > max) {
       res.setHeader('Retry-After', resetSeconds);
-      res.status(429).json({ error: 'Too many requests. Please try again later.' });
+      res.status(429).json({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many requests. Please try again later.',
+        },
+      });
       return;
     }
 
