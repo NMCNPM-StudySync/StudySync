@@ -45,8 +45,47 @@ export class AuthController extends BaseController {
 
   public updateMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { displayName } = bodyOf(req);
-      this.ok(res, await this.service.updateDisplayName(getAuthUserId(req), displayName));
+      const { displayName, phone, avatarUrl } = bodyOf(req);
+      this.ok(
+        res,
+        await this.service.updateProfile(getAuthUserId(req), { displayName, phone, avatarUrl }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public updateProfile = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { displayName, phone, avatarUrl } = bodyOf(req);
+      this.ok(
+        res,
+        await this.service.updateProfile(getAuthUserId(req), { displayName, phone, avatarUrl }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public changePassword = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const { currentPassword, newPassword } = bodyOf(req);
+      this.ok(
+        res,
+        await this.service.changePassword(getAuthUserId(req), { currentPassword, newPassword }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public logoutAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      this.ok(res, await this.service.logoutAll(getAuthUserId(req)));
     } catch (err) {
       next(err);
     }

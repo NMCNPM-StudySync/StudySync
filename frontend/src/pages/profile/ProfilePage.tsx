@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, InputField } from '../../components/ui';
+import { Badge, Button, Card, InputField, UserAvatar } from '../../components/ui';
 import { useAuth } from '../../contexts/useAuth';
 import { ApiError, groupService, userService } from '../../services';
 import type { User } from '../../types/auth';
 import type { GroupSummary } from '../../types/group';
-import { DISPLAY_NAME_MAX_LENGTH, getInitials, validateName } from '../../utils/name-validation';
+import { DISPLAY_NAME_MAX_LENGTH, validateName } from '../../utils/name-validation';
+import {
+  isValidHttpUrl,
+  isValidPassword,
+  validateOptionalAvatarUrl,
+  validateOptionalPhone,
+} from '../../utils/profile-validation';
 import { toVietnamDateString } from '../../utils/vietnam-time';
 
 export function ProfilePage() {
@@ -15,12 +21,32 @@ export function ProfilePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [groupsError, setGroupsError] = useState<string | null>(null);
+
   const [displayName, setDisplayName] = useState(authUser?.displayName ?? '');
+  const [phone, setPhone] = useState(authUser?.phone ?? '');
+  const [avatarUrl, setAvatarUrl] = useState(authUser?.avatarUrl ?? '');
   const [nameError, setNameError] = useState<string | undefined>();
+  const [phoneError, setPhoneError] = useState<string | undefined>();
+  const [avatarError, setAvatarError] = useState<string | undefined>();
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [currentPasswordError, setCurrentPasswordError] = useState<string | undefined>();
+  const [newPasswordError, setNewPasswordError] = useState<string | undefined>();
+  const [confirmPasswordError, setConfirmPasswordError] = useState<string | undefined>();
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
   const nameTouched = useRef(false);
+  const phoneTouched = useRef(false);
+  const avatarTouched = useRef(false);
 
   const loadProfile = useCallback(() => {
     let cancelled = false;
@@ -32,6 +58,8 @@ export function ProfilePage() {
         setLoadError(null);
         // Không ghi đè nếu người dùng đã gõ trong lúc chờ phản hồi
         if (!nameTouched.current) setDisplayName(me.displayName);
+        if (!phoneTouched.current) setPhone(me.phone ?? '');
+        if (!avatarTouched.current) setAvatarUrl(me.avatarUrl ?? '');
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -60,26 +88,124 @@ export function ProfilePage() {
     };
   }, []);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleProfileSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaved(false);
-    const { value, error } = validateName(displayName, 'Tên hiển thị', DISPLAY_NAME_MAX_LENGTH);
-    if (error) {
-      setNameError(error);
+    setProfileError(null);
+
+    const nameResult = validateName(displayName, 'Tên hiển thị', DISPLAY_NAME_MAX_LENGTH);
+    const phoneResult = validateOptionalPhone(phone);
+    const avatarResult = validateOptionalAvatarUrl(avatarUrl);
+
+    setNameError(nameResult.error);
+    setPhoneError(phoneResult.error);
+    setAvatarError(avatarResult.error);
+
+    if (nameResult.error || phoneResult.error || avatarResult.error) {
       return;
     }
+
     setSaving(true);
-    setNameError(undefined);
     try {
-      const updated = await userService.updateDisplayName(value);
+      const updated = await userService.updateProfile({
+        displayName: nameResult.value,
+        phone: phoneResult.value,
+        avatarUrl: avatarResult.value,
+      });
       setProfile(updated);
       setDisplayName(updated.displayName);
+      setPhone(updated.phone ?? '');
+      setAvatarUrl(updated.avatarUrl ?? '');
+      nameTouched.current = false;
+      phoneTouched.current = false;
+      avatarTouched.current = false;
       updateUser(updated);
       setSaved(true);
     } catch (err) {
-      setNameError(err instanceof ApiError ? err.message : 'Không thể lưu, vui lòng thử lại');
+      if (err instanceof ApiError) {
+        if (err.details && err.details.length > 0) {
+          for (const item of err.details) {
+            if (item.field === 'displayName') setNameError(item.issue);
+            if (item.field === 'phone') setPhoneError(item.issue);
+            if (item.field === 'avatarUrl') setAvatarError(item.issue);
+          }
+          if (
+            !err.details.some((d) => ['displayName', 'phone', 'avatarUrl'].includes(d.field ?? ''))
+          ) {
+            setProfileError(err.message);
+          }
+        } else {
+          setNameError(err.message);
+        }
+      } else {
+        setNameError('Không thể lưu, vui lòng thử lại');
+      }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    setCurrentPasswordError(undefined);
+    setNewPasswordError(undefined);
+    setConfirmPasswordError(undefined);
+
+    let hasError = false;
+    if (!currentPassword) {
+      setCurrentPasswordError('Vui lòng nhập mật khẩu hiện tại');
+      hasError = true;
+    }
+    if (!isValidPassword(newPassword)) {
+      setNewPasswordError('Mật khẩu mới từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số');
+      hasError = true;
+    } else if (currentPassword && newPassword === currentPassword) {
+      setNewPasswordError('Mật khẩu mới phải khác mật khẩu hiện tại');
+      hasError = true;
+    }
+    if (confirmNewPassword !== newPassword) {
+      setConfirmPasswordError('Mật khẩu xác nhận không khớp');
+      hasError = true;
+    }
+
+    if (hasError) {
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await userService.changePassword({ currentPassword, newPassword });
+      logout();
+      navigate('/login', {
+        replace: true,
+        state: {
+          notice: 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.',
+        },
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        let mappedFieldError = false;
+        if (err.details && err.details.length > 0) {
+          for (const item of err.details) {
+            if (item.field === 'currentPassword') {
+              setCurrentPasswordError(item.issue);
+              mappedFieldError = true;
+            }
+            if (item.field === 'newPassword') {
+              setNewPasswordError(item.issue);
+              mappedFieldError = true;
+            }
+          }
+        }
+        if (!mappedFieldError) {
+          setPasswordError(err.message || 'Không thể đổi mật khẩu');
+        }
+      } else {
+        setPasswordError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.');
+      }
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -87,6 +213,29 @@ export function ProfilePage() {
     logout();
     navigate('/login', { replace: true });
   };
+
+  const handleLogoutAll = async () => {
+    setSessionError(null);
+    setLoggingOutAll(true);
+    try {
+      await userService.logoutAll();
+      logout();
+      navigate('/login', {
+        replace: true,
+        state: {
+          notice: 'Đã đăng xuất khỏi tất cả thiết bị. Vui lòng đăng nhập lại.',
+        },
+      });
+    } catch (err) {
+      setSessionError(
+        err instanceof ApiError ? err.message : 'Không thể đăng xuất khỏi tất cả thiết bị',
+      );
+    } finally {
+      setLoggingOutAll(false);
+    }
+  };
+
+  const previewAvatarUrl = isValidHttpUrl(avatarUrl) ? avatarUrl.trim() : profile?.avatarUrl;
 
   return (
     <div className="flex flex-col gap-6">
@@ -104,15 +253,17 @@ export function ProfilePage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card header="Thông tin tài khoản">
           <div className="flex items-center gap-4">
-            <span
-              aria-hidden="true"
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-surface font-heading text-lg font-bold text-brand-primary"
-            >
-              {getInitials(profile?.displayName)}
-            </span>
+            <UserAvatar
+              displayName={profile?.displayName}
+              avatarUrl={previewAvatarUrl}
+              className="h-14 w-14 rounded-full text-lg"
+            />
             <div className="min-w-0">
               <p className="truncate font-heading text-lg font-semibold">{profile?.displayName}</p>
               <p className="truncate text-sm text-brand-muted">{profile?.email}</p>
+              {profile?.phone && (
+                <p className="truncate text-xs text-brand-muted">{profile.phone}</p>
+              )}
               {profile?.createdAt && (
                 <p className="text-xs text-brand-muted">
                   Tham gia ngày {toVietnamDateString(profile.createdAt)}
@@ -121,8 +272,18 @@ export function ProfilePage() {
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-5 flex flex-col gap-3">
+          <form onSubmit={handleProfileSubmit} noValidate className="mt-5 flex flex-col gap-3">
+            {profileError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-brand-alertText/30 bg-brand-alert/15 p-3 text-xs text-brand-alertText"
+              >
+                {profileError}
+              </div>
+            )}
+
             <InputField
+              id="profile-display-name"
               label="Tên hiển thị"
               required
               value={displayName}
@@ -136,7 +297,41 @@ export function ProfilePage() {
                 setSaved(false);
               }}
             />
-            <InputField label="Email" value={profile?.email ?? ''} readOnly disabled />
+            <InputField
+              id="profile-email"
+              label="Email"
+              value={profile?.email ?? ''}
+              readOnly
+              disabled
+            />
+            <InputField
+              id="profile-phone"
+              label="Số điện thoại"
+              type="tel"
+              placeholder="Ví dụ: 0912 345 678"
+              value={phone}
+              error={phoneError}
+              onChange={(e) => {
+                phoneTouched.current = true;
+                setPhone(e.target.value);
+                setPhoneError(undefined);
+                setSaved(false);
+              }}
+            />
+            <InputField
+              id="profile-avatar-url"
+              label="Ảnh đại diện (URL)"
+              type="url"
+              placeholder="https://example.com/avatar.jpg"
+              value={avatarUrl}
+              error={avatarError}
+              onChange={(e) => {
+                avatarTouched.current = true;
+                setAvatarUrl(e.target.value);
+                setAvatarError(undefined);
+                setSaved(false);
+              }}
+            />
             <div className="flex items-center gap-3">
               <Button type="submit" isLoading={saving}>
                 Lưu thay đổi
@@ -150,43 +345,123 @@ export function ProfilePage() {
           </form>
         </Card>
 
-        <Card
-          header={
-            <span className="flex items-center justify-between gap-2">
-              Nhóm đang tham gia
-              <Link to="/groups" className="text-sm font-semibold text-brand-primary">
-                Xem tất cả
-              </Link>
-            </span>
-          }
-        >
-          {groupsError && (
-            <p role="alert" className="text-sm font-medium text-brand-alertText">
-              {groupsError}
-            </p>
-          )}
-          {!groupsError && groups.length === 0 && (
-            <p className="text-sm text-brand-muted">Bạn chưa tham gia nhóm nào.</p>
-          )}
-          <ul className="flex flex-col divide-y divide-brand-borderDefault/60">
-            {groups.map((g) => (
-              <li key={g.id} className="flex items-center justify-between gap-3 py-2.5">
-                <span className="truncate text-sm font-semibold">{g.name}</span>
-                <Badge
-                  variant={g.myRole === 'leader' ? 'default' : 'neutral'}
-                  className="shrink-0 whitespace-nowrap"
+        <div className="flex flex-col gap-6">
+          <Card header="Đổi mật khẩu">
+            <form onSubmit={handleChangePasswordSubmit} noValidate className="flex flex-col gap-3">
+              {passwordError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-brand-alertText/30 bg-brand-alert/15 p-3 text-xs text-brand-alertText"
                 >
-                  {g.myRole === 'leader' ? 'Trưởng nhóm' : 'Thành viên'}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </Card>
+                  {passwordError}
+                </div>
+              )}
+
+              <InputField
+                id="profile-current-password"
+                label="Mật khẩu hiện tại"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                error={currentPasswordError}
+                disabled={changingPassword}
+                onChange={(e) => {
+                  setCurrentPassword(e.target.value);
+                  setCurrentPasswordError(undefined);
+                  setPasswordError(null);
+                }}
+              />
+              <InputField
+                id="profile-new-password"
+                label="Mật khẩu mới"
+                type="password"
+                autoComplete="new-password"
+                required
+                placeholder="Tối thiểu 8 ký tự gồm chữ và số"
+                value={newPassword}
+                error={newPasswordError}
+                disabled={changingPassword}
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
+                  setNewPasswordError(undefined);
+                  setPasswordError(null);
+                }}
+              />
+              <InputField
+                id="profile-confirm-password"
+                label="Xác nhận mật khẩu mới"
+                type="password"
+                autoComplete="new-password"
+                required
+                placeholder="Nhập lại mật khẩu mới"
+                value={confirmNewPassword}
+                error={confirmPasswordError}
+                disabled={changingPassword}
+                onChange={(e) => {
+                  setConfirmNewPassword(e.target.value);
+                  setConfirmPasswordError(undefined);
+                  setPasswordError(null);
+                }}
+              />
+              <p className="text-xs text-brand-muted">
+                Sau khi đổi mật khẩu, mọi phiên đăng nhập cũ sẽ bị thu hồi và bạn cần đăng nhập lại.
+              </p>
+              <div>
+                <Button type="submit" variant="primary" isLoading={changingPassword}>
+                  Đổi mật khẩu
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          <Card
+            header={
+              <span className="flex items-center justify-between gap-2">
+                Nhóm đang tham gia
+                <Link to="/groups" className="text-sm font-semibold text-brand-primary">
+                  Xem tất cả
+                </Link>
+              </span>
+            }
+          >
+            {groupsError && (
+              <p role="alert" className="text-sm font-medium text-brand-alertText">
+                {groupsError}
+              </p>
+            )}
+            {!groupsError && groups.length === 0 && (
+              <p className="text-sm text-brand-muted">Bạn chưa tham gia nhóm nào.</p>
+            )}
+            <ul className="flex flex-col divide-y divide-brand-borderDefault/60">
+              {groups.map((g) => (
+                <li key={g.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="truncate text-sm font-semibold">{g.name}</span>
+                  <Badge
+                    variant={g.myRole === 'leader' ? 'default' : 'neutral'}
+                    className="shrink-0 whitespace-nowrap"
+                  >
+                    {g.myRole === 'leader' ? 'Trưởng nhóm' : 'Thành viên'}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
       </div>
 
-      <div>
+      {sessionError && (
+        <p role="alert" className="text-sm font-medium text-brand-alertText">
+          {sessionError}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" onClick={handleLogout}>
           Đăng xuất
+        </Button>
+        <Button variant="danger" isLoading={loggingOutAll} onClick={handleLogoutAll}>
+          Đăng xuất khỏi tất cả thiết bị
         </Button>
       </div>
     </div>

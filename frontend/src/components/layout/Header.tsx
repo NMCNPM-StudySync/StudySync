@@ -1,9 +1,9 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/useAuth';
 import { useNotifications } from '../../hooks/useNotifications';
-import { getInitials } from '../../utils/name-validation';
 import { useEffect, useRef, useState } from 'react';
 import { NotificationBell } from '../NotificationBell';
+import { UserAvatar } from '../ui';
 
 interface NavItem {
   to: string;
@@ -161,7 +161,6 @@ export function Header() {
   const { user } = useAuth();
   const notificationController = useNotifications({ enabled: Boolean(user) });
   const userName = user?.displayName ?? 'Tài khoản';
-  const userInitials = getInitials(user?.displayName);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isInitialMount, setIsInitialMount] = useState(true);
   const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -282,9 +281,13 @@ export function Header() {
               to="/profile"
               aria-label="Hồ sơ người dùng"
               title={`Hồ sơ người dùng (${userName})`}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-brand-surface bg-brand-surface/70 font-heading text-xs font-bold text-brand-primary shadow-sm hover:bg-brand-surface transition-colors focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-brand-surface bg-brand-surface/70 shadow-sm hover:bg-brand-surface transition-colors focus:outline-none focus:ring-2 focus:ring-brand-primary/20 overflow-hidden"
             >
-              {userInitials}
+              <UserAvatar
+                displayName={user?.displayName}
+                avatarUrl={user?.avatarUrl}
+                className="h-8 w-8 rounded-full text-xs"
+              />
             </Link>
           </div>
         </div>
@@ -459,9 +462,11 @@ export function Header() {
             title={`Hồ sơ người dùng (${userName})`}
             className="flex min-w-0 xl:max-w-[200px] items-center space-x-2 rounded-2xl border border-brand-surface bg-white p-1 xl:py-1.5 xl:pl-2 xl:pr-3.5 shadow-sm hover:bg-brand-surface/40 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-surface font-heading text-xs font-bold text-brand-primary">
-              {userInitials}
-            </div>
+            <UserAvatar
+              displayName={user?.displayName}
+              avatarUrl={user?.avatarUrl}
+              className="h-8 w-8 rounded-xl text-xs"
+            />
             <div className="hidden xl:block min-w-0 flex-1 text-left">
               <p className="truncate font-sans text-[13px] font-bold leading-tight text-brand-navy">
                 {userName}
