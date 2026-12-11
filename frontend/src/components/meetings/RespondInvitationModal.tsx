@@ -21,7 +21,7 @@ export function RespondInvitationModal({
   invitation,
   onRespond,
 }: RespondInvitationModalProps) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingResponse, setSubmittingResponse] = useState<InvitationResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
 
@@ -31,10 +31,11 @@ export function RespondInvitationModal({
   const isSuperseded = invitation.status === 'superseded';
   const isExpired = new Date(invitation.startsAt).getTime() <= nowMs;
   const isActionable = !isSuperseded && !isExpired;
+  const isSubmitting = submittingResponse !== null;
 
   const handleAction = async (response: InvitationResponse) => {
     setError(null);
-    setIsSubmitting(true);
+    setSubmittingResponse(response);
     try {
       await onRespond(invitation, response);
       onClose();
@@ -45,7 +46,7 @@ export function RespondInvitationModal({
         setError('Không thể cập nhật phản hồi. Vui lòng thử lại.');
       }
     } finally {
-      setIsSubmitting(false);
+      setSubmittingResponse(null);
     }
   };
 
@@ -110,14 +111,16 @@ export function RespondInvitationModal({
               <Button
                 variant="primary"
                 fullWidth
-                isLoading={isSubmitting}
+                isLoading={submittingResponse === 'accepted'}
+                disabled={isSubmitting}
                 onClick={() => void handleAction('accepted')}
               >
                 Xác nhận tham gia
               </Button>
               <Button
                 variant="danger"
-                isLoading={isSubmitting}
+                isLoading={submittingResponse === 'declined'}
+                disabled={isSubmitting}
                 onClick={() => void handleAction('declined')}
               >
                 Từ chối

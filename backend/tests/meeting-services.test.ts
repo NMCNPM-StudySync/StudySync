@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Queryable } from '../src/shared/base-repository';
 import {
   ConflictError,
@@ -176,7 +176,7 @@ function setup(members: GroupMemberInfo[], now = NOW) {
     clock,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any);
-  return { state, service, membership, groups, clock };
+  return { state, service, membership, groups, proposals, invitations, clock };
 }
 
 const AN = '00000000-0000-4000-8000-000000000001';
@@ -484,6 +484,31 @@ describe('chi tiết và danh sách (U034)', () => {
       ]);
     }
     expect(/email|busy|event/i.test(JSON.stringify(detail))).toBe(false);
+  });
+  it('gọi onInvitationDeclined khi từ chối lời mời họp và không gọi khi chấp nhận (Issue #252)', async () => {
+    const base = setup(trio());
+    const onInvitationDeclined = vi.fn(async () => undefined);
+    const svc = new MeetingProposalService({
+      membership: base.membership,
+      groups: base.groups,
+      proposals: base.proposals,
+      invitations: base.invitations,
+      db,
+      runTransaction: async (fn) => fn(db),
+      clock: base.clock,
+      onInvitationDeclined,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+
+    const p = await svc.createProposal(AN, G, input());
+    const inv = base.state.invitations.find((i) => i.userId === BINH)!;
+
+    await svc.respond(BINH, G, p.id, inv.id, 'accepted');
+    expect(onInvitationDeclined).not.toHaveBeenCalled();
+
+    await svc.respond(BINH, G, p.id, inv.id, 'declined');
+    expect(onInvitationDeclined).toHaveBeenCalledTimes(1);
+    expect(onInvitationDeclined).toHaveBeenCalledWith(BINH, p.id, db);
   });
 });
 

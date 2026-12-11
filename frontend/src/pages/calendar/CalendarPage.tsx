@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CalendarEmptyState } from '../../components/calendar/CalendarEmptyState';
 import { CalendarSidebar } from '../../components/calendar/CalendarSidebar';
@@ -31,6 +31,7 @@ import {
   normalizeWeekScheduleItems,
   shiftWeekStartIso,
 } from '../../utils/calendar-layout';
+import { notifyScheduleUpdated, subscribeScheduleUpdated } from '../../utils/schedule-sync';
 
 const FILTER_OPTIONS: Array<{
   key: CalendarCategoryFilter;
@@ -143,19 +144,34 @@ export function CalendarPage() {
     return weekDays.find((d) => d.isToday)?.dayKey ?? weekDays[0]?.dayKey ?? selectedDayKey;
   }, [weekDays, selectedDayKey]);
 
+  const requestSeqRef = useRef<number>(0);
+  const lastLocalEmitRef = useRef<number>(0);
+
+  const refreshWeekScheduleSilent = useCallback(async (targetWeekStart: string) => {
+    const reqSeq = ++requestSeqRef.current;
+    try {
+      const res = await calendarApi.getWeekSchedule(targetWeekStart);
+      if (reqSeq !== requestSeqRef.current) return;
+      setSchedule(res.data);
+      setNow(new Date());
+      setErrorMessage(null);
+    } catch {
+      // Giữ lịch hiện tại khi đồng bộ nền gặp lỗi mạng tạm thời
+    }
+  }, []);
+
   useEffect(() => {
-    let isCancelled = false;
+    const reqSeq = ++requestSeqRef.current;
 
     async function fetchWeekSchedule() {
       setIsLoading(true);
       setErrorMessage(null);
       try {
         const res = await calendarApi.getWeekSchedule(weekStartIso);
-        if (!isCancelled) {
-          setSchedule(res.data);
-        }
+        if (reqSeq !== requestSeqRef.current) return;
+        setSchedule(res.data);
       } catch (err: unknown) {
-        if (isCancelled) return;
+        if (reqSeq !== requestSeqRef.current) return;
         if (err instanceof ApiError) {
           if (err.code === 'NETWORK_ERROR' || err.status === 0) {
             setErrorMessage(
@@ -170,7 +186,7 @@ export function CalendarPage() {
           setErrorMessage('Không thể kết nối đến máy chủ. Vui lòng thử lại.');
         }
       } finally {
-        if (!isCancelled) {
+        if (reqSeq === requestSeqRef.current) {
           setIsLoading(false);
         }
       }
@@ -179,9 +195,37 @@ export function CalendarPage() {
     void fetchWeekSchedule();
 
     return () => {
-      isCancelled = true;
+      requestSeqRef.current += 1;
     };
   }, [weekStartIso, reloadNonce]);
+
+  // Đồng bộ lịch tuần tức thì khi có phản hồi lời mời họp hoặc cập nhật lịch từ tab/module khác
+  useEffect(() => {
+    const unsubscribe = subscribeScheduleUpdated((event) => {
+      if (
+        event.reason === 'calendar-updated' &&
+        Math.abs(event.timestamp - lastLocalEmitRef.current) < 500
+      ) {
+        return;
+      }
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      void refreshWeekScheduleSilent(weekStartIso);
+    });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshWeekScheduleSilent(weekStartIso);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [weekStartIso, refreshWeekScheduleSilent]);
 
   const normalizedItems = useMemo(() => {
     if (!schedule) return [];
@@ -257,6 +301,8 @@ export function CalendarPage() {
     }
     setNow(new Date());
     setReloadNonce((n) => n + 1);
+    lastLocalEmitRef.current = Date.now();
+    notifyScheduleUpdated({ reason: 'calendar-updated' });
   }, []);
 
   const noticeToneClass =

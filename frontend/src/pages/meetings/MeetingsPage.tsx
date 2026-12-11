@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AvailabilityHeatmap } from '../../components/meetings/AvailabilityHeatmap';
 import { CreateProposalModal } from '../../components/meetings/CreateProposalModal';
@@ -40,6 +40,7 @@ import {
   splitUpcomingAndHistoryProposals,
   toVnParts,
 } from '../../utils/meetings-helpers';
+import { notifyScheduleUpdated, subscribeScheduleUpdated } from '../../utils/schedule-sync';
 import { formatVietnamDateTime } from '../../utils/vietnam-time';
 
 function formatReminderLeadLabel(leadMinutes: number): string {
@@ -86,7 +87,10 @@ export function MeetingsPage() {
   const [proposalTab, setProposalTab] = useState<'upcoming' | 'invitations' | 'history'>(
     'upcoming',
   );
-  const [inlineRespondingId, setInlineRespondingId] = useState<string | null>(null);
+  const [inlineResponding, setInlineResponding] = useState<{
+    invitationId: string;
+    response: InvitationResponse;
+  } | null>(null);
 
   // Modal & thông báo phản hồi
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -96,12 +100,19 @@ export function MeetingsPage() {
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [respondError, setRespondError] = useState<string | null>(null);
-  const [isRespondingDetail, setIsRespondingDetail] = useState(false);
+  const [respondingDetailAction, setRespondingDetailAction] = useState<InvitationResponse | null>(
+    null,
+  );
   const [respondingInvitation, setRespondingInvitation] = useState<MyInvitation | null>(null);
   const [toastMessage, setToastMessage] = useState<{
     type: 'success' | 'error';
     text: string;
+    showCalendarLink?: boolean;
   } | null>(null);
+
+  const isSyncingMeetingRef = useRef(false);
+  const lastLocalSyncEmitRef = useRef(0);
+  const isRespondingDetail = respondingDetailAction !== null;
 
   const resolvedGroupId = routeGroupId ?? activeGroupId;
 
@@ -218,6 +229,8 @@ export function MeetingsPage() {
 
   const syncMeetingData = useCallback(
     async (targetGroupId: string, openProposalId?: string | null) => {
+      if (isSyncingMeetingRef.current) return;
+      isSyncingMeetingRef.current = true;
       try {
         const [proposalsRes, invitationsRes] = await Promise.all([
           meetingsApi.listMeetingProposals(targetGroupId, 50),
@@ -236,6 +249,8 @@ export function MeetingsPage() {
         }
       } catch {
         // Im lặng khi đồng bộ nền để không làm gián đoạn thao tác hiện tại
+      } finally {
+        isSyncingMeetingRef.current = false;
       }
     },
     [],
@@ -293,12 +308,22 @@ export function MeetingsPage() {
         void syncMeetingData(resolvedGroupId, isDetailModalOpen ? activeProposalDetail?.id : null);
       }
     };
+    const unsubscribeScheduleSync = subscribeScheduleUpdated((event) => {
+      if (Math.abs(event.timestamp - lastLocalSyncEmitRef.current) < 500) {
+        return;
+      }
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      void syncMeetingData(resolvedGroupId, isDetailModalOpen ? activeProposalDetail?.id : null);
+    });
 
     window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      unsubscribeScheduleSync();
     };
   }, [
     resolvedGroupId,
@@ -340,6 +365,12 @@ export function MeetingsPage() {
   const handleCreateProposal = async (payload: CreateProposalRequest) => {
     if (!resolvedGroupId) return;
     const res = await meetingsApi.createMeetingProposal(resolvedGroupId, payload);
+    lastLocalSyncEmitRef.current = Date.now();
+    notifyScheduleUpdated({
+      reason: 'meeting-created',
+      groupId: resolvedGroupId,
+      proposalId: res.data.id,
+    });
     try {
       const [proposalsRes, invitationsRes] = await Promise.all([
         meetingsApi.listMeetingProposals(resolvedGroupId, 50),
@@ -351,6 +382,7 @@ export function MeetingsPage() {
       setToastMessage({
         type: 'success',
         text: `Đã tạo đề xuất "${res.data.title}" và gửi lời mời đến ${res.data.invitationsSent} thành viên.`,
+        showCalendarLink: true,
       });
     } catch {
       setToastMessage({
@@ -388,20 +420,34 @@ export function MeetingsPage() {
   ) => {
     if (!resolvedGroupId) return;
     setRespondError(null);
-    setIsRespondingDetail(true);
+    setRespondingDetailAction(response);
     try {
-      await meetingsApi.respondMeetingInvitation(
+      const res = await meetingsApi.respondMeetingInvitation(
         resolvedGroupId,
         proposalId,
         invitationId,
         response,
       );
+      const respondedAt = res?.data?.respondedAt ?? new Date().toISOString();
+      setMyInvitations((prev) =>
+        prev.map((item) =>
+          item.invitationId === invitationId ? { ...item, status: response, respondedAt } : item,
+        ),
+      );
+      setNowMs(Date.now());
+      lastLocalSyncEmitRef.current = Date.now();
+      notifyScheduleUpdated({
+        reason: 'meeting-response',
+        groupId: resolvedGroupId,
+        proposalId,
+      });
       setToastMessage({
         type: 'success',
         text:
           response === 'accepted'
             ? 'Đã xác nhận tham gia buổi họp và tự động hiển thị trên lịch tuần cá nhân.'
             : 'Đã từ chối lời mời họp.',
+        showCalendarLink: true,
       });
       try {
         const [detailRes, proposalsRes, invitationsRes] = await Promise.all([
@@ -421,38 +467,63 @@ export function MeetingsPage() {
     } catch (err: unknown) {
       setRespondError(err instanceof ApiError ? err.message : 'Không thể cập nhật phản hồi');
     } finally {
-      setIsRespondingDetail(false);
+      setRespondingDetailAction(null);
     }
   };
 
   const handleRespondInvitation = useCallback(
     async (invitation: MyInvitation, response: InvitationResponse) => {
-      await meetingsApi.respondMeetingInvitation(
+      const res = await meetingsApi.respondMeetingInvitation(
         invitation.groupId,
         invitation.proposalId,
         invitation.invitationId,
         response,
       );
+      const respondedAt = res?.data?.respondedAt ?? new Date().toISOString();
+      setMyInvitations((prev) =>
+        prev.map((item) =>
+          item.invitationId === invitation.invitationId
+            ? { ...item, status: response, respondedAt }
+            : item,
+        ),
+      );
+      setNowMs(Date.now());
+      lastLocalSyncEmitRef.current = Date.now();
+      notifyScheduleUpdated({
+        reason: 'meeting-response',
+        groupId: invitation.groupId,
+        proposalId: invitation.proposalId,
+      });
       setToastMessage({
         type: 'success',
         text:
           response === 'accepted'
             ? 'Đã xác nhận tham gia buổi họp và tự động hiển thị trên lịch tuần cá nhân.'
             : 'Đã từ chối lời mời họp.',
+        showCalendarLink: true,
       });
-      const invitationsRes = await meetingsApi.listMyMeetingInvitations();
-      setMyInvitations(invitationsRes.data.invitations);
-      setNowMs(Date.now());
-      if (resolvedGroupId) {
-        const proposalsRes = await meetingsApi.listMeetingProposals(resolvedGroupId, 50);
-        setProposals(proposalsRes.data.proposals);
+      try {
+        const [invitationsRes, proposalsRes] = await Promise.all([
+          meetingsApi.listMyMeetingInvitations(),
+          resolvedGroupId ? meetingsApi.listMeetingProposals(resolvedGroupId, 50) : null,
+        ]);
+        setMyInvitations(invitationsRes.data.invitations);
+        if (proposalsRes) {
+          setProposals(proposalsRes.data.proposals);
+        }
+        setNowMs(Date.now());
+      } catch {
+        setToastMessage({
+          type: 'error',
+          text: 'Đã ghi nhận phản hồi, nhưng chưa tải lại được danh sách mới nhất. Vui lòng thử lại.',
+        });
       }
     },
     [resolvedGroupId],
   );
 
   const handleInlineRespond = async (invitation: MyInvitation, response: InvitationResponse) => {
-    setInlineRespondingId(invitation.invitationId);
+    setInlineResponding({ invitationId: invitation.invitationId, response });
     try {
       await handleRespondInvitation(invitation, response);
     } catch (err: unknown) {
@@ -461,7 +532,7 @@ export function MeetingsPage() {
         text: err instanceof ApiError ? err.message : 'Không thể cập nhật phản hồi lời mời.',
       });
     } finally {
-      setInlineRespondingId(null);
+      setInlineResponding(null);
     }
   };
 
@@ -627,21 +698,31 @@ export function MeetingsPage() {
       {toastMessage && (
         <div
           role="status"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-sm ${
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-sm ${
             toastMessage.type === 'success'
               ? 'border-brand-mintText/20 bg-brand-mint text-brand-mintText'
               : 'border-brand-alertText/30 bg-brand-alert text-brand-alertText'
           }`}
         >
-          <span>{toastMessage.text}</span>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            aria-label="Đóng thông báo"
-            className="text-xs font-bold underline cursor-pointer"
-          >
-            Đóng
-          </button>
+          <span className="min-w-0 flex-1 break-words">{toastMessage.text}</span>
+          <div className="flex shrink-0 items-center gap-3">
+            {toastMessage.showCalendarLink && (
+              <Link
+                to="/calendar"
+                className="text-xs font-bold underline whitespace-nowrap hover:opacity-80"
+              >
+                Xem lịch tuần
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setToastMessage(null)}
+              aria-label="Đóng thông báo"
+              className="text-xs font-bold underline cursor-pointer"
+            >
+              Đóng
+            </button>
+          </div>
         </div>
       )}
 
@@ -722,7 +803,7 @@ export function MeetingsPage() {
             <p className="mt-1 font-heading text-base font-bold text-brand-navy">
               {memberCount} người
             </p>
-            <p className="mt-0.5 text-xs text-brand-muted">Lịch đang được so sánh (BR-02)</p>
+            <p className="mt-0.5 text-xs text-brand-muted">Lịch đang được so sánh ẩn danh</p>
           </div>
           {isLeader && (
             <Button size="sm" variant="ghost" onClick={() => setIsPermissionModalOpen(true)}>
@@ -1107,7 +1188,11 @@ export function MeetingsPage() {
                       <div className="space-y-3">
                         {pendingInvitations.map((inv) => {
                           const meta = getInvitationStatusMeta(inv.status);
-                          const isBusyAction = inlineRespondingId === inv.invitationId;
+                          const isBusyAction = inlineResponding?.invitationId === inv.invitationId;
+                          const isAccepting =
+                            isBusyAction && inlineResponding?.response === 'accepted';
+                          const isDeclining =
+                            isBusyAction && inlineResponding?.response === 'declined';
                           return (
                             <div
                               key={inv.invitationId}
@@ -1118,7 +1203,7 @@ export function MeetingsPage() {
                                   <Badge variant="default">{inv.groupName}</Badge>
                                   <Badge variant={meta.variant}>{meta.label}</Badge>
                                 </div>
-                                <h3 className="font-heading text-sm font-bold text-brand-navy">
+                                <h3 className="font-heading text-sm font-bold text-brand-navy break-words">
                                   {inv.title}
                                 </h3>
                                 <p className="text-xs font-semibold text-brand-primary">
@@ -1151,7 +1236,8 @@ export function MeetingsPage() {
                                 <Button
                                   size="sm"
                                   variant="primary"
-                                  isLoading={isBusyAction}
+                                  isLoading={isAccepting}
+                                  disabled={isBusyAction}
                                   onClick={() => void handleInlineRespond(inv, 'accepted')}
                                 >
                                   Chấp nhận
@@ -1159,7 +1245,8 @@ export function MeetingsPage() {
                                 <Button
                                   size="sm"
                                   variant="danger"
-                                  isLoading={isBusyAction}
+                                  isLoading={isDeclining}
+                                  disabled={isBusyAction}
                                   onClick={() => void handleInlineRespond(inv, 'declined')}
                                 >
                                   Từ chối
@@ -1180,7 +1267,11 @@ export function MeetingsPage() {
                           const meta = getInvitationStatusMeta(inv.status);
                           const isExpired = new Date(inv.startsAt).getTime() <= nowMs;
                           const canChange = inv.status !== 'superseded' && !isExpired;
-                          const isBusyAction = inlineRespondingId === inv.invitationId;
+                          const isBusyAction = inlineResponding?.invitationId === inv.invitationId;
+                          const isAccepting =
+                            isBusyAction && inlineResponding?.response === 'accepted';
+                          const isDeclining =
+                            isBusyAction && inlineResponding?.response === 'declined';
                           return (
                             <div
                               key={inv.invitationId}
@@ -1188,7 +1279,7 @@ export function MeetingsPage() {
                             >
                               <div className="space-y-1 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-bold text-brand-navy">
+                                  <span className="text-xs font-bold text-brand-navy break-words">
                                     {inv.title}
                                   </span>
                                   <Badge variant={meta.variant}>{meta.label}</Badge>
@@ -1211,7 +1302,8 @@ export function MeetingsPage() {
                                     <Button
                                       size="sm"
                                       variant="primary"
-                                      isLoading={isBusyAction}
+                                      isLoading={isAccepting}
+                                      disabled={isBusyAction}
                                       onClick={() => void handleInlineRespond(inv, 'accepted')}
                                     >
                                       Chấp nhận
@@ -1221,7 +1313,8 @@ export function MeetingsPage() {
                                     <Button
                                       size="sm"
                                       variant="danger"
-                                      isLoading={isBusyAction}
+                                      isLoading={isDeclining}
+                                      disabled={isBusyAction}
                                       onClick={() => void handleInlineRespond(inv, 'declined')}
                                     >
                                       Từ chối
@@ -1574,6 +1667,7 @@ export function MeetingsPage() {
           }}
           onRespond={handleRespondFromDetail}
           isResponding={isRespondingDetail}
+          respondingAction={respondingDetailAction}
         />
       )}
 

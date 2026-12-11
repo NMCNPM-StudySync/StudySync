@@ -161,6 +161,11 @@ export function NotificationBell({
                   {state.unreadCount} chưa đọc
                 </span>
               )}
+              {state.isLoading && state.notifications.length > 0 && (
+                <span className="shrink-0 font-sans text-[11px] text-brand-muted">
+                  Đang cập nhật...
+                </span>
+              )}
             </div>
 
             <button
@@ -177,6 +182,7 @@ export function NotificationBell({
           <div className="flex items-center gap-1.5 border-b border-brand-bg bg-brand-bg/40 px-4 py-2">
             <button
               type="button"
+              aria-pressed={activeTab === 'all'}
               onClick={() => setActiveTab('all')}
               className={`rounded-lg px-2.5 py-1 font-sans text-[12px] font-semibold transition-colors ${
                 activeTab === 'all'
@@ -188,6 +194,7 @@ export function NotificationBell({
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === 'unread'}
               onClick={() => setActiveTab('unread')}
               className={`rounded-lg px-2.5 py-1 font-sans text-[12px] font-semibold transition-colors ${
                 activeTab === 'unread'
@@ -202,7 +209,10 @@ export function NotificationBell({
           {/* Nội dung danh sách thông báo */}
           <div className="max-h-[360px] overflow-y-auto divide-y divide-brand-bg">
             {state.error && (
-              <div className="flex items-center justify-between gap-2 bg-brand-alert/60 px-4 py-2.5">
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 bg-brand-alert/60 px-4 py-2.5"
+              >
                 <p className="font-sans text-[12px] font-medium text-brand-alertText">
                   {state.error}
                 </p>

@@ -148,6 +148,23 @@ function createInMemoryNotificationHarness(
         (c) => c.targetAt.getTime() > now.getTime() && c.targetAt.getTime() <= windowEnd.getTime(),
       ),
     ),
+
+    deleteUnreadMeetingNotifications: vi.fn(async (userId: string, proposalId: string) => {
+      let deleted = 0;
+      for (let i = items.length - 1; i >= 0; i -= 1) {
+        const item = items[i]!;
+        if (
+          item.userId === userId &&
+          item.sourceType === 'meeting' &&
+          item.sourceId === proposalId &&
+          !item.isRead
+        ) {
+          items.splice(i, 1);
+          deleted += 1;
+        }
+      }
+      return deleted;
+    }),
   } as unknown as NotificationRepository;
 
   return { repo, items, tasks, events, meetings };
@@ -499,6 +516,85 @@ describe('TV4 Reminder & Notification Service (Issue #206)', () => {
       // User B vẫn giữ nguyên 1 thông báo chưa đọc
       const userBAfter = await request(app).get('/api/notifications').set('x-test-user', USER_B);
       expect(userBAfter.body.data.unreadCount).toBe(1);
+    });
+  });
+
+  describe('Tối ưu quét nhắc việc cuộc họp và dọn thông báo khi từ chối (Issue #252)', () => {
+    it('chống gọi ghi trùng lặp trong cùng đợt quét và dọn thông báo họp chưa đọc khi thành viên từ chối', async () => {
+      const now = new Date('2026-12-05T08:00:00.000Z');
+      const meetingStart = new Date('2026-12-05T08:45:00.000Z');
+      const harness = createInMemoryNotificationHarness([], () => now);
+      const service = new NotificationService({
+        notifications: harness.repo,
+        db: { query: vi.fn() },
+        clock: () => now,
+      });
+
+      // Hai bản ghi ứng viên trùng khóa trong cùng đợt quét -> chỉ gọi insertIfNotExists 1 lần
+      harness.meetings.push(
+        {
+          sourceType: 'meeting',
+          sourceId: MEETING_1,
+          userId: USER_A,
+          itemTitle: 'Họp đồng bộ TV4',
+          targetAt: meetingStart,
+          location: 'Google Meet',
+        },
+        {
+          sourceType: 'meeting',
+          sourceId: MEETING_1,
+          userId: USER_A,
+          itemTitle: 'Họp đồng bộ TV4',
+          targetAt: meetingStart,
+          location: 'Google Meet',
+        },
+        {
+          sourceType: 'meeting',
+          sourceId: MEETING_1,
+          userId: USER_B,
+          itemTitle: 'Họp đồng bộ TV4',
+          targetAt: meetingStart,
+          location: 'Google Meet',
+        },
+      );
+
+      const scan = await service.scanUpcomingReminders(now);
+      expect(scan.scannedCount).toBe(3);
+      expect(scan.createdCount).toBe(2);
+      expect(scan.skippedCount).toBe(1);
+      expect(harness.repo.insertIfNotExists).toHaveBeenCalledTimes(2);
+
+      // Khi USER_A từ chối cuộc họp -> chỉ xóa thông báo chưa đọc của USER_A, giữ nguyên của USER_B
+      const cleared = await service.clearUnreadMeetingReminders(USER_A, MEETING_1);
+      expect(cleared).toBe(1);
+
+      const userAList = await service.listMine(USER_A);
+      const userBList = await service.listMine(USER_B);
+      expect(userAList.unreadCount).toBe(0);
+      expect(userBList.unreadCount).toBe(1);
+    });
+
+    it('findUpcomingMeetingCandidates lọc thành viên vào trước đề xuất và loại trừ đề xuất đã bị thay thế chưa đủ người', async () => {
+      const { NotificationRepository: RealNotificationRepository } =
+        await import('../src/modules/notifications/notification.repository');
+      let capturedSql = '';
+      const mockDb: Queryable = {
+        query: vi.fn(async (sql: string) => {
+          capturedSql = sql;
+          return { rows: [], rowCount: 0 };
+        }),
+      };
+
+      const repo = new RealNotificationRepository();
+      await repo.findUpcomingMeetingCandidates(
+        new Date('2026-12-05T08:00:00.000Z'),
+        new Date('2026-12-06T08:00:00.000Z'),
+        mockDb,
+      );
+
+      expect(capturedSql).toContain('mp.created_at >= gm.joined_at');
+      expect(capturedSql).toContain('mp_newer.created_at > mp.created_at');
+      expect(capturedSql).toContain("mi_check.status <> 'accepted'");
     });
   });
 });

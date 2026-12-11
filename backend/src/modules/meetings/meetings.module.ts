@@ -48,8 +48,9 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
     runTransaction,
     clock,
   });
+  const notificationRepo = new NotificationRepository();
   const notifications = new NotificationService({
-    notifications: new NotificationRepository(),
+    notifications: notificationRepo,
     db,
     clock,
     taskReminderService: reminders,
@@ -68,6 +69,9 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
         db,
         runTransaction,
         clock,
+        onInvitationDeclined: async (userId, proposalId, client) => {
+          await notifications.clearUnreadMeetingReminders(userId, proposalId, client);
+        },
       }),
       permissions: new MeetingPermissionService({ membership, groups, db }),
       reminders,

@@ -82,6 +82,14 @@ export class NotificationService {
     };
   }
 
+  public async clearUnreadMeetingReminders(
+    userId: string,
+    proposalId: string,
+    db: Queryable = this.db,
+  ): Promise<number> {
+    return this.notifications.deleteUnreadMeetingNotifications(userId, proposalId, db);
+  }
+
   /**
    * Quét toàn bộ công việc chưa hoàn thành, sự kiện cố định và cuộc họp nhóm sắp diễn ra
    * trong 24 giờ tới, sinh tối đa 1 thông báo cho mỗi mốc (24 giờ và 1 giờ) cho mỗi đối tượng.
@@ -96,6 +104,7 @@ export class NotificationService {
 
     const allCandidates = [...taskCandidates, ...eventCandidates, ...meetingCandidates];
     const created: NotificationDto[] = [];
+    const seenKeys = new Set<string>();
     let skippedCount = 0;
 
     for (const candidate of allCandidates) {
@@ -104,6 +113,19 @@ export class NotificationService {
         skippedCount += 1;
         continue;
       }
+
+      const batchKey = [
+        candidate.userId,
+        candidate.sourceType,
+        candidate.sourceId,
+        String(offsetMinutes),
+        candidate.targetAt.toISOString(),
+      ].join('|');
+      if (seenKeys.has(batchKey)) {
+        skippedCount += 1;
+        continue;
+      }
+      seenKeys.add(batchKey);
 
       const content = buildNotificationContent(candidate, offsetMinutes);
       const inserted = await this.notifications.insertIfNotExists(

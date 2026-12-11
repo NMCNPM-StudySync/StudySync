@@ -32,6 +32,7 @@ export interface ProposalDetailModalProps {
     response: InvitationResponse,
   ) => Promise<void>;
   isResponding?: boolean;
+  respondingAction?: InvitationResponse | null;
 }
 
 const STATUS_GROUPS: Array<{
@@ -79,6 +80,7 @@ export function ProposalDetailModal({
   onChooseOtherSlot,
   onRespond,
   isResponding = false,
+  respondingAction = null,
 }: ProposalDetailModalProps) {
   const [nowMs] = useState(() => Date.now());
 
@@ -120,7 +122,10 @@ export function ProposalDetailModal({
                 <Button
                   size="sm"
                   variant="primary"
-                  isLoading={isResponding}
+                  isLoading={
+                    respondingAction !== null ? respondingAction === 'accepted' : isResponding
+                  }
+                  disabled={isResponding || respondingAction !== null}
                   onClick={() =>
                     void onRespond(detail.id, myMemberRow.invitationId as string, 'accepted')
                   }
@@ -130,7 +135,10 @@ export function ProposalDetailModal({
                 <Button
                   size="sm"
                   variant="danger"
-                  isLoading={isResponding}
+                  isLoading={
+                    respondingAction !== null ? respondingAction === 'declined' : isResponding
+                  }
+                  disabled={isResponding || respondingAction !== null}
                   onClick={() =>
                     void onRespond(detail.id, myMemberRow.invitationId as string, 'declined')
                   }

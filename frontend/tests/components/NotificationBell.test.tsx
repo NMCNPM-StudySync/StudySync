@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationBell } from '../../src/components/NotificationBell';
 import { notificationsApi } from '../../src/services/notificationsApi';
 import type { NotificationItem } from '../../src/types/notifications';
+import { notifyScheduleUpdated } from '../../src/utils/schedule-sync';
 
 vi.mock('../../src/services/notificationsApi', () => ({
   notificationsApi: {
@@ -202,5 +203,151 @@ describe('NotificationBell Component (TV4 - Issue #206)', () => {
     // Bấm Thử lại -> tải lại thành công và hiện trạng thái rỗng
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
     expect(await screen.findByText('Chưa có thông báo nhắc việc nào')).toBeInTheDocument();
+  });
+
+  describe('Tối ưu useNotifications & NotificationBell (Issue #252)', () => {
+    const originalVisibilityDescriptor = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState',
+    );
+
+    const setVisibilityState = (state: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => state,
+      });
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+      if (originalVisibilityDescriptor) {
+        Object.defineProperty(document, 'visibilityState', originalVisibilityDescriptor);
+      } else {
+        setVisibilityState('visible');
+      }
+    });
+
+    it('cập nhật badge chưa đọc tức thì (optimistic) trước khi API xong và hoàn tác nếu API lỗi', async () => {
+      let rejectMarkRead: (err: Error) => void = () => {};
+      mockedApi.markNotificationRead.mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectMarkRead = reject;
+          }),
+      );
+
+      render(<NotificationBell pollIntervalMs={0} />);
+      expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
+
+      fireEvent.click(screen.getByRole('button', { name: /Thông báo/i }));
+      const firstItem = await screen.findByRole('button', {
+        name: /Nhắc việc \(1 giờ\): Nộp báo cáo M3/i,
+      });
+
+      // Bấm đánh dấu đã đọc -> badge giảm ngay xuống 1 trước khi API hoàn tất
+      fireEvent.click(firstItem);
+      expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
+
+      // API lỗi -> hoàn tác badge về 2 và hiện cảnh báo lỗi rõ ràng
+      await act(async () => {
+        rejectMarkRead(new Error('Network down'));
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('notification-badge')).toHaveTextContent('2');
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'Không thể cập nhật trạng thái đã đọc. Vui lòng thử lại.',
+        );
+      });
+    });
+
+    it('ẩn badge tức thì khi bấm Đánh dấu tất cả đã đọc và hoàn tác nếu API lỗi', async () => {
+      let rejectMarkAll: (err: Error) => void = () => {};
+      mockedApi.markAllNotificationsRead.mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectMarkAll = reject;
+          }),
+      );
+
+      render(<NotificationBell pollIntervalMs={0} />);
+      expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
+
+      fireEvent.click(screen.getByRole('button', { name: /Thông báo/i }));
+      const markAllBtn = await screen.findByRole('button', { name: 'Đánh dấu tất cả đã đọc' });
+
+      // Ẩn badge ngay lập tức trước khi API phản hồi
+      fireEvent.click(markAllBtn);
+      expect(screen.queryByTestId('notification-badge')).not.toBeInTheDocument();
+
+      // API thất bại -> khôi phục badge về 2 và thông báo lỗi
+      await act(async () => {
+        rejectMarkAll(new Error('Server timeout'));
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('notification-badge')).toHaveTextContent('2');
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'Không thể đánh dấu tất cả thông báo đã đọc. Vui lòng thử lại.',
+        );
+      });
+    });
+
+    it('không gọi API polling thừa khi tab đang ẩn và tự đồng bộ ngay khi tab hiện trở lại', async () => {
+      vi.useFakeTimers();
+      setVisibilityState('visible');
+
+      render(<NotificationBell pollIntervalMs={10_000} />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(mockedApi.listNotifications).toHaveBeenCalledTimes(1);
+
+      // Chuyển tab sang ẩn -> chạy qua 3 chu kỳ polling vẫn không gọi thêm API
+      setVisibilityState('hidden');
+      await act(async () => {
+        vi.advanceTimersByTime(35_000);
+        await Promise.resolve();
+      });
+      expect(mockedApi.listNotifications).toHaveBeenCalledTimes(1);
+
+      // Quay lại tab visible -> lập tức đồng bộ lại danh sách thông báo
+      setVisibilityState('visible');
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await Promise.resolve();
+      });
+      expect(mockedApi.listNotifications).toHaveBeenCalledTimes(2);
+    });
+
+    it('xử lý lỗi mạng êm khi polling nền và tự đồng bộ khi có sự kiện cập nhật lịch họp', async () => {
+      mockedApi.listNotifications
+        .mockResolvedValueOnce({
+          data: { notifications: sampleNotifications, unreadCount: 2 },
+          warnings: [],
+        })
+        .mockRejectedValueOnce(new Error('Offline'))
+        .mockResolvedValueOnce({
+          data: { notifications: sampleNotifications.slice(0, 1), unreadCount: 1 },
+          warnings: [],
+        });
+
+      render(<NotificationBell pollIntervalMs={0} />);
+      expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
+
+      // Sự kiện đồng bộ gặp lỗi mạng nền -> giữ nguyên badge 2, không hiển thị lỗi gây gián đoạn
+      await act(async () => {
+        notifyScheduleUpdated({ reason: 'meeting-response', groupId: 'g-1', proposalId: 'p-1' });
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId('notification-badge')).toHaveTextContent('2');
+
+      // Khi mạng khôi phục (online) -> tự động làm mới lại và cập nhật badge về 1
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
+      });
+    });
   });
 });
