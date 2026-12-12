@@ -126,6 +126,7 @@ Danh mục và kết quả từng ca nằm ở [tab Test case](https://docs.goog
 Bằng chứng sau mốc khóa: [Log kiểm thử tích hợp v0.2.0 (Issue #208)](https://github.com/NMCNPM-StudySync/StudySync/issues/208#issuecomment-7613885034) ghi 50/50 ca Đạt trên PostgreSQL cục bộ tại `427b3d4`. Issue cũng xác nhận triển khai trên Render và Vercel, migration trên Supabase và kiểm tra nhanh tài khoản đã đăng nhập trên Staging. [Đợt hồi quy v0.3 (Issue #255)](https://github.com/NMCNPM-StudySync/StudySync/issues/255) còn mở.
 
 **Cập nhật ngày 12/12/2026.** Sau khi chạy TC-56 ngày 12/12/2026: 190/193 ca Đạt (98,4%), 190/190 trong phạm vi (100%), 3 ca Hoãn, 0 Không đạt và 0 Chưa chạy. TV5 đạt 11/11, mức Low đạt 3/3, BR-08 đạt 39/39 và danh sách cốt lõi đạt 35/35. Các bảng khóa giữ mốc 09/12/2026.
+
 ---
 
 ## 1. Bảng đánh giá thành viên
@@ -163,7 +164,7 @@ Ghi chú cho Bảng 2.1:
 - Tại mốc khóa, ca duy nhất ở trạng thái Chưa chạy trên Sheets là `TC-56` (TV5, nhãn `[UI - RTL]`, mức Low). RTL đã đạt cho 5 loại tên. Bước trực quan đạt ngày 12/12/2026.
 - Kết quả theo mức độ nếu ca không đạt: Blocker 21/21, High 150/150, Normal 16/19 (3 ca Hoãn), Low 2/3 (`TC-56` chờ soát trực quan tại mốc khóa).
 
-**Bảng 2.2: Độ phủ theo quy định nghiệp vụ và nhãn kiểm thử trong danh mục 193 test case**
+**Bảng 2.2: Độ phủ theo quy định nghiệp vụ và nhãn kiểm thử trong danh mục 193 test case (chốt ngày 09/12/2026)**
 
 | **Nhóm quy định** | **Unit - Vitest** | **UI - RTL** | **API - Supertest** | **Scenario - Unit** | **Scenario - API** | **Scenario - Playwright** | **Tổng lượt phủ** | **Kết quả thực thi** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -235,7 +236,7 @@ Danh sách cốt lõi có đủ 6 nhãn trên Sheets: `[Unit - Vitest]` (3), `[U
 
 ### 2.2 Đặc tả các test case
 
-Hai đặc tả cho mỗi phân hệ, gồm cả hai luồng demo chạy bằng Playwright.
+Mười đặc tả bao quát cả 5 phân hệ và 8 quy định nghiệp vụ. Hai ca demo chạy bằng Playwright.
 
 #### 2.2.1 Test case 1
 
@@ -374,5 +375,5 @@ Hai đặc tả cho mỗi phân hệ, gồm cả hai luồng demo chạy bằng 
 | **Input Data** | Tên nhóm và tên hiển thị ở hồ sơ dài đúng 100 ký tự; tên thẻ Kanban, sự kiện cố định và việc cần làm dài đúng 200 ký tự. |
 | **Expected Output** | Các phần tử hiển thị tên có thuộc tính cắt bớt (`truncate`, `line-clamp-2`, `line-clamp-3` hoặc `text-overflow: ellipsis`). Khi mở trình duyệt và để tên tràn khung, tên hiển thị có dấu `"..."`. Dữ liệu trong state hoặc props giữ đủ 100 hoặc 200 ký tự. Mức lỗi nếu không đạt: Low. |
 | **Test steps** | 1. Hiển thị thẻ nhóm, hồ sơ, sự kiện cố định, việc cần làm và thẻ Kanban với tên đủ 100 hoặc 200 ký tự. 2. Kiểm tra lớp CSS cắt bớt trên các phần tử hiển thị. 3. Kiểm tra dữ liệu gốc không bị cắt ngắn. 4. Mở giao diện trực tiếp trên trình duyệt để xác nhận dấu `"..."` hiển thị đúng. |
-| **Actual Output** | Phần RTL (jsdom) đạt ngày 07/12/2026 theo [kiểm thử giao diện tên dài và Kanban (PR #248)](https://github.com/NMCNPM-StudySync/StudySync/pull/248), hợp nhất ngày 08/12/2026 tại [`2d94ac4`](https://github.com/NMCNPM-StudySync/StudySync/commit/2d94ac4). Các tệp gồm `Br08FormsAndTruncation.test.tsx`, `CalendarPage.test.tsx` và `KanbanPage.test.tsx` (ca `TC-KB-16`). Bộ Frontend chạy lại ngày 08/12/2026 đạt 433/433 trên 30 tệp.<br><br>RTL tìm thấy lớp cắt bớt (`truncate`, `line-clamp-2`, `line-clamp-3`) và xác nhận chuỗi gốc còn đủ độ dài. Ca kiểm tra tên nhóm và hồ sơ ở mốc 100 ký tự, tên sự kiện cố định, việc cần làm và thẻ Kanban ở mốc 200 ký tự. Các điểm kiểm tra gồm `Header`, `GroupsPage`, `GroupDetailPanel`, `KanbanHeader`, `CalendarSidebar`, `WeekGridView`, `KanbanCardItem` và thông báo.<br><br>Ngày 12/12/2026, soát trực quan trên StudySync Staging bằng Chromium 158 trên Windows (khung nhìn 1.440 × 900 px), dùng tài khoản và dữ liệu giả. Dấu ba chấm xuất hiện khi tên tràn khung ở cả 5 loại. Sau khi mở lại hồ sơ hoặc tải lại trang, chuỗi gốc còn nguyên 100 ký tự với tên nhóm và hồ sơ, 200 ký tự với tên sự kiện cố định, việc cần làm và thẻ Kanban. |
+| **Actual Output** | Phần RTL (jsdom) đạt ngày 07/12/2026 theo [kiểm thử giao diện tên dài và Kanban (PR #248)](https://github.com/NMCNPM-StudySync/StudySync/pull/248), hợp nhất ngày 08/12/2026 tại [`2d94ac4`](https://github.com/NMCNPM-StudySync/StudySync/commit/2d94ac4). Các tệp gồm `Br08FormsAndTruncation.test.tsx`, `CalendarPage.test.tsx` và `KanbanPage.test.tsx` (ca `TC-KB-16`). Bộ Frontend chạy lại ngày 08/12/2026 đạt 433/433 trên 30 tệp.<br><br>RTL kiểm tra lớp `truncate` và chuỗi gốc ở tên nhóm, hồ sơ và thẻ Kanban. Các thành phần được kiểm gồm `Header`, `ProfilePage`, `GroupsPage`, `GroupDetailPanel`, `KanbanHeader` và `KanbanCardItem`. Với tên sự kiện cố định và việc cần làm, `WeekGridView` phải giữ nguyên chuỗi và có lớp `truncate` hoặc `line-clamp-2`. `CalendarPage.test.tsx` có các phép kiểm riêng cho lớp `line-clamp-2` của thông báo.<br><br>Ngày 12/12/2026, soát trực quan trên StudySync Staging bằng Chromium 158 trên Windows (khung nhìn 1.440 × 900 px), dùng tài khoản và dữ liệu giả. Dấu ba chấm xuất hiện khi tên tràn khung ở cả 5 loại. Sau khi mở lại hồ sơ hoặc tải lại trang, chuỗi gốc còn nguyên 100 ký tự với tên nhóm và hồ sơ, 200 ký tự với tên sự kiện cố định, việc cần làm và thẻ Kanban. |
 | **Result** | Passed |

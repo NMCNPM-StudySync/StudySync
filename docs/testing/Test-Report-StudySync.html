@@ -55,7 +55,7 @@ h2 { font-size: clamp(1.875rem, 3vw, 2.5rem); margin-bottom: 1.2rem; }
 h3 { font-size: clamp(1.25rem, 2.1vw, 1.6rem); line-height: 1.25; margin: 2.75rem 0 .8rem; font-weight: 680; letter-spacing: -.025em; }
 .institution { display:flex; gap: .9rem; align-items:center; color: var(--secondary); }
 .institution img { inline-size: 3.55rem; border-radius: 7px; flex: none; }
-.institution p { font-size: .72rem; font-weight: 620; line-height: 1.42; }
+.institution p { font-size: .8125rem; font-weight: 620; line-height: 1.42; }
 .institution p + p { margin-top: .25rem; }
 .cover-meta p { max-inline-size: 52ch; color: var(--muted); font-size: .94rem; }
 .cover-meta p + p { margin-top: .35rem; }
@@ -150,9 +150,6 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 .footer .frame { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 @media (max-width: 72rem) { .scroll-hint { display: block; } }
 
-.top-links { display:flex; flex-wrap:wrap; gap: 1.4rem; padding-inline:.75rem; }
-.top-links a { color:var(--secondary); font-size:.88rem; text-decoration:none; }
-.top-links a:hover { text-decoration:underline; }
 .hero { padding-block:clamp(4rem,7vw,6.5rem); overflow:clip; }
 .hero-links { display:flex; flex-wrap:wrap; gap:.65rem; margin-top:1.45rem; }
 .hero-links .secondary { box-shadow: inset 0 0 0 1px #6a7388; }
@@ -240,7 +237,7 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 .visual-pair p { color:var(--secondary); font-size:.86rem; }
 .plot { margin:0; }
 .plot > div,.coverage dl > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.12rem .45rem; padding:.19rem 0; }
-.plot dt,.plot dd,.coverage dl dt,.coverage dl dd { margin:0; font-size:.76rem; font-variant-numeric:tabular-nums; }
+.plot dt,.plot dd,.coverage dl dt,.coverage dl dd { margin:0; font-size:.8125rem; font-variant-numeric:tabular-nums; }
 .plot i,.coverage i { grid-column:1 / -1; position:relative; display:block; height:.25rem; background:#383e50; border-radius:99px; }
 .plot i::before,.coverage i::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--w); border-radius:inherit; background:#d6d6d5; }
 .split-bar { display:flex; height:.75rem; overflow:hidden; border-radius:99px; background:#363d50; }
@@ -265,10 +262,9 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
 .case-preface { display:flex; justify-content:space-between; gap:1rem; margin-bottom:.95rem; color:var(--secondary); }
 .case summary { grid-template-columns:8.25rem minmax(0,1fr) auto auto; }
 .case-key { display:flex; align-items:baseline; gap:.55rem; }
-.case-key span { font-size:.76rem; color:var(--muted); font-weight:500; }
+.case-key span { font-size:.8125rem; color:var(--muted); font-weight:500; }
 .case-key b { margin-inline-start:.3rem; font-size:.88rem; font-weight:620; }
 .case-result { border-radius:999px; padding:.22rem .6rem; background:#282d3d; }
-.case:last-child .case-result { background:var(--action); color:var(--inverse); }
 .case .steps > li { padding-inline-start:.24rem; }
 .case .steps > li + li { margin-top:.42rem; }
 .expected-severity { margin-top:.65rem; }
@@ -315,7 +311,6 @@ tbody tr:last-child > :last-child { border-end-end-radius: 8px; }
   .layout { --rail:11rem; }
   .suite-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .masthead { flex-wrap:wrap; }
-  .top-links { gap:.85rem; }
   .scorecard { padding-inline:1.2rem; }
   .case summary { grid-template-columns:7.5rem minmax(0,1fr) auto auto; }
   .case-key { flex-wrap:wrap; gap:.2rem .45rem; }
@@ -419,7 +414,6 @@ h1, h2, h3 { letter-spacing: normal; }
 <a class="skip" href="#noi-dung">Đến nội dung</a>
 <header class="masthead frame">
   <span class="brand">StudySync</span>
-  <nav class="top-links" aria-label="Các phần báo cáo"><a href="#kế-hoạch-kiểm-thử-test-plan">Kế hoạch</a><a href="#21-danh-sách-các-test-case">Kết quả</a><a href="#1-bảng-đánh-giá-thành-viên">Thành viên</a><a href="#22-đặc-tả-các-test-case">Đặc tả</a></nav>
   <div class="actions">
     <a class="pill secondary" href="./Test-Report-StudySync.md">Bản Markdown</a>
     <button type="button" class="pill primary" data-print hidden>In báo cáo</button>
@@ -472,9 +466,10 @@ h1, h2, h3 { letter-spacing: normal; }
 
     <dl class="source-map">
       <div><dt>Chiến lược kiểm thử hệ thống</dt><dd><a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/strategy.md"><code>strategy.md</code></a></dd></div>
-      <div><dt>Kịch bản tích hợp API (Application Programming Interface)</dt><dd><a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/integration-tests.md"><code>integration-tests.md</code></a></dd></div>
+      <div><dt>Kịch bản kiểm thử tích hợp giao diện lập trình ứng dụng (API)</dt><dd><a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/integration-tests.md"><code>integration-tests.md</code></a></dd></div>
       <div><dt>Danh mục và kết quả của từng ca</dt><dd><a href="https://docs.google.com/spreadsheets/d/1B3N5tuaJYXFwSwDLFFViMFJijd8BL5mMtCe3NI54WKE/edit?gid=1105#gid=1105">Google Sheets · tab Test case</a></dd></div>
     </dl>
+<p>Mục 2.1 chọn 35 ca cốt lõi. Mục 2.2 trình bày dữ liệu, thao tác và kết quả của 10 ca.</p>
 <h3>Quy ước</h3>
 <ul><li><code>TC-xx</code> là mã ca trên tab Test case. <code>IT-xx</code> là mã kịch bản tích hợp liên phân hệ ở mục 7 của <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/testing/strategy.md">chiến lược kiểm thử</a>. <code>API-IT-xx</code> là mã kịch bản chạy trong <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/backend/tests/integration/api.test.ts">bộ kiểm thử tích hợp API</a>.</li><li>Mã Use Case <code>Uxxx</code> và mã User Story <code>US-xx</code> lấy theo <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/docs/traceability-matrix.md">ma trận truy vết yêu cầu</a>. Tên các phân hệ <code>TV1</code> đến <code>TV5</code> nằm ở Bảng 2.1. Các mã quy định nghiệp vụ <code>BR-01</code> đến <code>BR-08</code> nằm ở Bảng 2.2 và được giải thích trong <a href="https://github.com/NMCNPM-StudySync/StudySync/blob/main/README.md#quy-định-nghiệp-vụ">quy định nghiệp vụ của nhóm</a>.</li><li>Giờ trong báo cáo dùng giờ Việt Nam (UTC+7), trừ các mốc được ghi rõ theo UTC. API nhận chuỗi ISO 8601 có hậu tố <code>Z</code>, có thể bỏ phần mili giây. Phản hồi có ba chữ số mili giây (BR-07).</li></ul>
 <div class="table-wrap" role="region" aria-labelledby="doi-chieu-ma"><table><caption id="doi-chieu-ma">Đối chiếu mã kịch bản và mã ca</caption><thead><tr><th scope="col"><strong>Kịch bản trong kế hoạch</strong></th><th scope="col"><strong>Mã trong repo</strong></th><th scope="col"><strong>Mã ca trên Sheets</strong></th></tr></thead><tbody>
@@ -570,9 +565,9 @@ h1, h2, h3 { letter-spacing: normal; }
       </div>
 <p class="provenance">Bằng chứng sau mốc khóa: <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/208#issuecomment-7613885034">Log kiểm thử tích hợp v0.2.0 (Issue #208)</a> ghi 50/50 ca Đạt trên PostgreSQL cục bộ tại <code>427b3d4</code>. Issue cũng xác nhận triển khai trên Render và Vercel, migration trên Supabase và kiểm tra nhanh tài khoản đã đăng nhập trên Staging. <a href="https://github.com/NMCNPM-StudySync/StudySync/issues/255">Đợt hồi quy v0.3 (Issue #255)</a> còn mở.</p>
 <p class="provenance"><strong>Cập nhật ngày 12/12/2026.</strong> Sau khi chạy TC-56 ngày 12/12/2026: 190/193 ca Đạt (98,4%), 190/190 trong phạm vi (100%), 3 ca Hoãn, 0 Không đạt và 0 Chưa chạy. TV5 đạt 11/11, mức Low đạt 3/3, BR-08 đạt 39/39 và danh sách cốt lõi đạt 35/35. Các bảng khóa giữ mốc 09/12/2026.</p>
-<figure class="test-diagram"><figcaption>Mốc và môi trường kiểm thử</figcaption><ol><li><strong>Staging v0.1</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/issues/149">Biên bản nghiệm thu v0.1</a></span></li><li><strong>07/12/2026 · Cục bộ</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">Playwright 2/2</a>, Chrome và PostgreSQL 16.</span></li><li><strong>09/12/2026 · Chốt M5</strong><span>Hợp nhất tại <a href="https://github.com/NMCNPM-StudySync/StudySync/commit/b638f50"><code>b638f50</code></a>. Bộ tích hợp tại mốc khóa đạt 44/44.</span></li><li><strong>Sau mốc khóa · v0.2</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/issues/208#issuecomment-7613885034">Tích hợp 50/50</a> trên PostgreSQL cục bộ tại <code>427b3d4</code>.</span></li></ol></figure>
+<figure class="test-diagram"><figcaption>Mốc và môi trường kiểm thử</figcaption><ol><li><strong>Staging v0.1</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/issues/149">Biên bản nghiệm thu v0.1</a></span></li><li><strong>07/12/2026 · Cục bộ</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">Playwright 2/2</a>, Chrome và PostgreSQL 16.</span></li><li><strong>09/12/2026 · Chốt M5</strong><span>Hợp nhất tại <a href="https://github.com/NMCNPM-StudySync/StudySync/commit/b638f50"><code>b638f50</code></a>. Bộ tích hợp tại mốc khóa đạt 44/44.</span></li><li><strong>Sau mốc khóa · v0.2</strong><span><a href="https://github.com/NMCNPM-StudySync/StudySync/issues/208#issuecomment-7613885034">Tích hợp 50/50</a> trên PostgreSQL cục bộ tại <code>427b3d4</code>.</span></li><li><strong>12/12/2026 · Staging</strong><span>TC-56 đạt 5/5 loại tên trên Chromium. Kết quả bổ sung đạt 190/193 ca.</span></li></ol></figure>
       <div class="exception-pair">
-        <div><h4>Kết quả TC-56</h4><strong>TC-56 · TV5 · Low</strong><p>Tại mốc khóa, ca đã đạt RTL. Lượt soát trên Chromium ngày 12/12/2026 đạt cả 5 loại tên.</p></div>
+        <div><h4>Kết quả TC-56</h4><strong>TC-56 · TV5 · Low</strong><p>Tại mốc khóa 09/12, TC-56 đã đạt RTL. M5 còn thiếu một ca để đạt mục tiêu 190/193 theo <a href="https://docs.google.com/document/d/1kl_f5gEf9lRu0ip4TJPgNG_2rDsR3oLzR4ZwU4zF7qw/edit?tab=t.zfppaeufi8h9">Biên bản Buổi 7</a>. Lượt soát trên Chromium ngày 12/12/2026 đạt cả 5 loại tên.</p></div>
         <div><h4>Ca hoãn theo phạm vi</h4><strong>US-16 · Could</strong><p><code>TC-06</code>, <code>TC-28</code>, <code>TC-83</code>.</p></div>
       </div>
       <div class="band-row">
@@ -632,7 +627,7 @@ h1, h2, h3 { letter-spacing: normal; }
       <p class="matrix-note" id="bảng-2-2-ghi-chu">Ở sáu cột nhãn kiểm thử, ô sáng hơn biểu thị nhiều lượt phủ hơn trong cùng cột.</p>
       <div class="table-wrap wide" role="region" aria-labelledby="bảng-2-2">
         <table>
-          <caption id="bảng-2-2">Bảng 2.2: Độ phủ theo quy định nghiệp vụ và nhãn kiểm thử trong danh mục 193 test case</caption>
+          <caption id="bảng-2-2">Bảng 2.2: Độ phủ theo quy định nghiệp vụ và nhãn kiểm thử trong danh mục 193 test case (chốt ngày 09/12/2026)</caption>
           <thead><tr><th scope="col">Nhóm quy định</th><th scope="col" class="matrix-label number-heading">Unit -<br> Vitest</th><th scope="col" class="matrix-label number-heading">UI -<br> RTL</th><th scope="col" class="matrix-label number-heading">API -<br> Supertest</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Unit</th><th scope="col" class="matrix-label number-heading">Scenario -<br> API</th><th scope="col" class="matrix-label number-heading">Scenario -<br> Playwright</th><th scope="col" class="matrix-label number-heading">Tổng lượt phủ</th><th scope="col" class="matrix-label">Kết quả thực thi</th></tr></thead><tbody>
           <tr><th scope="row">BR-01 (Xếp khung học tự động tránh sự kiện cố định)</th><td class="number measure" style="--shade:0.081">9</td><td class="number measure" style="--shade:0.076">1</td><td class="number measure" style="--shade:0.080">7</td><td class="number measure" style="--shade:0.156">4</td><td class="number measure" style="--shade:0.116">4</td><td class="number measure" style="--shade:0.156">1</td><td class="number">26</td><td>26/26 Đạt (100,0%)</td></tr>
 <tr><th scope="row">BR-02 (Bảo mật lịch cá nhân của nhóm)</th><td class="number measure" style="--shade:0.051">3</td><td class="number measure" style="--shade:0.076">1</td><td class="number measure" style="--shade:0.080">7</td><td class="number" style="--shade:0.036">0</td><td class="number measure" style="--shade:0.156">6</td><td class="number measure" style="--shade:0.156">1</td><td class="number">18</td><td>18/18 Đạt (100,0%)</td></tr>
@@ -717,7 +712,7 @@ h1, h2, h3 { letter-spacing: normal; }
       <p class="no-results" hidden>Không tìm thấy test case. Thử bỏ bớt từ khóa.</p>
 <h3 id="22-đặc-tả-các-test-case">2.2 Đặc tả các test case</h3>
 
-    <div class="case-preface"><p>Hai đặc tả cho mỗi phân hệ, gồm cả hai luồng demo chạy bằng Playwright.</p></div>
+    <div class="case-preface"><p>Mười đặc tả bao quát cả 5 phân hệ và 8 quy định nghiệp vụ. Hai ca demo chạy bằng Playwright.</p></div>
 
 <details class="case" id="221-test-case-1">
           <summary><span class="case-index">2.2.1 Test case 1</span><span class="case-key">TC-147 <span>TV1</span><b>Vòng đời tài khoản và nhóm</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
@@ -806,7 +801,7 @@ h1, h2, h3 { letter-spacing: normal; }
         <figure class="test-diagram"><figcaption>Một thời điểm ở hai múi giờ</figcaption><ol><li><strong>Chủ Nhật theo UTC</strong><span>01/11/2026, 23:30Z</span></li><li><strong>Thứ Hai theo giờ Việt Nam</strong><span>02/11/2026, 06:30 (UTC+7)</span></li></ol></figure>
 </details>
 <details class="case" id="225-test-case-5">
-          <summary><span class="case-index">2.2.5 Test case 5</span><span class="case-key">TC-143 <span>TV3</span><b>Xếp lịch với sự kiện cố định</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          <summary><span class="case-index">2.2.5 Test case 5</span><span class="case-key">TC-143 <span>TV2</span><b>Xếp lịch với sự kiện cố định</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
       <div class="table-wrap" role="region" aria-labelledby="bảng-2-9">
@@ -870,7 +865,7 @@ h1, h2, h3 { letter-spacing: normal; }
         <figure class="test-diagram"><figcaption>TC-159 · Từ tìm giờ đến xác nhận</figcaption><ol><li><strong>Nạp lịch</strong><span>5 tài khoản nạp .ics.</span></li><li><strong>Tìm giờ rảnh</strong><span>Khung đầu tiên có 5/5 người rảnh.</span></li><li><strong>Gửi và nhận lời mời</strong><span>Gửi 4 lời mời, thành viên A xác nhận.</span></li><li><strong>Mở lại trang họp</strong><span>Trưởng nhóm thấy 2 đã xác nhận, 3 chờ phản hồi.</span></li></ol><p><a href="https://github.com/NMCNPM-StudySync/StudySync/pull/263">Nguồn kiểm thử Playwright</a></p></figure>
 </details>
 <details class="case" id="228-test-case-8">
-          <summary><span class="case-index">2.2.8 Test case 8</span><span class="case-key">TC-160 <span>TV4</span><b>Báo lỡ buổi học và chọn khung giờ bù</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
+          <summary><span class="case-index">2.2.8 Test case 8</span><span class="case-key">TC-160 <span>TV3</span><b>Báo lỡ buổi học và chọn khung giờ bù</b></span><span class="case-result">Passed</span><span class="chevron" aria-hidden="true"></span></summary>
           
       
       <div class="table-wrap" role="region" aria-labelledby="bảng-2-12">
@@ -927,7 +922,7 @@ h1, h2, h3 { letter-spacing: normal; }
 <tr><th scope="row"><strong>Expected Output</strong></th><td>Các phần tử hiển thị tên có thuộc tính cắt bớt (<code>truncate</code>, <code>line-clamp-2</code>, <code>line-clamp-3</code> hoặc <code>text-overflow: ellipsis</code>). Khi mở trình duyệt và để tên tràn khung, tên hiển thị có dấu <code>&quot;...&quot;</code>. Dữ liệu trong state hoặc props giữ đủ 100 hoặc 200 ký tự. Mức lỗi nếu không đạt: Low.</td></tr>
 <tr><th scope="row"><strong>Test steps</strong></th><td><ol class="steps"><li>Hiển thị thẻ nhóm, hồ sơ, sự kiện cố định, việc cần làm và thẻ Kanban với tên đủ 100 hoặc 200 ký tự.</li><li>Kiểm tra lớp CSS cắt bớt trên các phần tử hiển thị.</li><li>Kiểm tra dữ liệu gốc không bị cắt ngắn.</li><li>Mở giao diện trực tiếp trên trình duyệt để xác nhận dấu <code>&quot;...&quot;</code> hiển thị đúng.</li></ol></td></tr>
 <tr><th scope="row"><strong>Actual Output</strong></th><td><p>Phần RTL (jsdom) đạt ngày 07/12/2026 theo <a href="https://github.com/NMCNPM-StudySync/StudySync/pull/248">kiểm thử giao diện tên dài và Kanban (PR #248)</a>, hợp nhất ngày 08/12/2026 tại <a href="https://github.com/NMCNPM-StudySync/StudySync/commit/2d94ac4"><code>2d94ac4</code></a>. Các tệp gồm <code>Br08FormsAndTruncation.test.tsx</code>, <code>CalendarPage.test.tsx</code> và <code>KanbanPage.test.tsx</code> (ca <code>TC-KB-16</code>). Bộ Frontend chạy lại ngày 08/12/2026 đạt 433/433 trên 30 tệp.</p>
-<p>RTL tìm thấy lớp cắt bớt (<code>truncate</code>, <code>line-clamp-2</code>, <code>line-clamp-3</code>) và xác nhận chuỗi gốc còn đủ độ dài. Ca kiểm tra tên nhóm và hồ sơ ở mốc 100 ký tự, tên sự kiện cố định, việc cần làm và thẻ Kanban ở mốc 200 ký tự. Các điểm kiểm tra gồm <code>Header</code>, <code>GroupsPage</code>, <code>GroupDetailPanel</code>, <code>KanbanHeader</code>, <code>CalendarSidebar</code>, <code>WeekGridView</code>, <code>KanbanCardItem</code> và thông báo.</p>
+<p>RTL kiểm tra lớp <code>truncate</code> và chuỗi gốc ở tên nhóm, hồ sơ và thẻ Kanban. Các thành phần được kiểm gồm <code>Header</code>, <code>ProfilePage</code>, <code>GroupsPage</code>, <code>GroupDetailPanel</code>, <code>KanbanHeader</code> và <code>KanbanCardItem</code>. Với tên sự kiện cố định và việc cần làm, <code>WeekGridView</code> phải giữ nguyên chuỗi và có lớp <code>truncate</code> hoặc <code>line-clamp-2</code>. <code>CalendarPage.test.tsx</code> có các phép kiểm riêng cho lớp <code>line-clamp-2</code> của thông báo.</p>
 <p>Ngày 12/12/2026, soát trực quan trên StudySync Staging bằng Chromium 158 trên Windows (khung nhìn 1.440 × 900 px), dùng tài khoản và dữ liệu giả. Dấu ba chấm xuất hiện khi tên tràn khung ở cả 5 loại. Sau khi mở lại hồ sơ hoặc tải lại trang, chuỗi gốc còn nguyên 100 ký tự với tên nhóm và hồ sơ, 200 ký tự với tên sự kiện cố định, việc cần làm và thẻ Kanban.</p></td></tr>
 <tr><th scope="row"><strong>Result</strong></th><td>Passed</td></tr>
           </tbody>
