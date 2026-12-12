@@ -192,7 +192,7 @@ Cơ chế phân quyền và phối hợp quản trị thực tế giữa hai th�
 - Dự án CSDL Supabase gói miễn phí sẽ tự động bị tạm dừng (Paused) nếu không có truy vấn trong 7 ngày liên tiếp.
 - Hệ thống áp dụng 2 tầng bảo vệ:
   1. *Tầng ứng dụng:* Endpoint `/health` gửi truy vấn `SELECT 1` mỗi khi được gọi.
-  2. *Tầng tự động hóa:* Workflow GitHub Actions [.github/workflows/db-keepalive.yml](../.github/workflows/db-keepalive.yml) được cấu hình chạy tự động định kỳ vào 04:00 UTC các ngày Thứ Hai, Thứ Tư, Thứ Sáu và Chủ Nhật để ping CSDL, bảo đảm CSDL luôn duy trì trạng thái hoạt động liên tục suốt học kỳ.
+  2. *Tầng tự động hóa:* Workflow GitHub Actions **Supabase Database Keepalive** ([.github/workflows/db-keepalive.yml](../.github/workflows/db-keepalive.yml)) được cấu hình chạy tự động định kỳ vào 04:00 UTC các ngày Thứ Hai, Thứ Tư, Thứ Sáu và Chủ Nhật để ping CSDL, bảo đảm CSDL luôn duy trì trạng thái hoạt động liên tục suốt học kỳ.
 
 ---
 

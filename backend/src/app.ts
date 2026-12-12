@@ -16,6 +16,7 @@ export type AppOptions = ApiRouterOptions & {
 
 export function createApp(options?: AppOptions) {
   const app = express();
+  app.disable('x-powered-by');
 
   // Render terminates TLS and forwards one proxy hop; Express uses this IP for rate limiting.
   app.set('trust proxy', 1);
@@ -26,17 +27,14 @@ export function createApp(options?: AppOptions) {
 
   app.use(express.json());
 
-  app.use(
+  app.post(
     '/api/auth/login',
     createRateLimitMiddleware(options?.authRateLimit?.login ?? { windowMs: 15 * 60_000, max: 10 }),
   );
-  app.use(
+  app.post(
     '/api/auth/register',
     createRateLimitMiddleware(
-      options?.authRateLimit?.register ?? {
-        windowMs: 60 * 60_000,
-        max: 5,
-      },
+      options?.authRateLimit?.register ?? { windowMs: 60 * 60_000, max: 5 },
     ),
   );
 

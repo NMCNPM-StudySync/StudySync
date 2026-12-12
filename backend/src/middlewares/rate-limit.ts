@@ -17,6 +17,7 @@ export function createRateLimitMiddleware(options: RateLimitOptions): RequestHan
     let entry = hits.get(key);
 
     if (!entry || now - entry.startedAt >= windowMs) {
+      if (entry) hits.delete(key);
       if (!entry && hits.size >= maxKeys) {
         for (const [candidate, value] of hits) {
           if (now - value.startedAt >= windowMs) hits.delete(candidate);
@@ -39,7 +40,7 @@ export function createRateLimitMiddleware(options: RateLimitOptions): RequestHan
       res.status(429).json({
         error: {
           code: 'RATE_LIMITED',
-          message: 'Too many requests. Please try again later.',
+          message: 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.',
         },
       });
       return;
