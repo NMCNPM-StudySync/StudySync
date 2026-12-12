@@ -95,7 +95,7 @@ function SummaryCell({
 }) {
   return (
     // Cùng cỡ chữ với dải thông tin trang Thống kê (StatsHeader) để các trang thống nhất
-    <div className="flex flex-col justify-center px-3 py-1">
+    <div className="flex flex-col justify-center">
       {breadcrumb && (
         <p className="mb-0.5 text-xs font-semibold text-brand-primary">{breadcrumb}</p>
       )}
@@ -400,7 +400,7 @@ export function SchedulerPage() {
       </div>
 
       {/* Dải tóm tắt */}
-      <dl className="grid grid-cols-1 gap-y-3 divide-brand-borderDefault/60 rounded-xl border border-brand-borderDefault bg-gradient-to-r from-brand-surface via-brand-bg to-brand-surfaceCard p-4 text-xs shadow-sm sm:grid-cols-2 lg:grid-cols-4 lg:gap-y-0 lg:divide-x">
+      <dl className="summary-grid rounded-xl border border-brand-borderDefault bg-gradient-to-r from-brand-surface via-brand-bg to-brand-surfaceCard p-2 text-xs shadow-sm sm:p-3">
         <SummaryCell
           breadcrumb={`Xếp lịch / Tuần ${weekNumber}`}
           label="Thời gian"

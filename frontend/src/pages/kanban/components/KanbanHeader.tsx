@@ -93,9 +93,9 @@ export function KanbanHeader({
       </div>
 
       {/* Khung tóm tắt thông tin theo chuẩn thiết kế Figma Node 16:2 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-xl border border-brand-borderDefault bg-gradient-to-r from-brand-surface/70 via-brand-bg to-white shadow-sm text-xs">
+      <div className="summary-grid p-2 sm:p-3 rounded-xl border border-brand-borderDefault bg-gradient-to-r from-brand-surface/70 via-brand-bg to-white shadow-sm text-xs">
         {/* Cột 1: Luồng công việc */}
-        <div className="flex min-w-0 flex-col gap-0.5 border-r border-brand-borderDefault/50 pr-3">
+        <div className="flex flex-col gap-0.5">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Luồng công việc
           </span>
@@ -104,7 +104,7 @@ export function KanbanHeader({
         </div>
 
         {/* Cột 2: Đội ngũ */}
-        <div className="flex min-w-0 flex-col gap-0.5 lg:border-r lg:border-brand-borderDefault/50 lg:pr-3">
+        <div className="flex flex-col gap-0.5">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Đội ngũ
           </span>
@@ -119,7 +119,7 @@ export function KanbanHeader({
         </div>
 
         {/* Cột 3: Công việc */}
-        <div className="flex min-w-0 flex-col gap-0.5 border-r border-brand-borderDefault/50 pr-3">
+        <div className="flex flex-col gap-0.5">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Công việc
           </span>
@@ -133,7 +133,7 @@ export function KanbanHeader({
         </div>
 
         {/* Cột 4: Thông tin trên thẻ */}
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex flex-col gap-0.5">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Thông tin trên thẻ
           </span>

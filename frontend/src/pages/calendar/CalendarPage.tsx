@@ -478,7 +478,7 @@ export function CalendarPage() {
       {/* Thanh tóm tắt tổng quan tuần */}
       {schedule && !isLoading && (
         <div className="rounded-2xl border border-brand-borderDefault/85 bg-gradient-to-r from-brand-bg via-brand-bg/70 to-brand-surfaceCard p-4 sm:p-5 shadow-prototype">
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:divide-x lg:divide-brand-borderDefault/60">
+          <div className="summary-grid">
             <div className="space-y-0.5">
               <div className="text-xs font-semibold">
                 <span className="text-brand-primary">Lịch</span>{' '}
@@ -494,7 +494,7 @@ export function CalendarPage() {
               <div className="text-xs text-brand-slate">{weekRangeLabel}</div>
             </div>
 
-            <div className="space-y-0.5 lg:pl-5">
+            <div className="space-y-0.5">
               <div className="text-xs font-bold uppercase tracking-wider text-brand-primary">
                 LỊCH CỐ ĐỊNH
               </div>
@@ -508,7 +508,7 @@ export function CalendarPage() {
               </div>
             </div>
 
-            <div className="space-y-0.5 lg:pl-5">
+            <div className="space-y-0.5">
               <div className="text-xs font-bold uppercase tracking-wider text-brand-primary">
                 CẦN LÀM
               </div>
@@ -518,7 +518,7 @@ export function CalendarPage() {
               <div className="text-xs text-brand-slate">đang theo dõi</div>
             </div>
 
-            <div className="space-y-0.5 lg:pl-5">
+            <div className="space-y-0.5">
               <div className="text-xs font-bold uppercase tracking-wider text-brand-primary">
                 THỜI GIAN HỌC
               </div>
