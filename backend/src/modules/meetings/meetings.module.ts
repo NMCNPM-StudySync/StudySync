@@ -68,6 +68,9 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
         db,
         runTransaction,
         clock,
+        onInvitationDeclined: async (userId, proposalId, client) => {
+          await notifications.clearUnreadMeetingReminders(userId, proposalId, client);
+        },
       }),
       permissions: new MeetingPermissionService({ membership, groups, db }),
       reminders,

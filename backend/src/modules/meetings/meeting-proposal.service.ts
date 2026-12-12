@@ -114,6 +114,7 @@ export interface MeetingProposalServiceDeps {
   db: Queryable;
   runTransaction: TransactionRunner;
   clock: Clock;
+  onInvitationDeclined?: (userId: string, proposalId: string, db: Queryable) => Promise<void>;
 }
 
 const iso = (date: Date | null): string | null => (date ? date.toISOString() : null);
@@ -378,6 +379,9 @@ export class MeetingProposalService {
 
       invitation.respond(response, now);
       await invitations.updateResponse(invitation, client);
+      if (response === 'declined' && this.deps.onInvitationDeclined) {
+        await this.deps.onInvitationDeclined(userId, invitation.meetingProposalId, client);
+      }
       return {
         invitationId: invitation.id,
         proposalId: invitation.meetingProposalId,

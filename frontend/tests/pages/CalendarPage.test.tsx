@@ -13,6 +13,7 @@ import {
   getWeekDaysInVietnam,
   shiftWeekStartIso,
 } from '../../src/utils/calendar-layout';
+import { notifyScheduleUpdated } from '../../src/utils/schedule-sync';
 
 function createSampleSchedule(weekStartIso: string): WeekScheduleData {
   const startMs = new Date(weekStartIso).getTime();
@@ -1757,6 +1758,147 @@ describe('CalendarPage', () => {
     });
     expect(capturedPatchBody).toMatchObject({
       durationMinutes: 60,
+    });
+  });
+
+  it('tự động đồng bộ lịch tuần tức thì không cần tải lại trang khi có phản hồi lời mời họp (Issue #252)', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const initialSchedule = createSampleSchedule(currentWeekStart);
+    const startMs = new Date(currentWeekStart).getTime();
+    const updatedSchedule: WeekScheduleData = {
+      ...initialSchedule,
+      meetings: [
+        {
+          id: 'meeting-sync-1',
+          groupId: 'group-sync-1',
+          groupName: 'Nhóm Đồ Án 04',
+          organizerDisplayName: 'Trung Kiên',
+          title: 'Họp đồng bộ TV4 trước đóng băng',
+          startsAt: new Date(startMs + 2 * 86400 * 1000 + 10 * 3600 * 1000).toISOString(),
+          endsAt: new Date(startMs + 2 * 86400 * 1000 + 11 * 3600 * 1000).toISOString(),
+          location: 'Google Meet',
+          notes: null,
+          role: 'attendee',
+          hasOverlap: false,
+        },
+      ],
+    };
+
+    let fetchCount = 0;
+    globalThis.fetch = vi.fn().mockImplementation(() => {
+      fetchCount += 1;
+      const payload = fetchCount === 1 ? initialSchedule : updatedSchedule;
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: payload }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Nhập môn Công nghệ phần mềm').length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.queryByText('Họp đồng bộ TV4 trước đóng băng')).not.toBeInTheDocument();
+
+    // Khi người dùng chấp nhận lời mời họp ở module TV4 -> lịch tuần tự cập nhật âm thầm không nháy skeleton
+    notifyScheduleUpdated({
+      reason: 'meeting-response',
+      groupId: 'group-sync-1',
+      proposalId: 'meeting-sync-1',
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Họp đồng bộ TV4 trước đóng băng').length).toBeGreaterThanOrEqual(
+        1,
+      );
+    });
+    expect(fetchCount).toBe(2);
+    expect(screen.getByText(/1 cuộc họp nhóm/i)).toBeInTheDocument();
+  });
+
+  it('không bị kẹt skeleton khi sự kiện đồng bộ chen ngang lúc lượt tải đầu đang pending (PR #269 review)', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const initialSchedule = createSampleSchedule(currentWeekStart);
+    const startMs = new Date(currentWeekStart).getTime();
+    const syncedSchedule: WeekScheduleData = {
+      ...initialSchedule,
+      meetings: [
+        {
+          id: 'meeting-preempt-1',
+          groupId: 'group-sync-1',
+          groupName: 'Nhóm Đồ Án 04',
+          organizerDisplayName: 'Trung Kiên',
+          title: 'Họp chen ngang lượt tải đầu',
+          startsAt: new Date(startMs + 2 * 86400 * 1000 + 10 * 3600 * 1000).toISOString(),
+          endsAt: new Date(startMs + 2 * 86400 * 1000 + 11 * 3600 * 1000).toISOString(),
+          location: 'Google Meet',
+          notes: null,
+          role: 'attendee',
+          hasOverlap: false,
+        },
+      ],
+    };
+
+    let resolveFirst: (res: Response) => void = () => {};
+    let resolveSecond: (res: Response) => void = () => {};
+    let callIdx = 0;
+
+    globalThis.fetch = vi.fn().mockImplementation(() => {
+      callIdx += 1;
+      if (callIdx === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return new Promise<Response>((resolve) => {
+        resolveSecond = resolve;
+      });
+    });
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    // Lượt tải đầu đang pending -> hiển thị skeleton
+    expect(screen.getByRole('status', { name: 'Đang tải dữ liệu lịch tuần' })).toBeInTheDocument();
+
+    // Sự kiện đồng bộ chen ngang làm tăng requestSeqRef
+    notifyScheduleUpdated({
+      reason: 'meeting-response',
+      groupId: 'group-sync-1',
+      proposalId: 'meeting-preempt-1',
+    });
+
+    // Lượt đầu xong nhưng bị bỏ qua vì đã có requestSeq mới hơn
+    resolveFirst(
+      new Response(JSON.stringify({ data: initialSchedule }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    // Lượt chen ngang xong -> phải tắt skeleton và hiển thị lịch mới nhất
+    resolveSecond(
+      new Response(JSON.stringify({ data: syncedSchedule }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('status', { name: 'Đang tải dữ liệu lịch tuần' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getAllByText('Họp chen ngang lượt tải đầu').length).toBeGreaterThanOrEqual(1);
     });
   });
 });

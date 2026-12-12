@@ -7,6 +7,7 @@ import { MeetingsPage } from '../../src/pages/meetings/MeetingsPage';
 import { ApiError } from '../../src/services/apiClient';
 import { meetingsApi } from '../../src/services/meetingsApi';
 import type { GroupDetail, ProposalDetail, ProposalListItem } from '../../src/types/meetings';
+import { subscribeScheduleUpdated } from '../../src/utils/schedule-sync';
 
 vi.mock('../../src/services/meetingsApi', () => ({
   meetingsApi: {
@@ -864,6 +865,10 @@ describe('MeetingsPage (TV4)', () => {
     expect(
       screen.getByText(/Đã xác nhận tham gia buổi họp và tự động hiển thị trên lịch tuần cá nhân/i),
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem lịch tuần' })).toHaveAttribute(
+      'href',
+      '/calendar',
+    );
   });
 
   it('hiển thị nút Từ chối trực tiếp trong tab Lời mời chờ phản hồi và cập nhật badge Đã từ chối', async () => {
@@ -1015,5 +1020,177 @@ describe('MeetingsPage (TV4)', () => {
     expect(container.textContent).not.toContain(privateLocation);
     expect(screen.queryByText(privateEventTitle)).not.toBeInTheDocument();
     expect(screen.queryByText(privateLocation)).not.toBeInTheDocument();
+    // Không hiển thị mã quy tắc nội bộ (BR-xx) trên giao diện người dùng cuối
+    expect(container.textContent).not.toMatch(/BR-0[1-8]/);
+    expect(screen.getByText('Lịch đang được so sánh ẩn danh')).toBeInTheDocument();
+  });
+
+  it('phát sự kiện đồng bộ lịch tuần khi phản hồi lời mời, hiện liên kết Xem lịch tuần và giữ trạng thái nếu tải lại danh sách lỗi (Issue #252)', async () => {
+    const syncEvents: Array<{ reason: string; groupId?: string; proposalId?: string }> = [];
+    const unsubscribe = subscribeScheduleUpdated((event) => {
+      syncEvents.push({
+        reason: event.reason,
+        groupId: event.groupId,
+        proposalId: event.proposalId,
+      });
+    });
+
+    const pendingInvitation = {
+      invitationId: 'inv-sync-1',
+      proposalId: 'p-sync-1',
+      groupId: GROUP_ID,
+      groupName: sampleGroupDetail.name,
+      organizerDisplayName: 'Trung Kiên',
+      title: 'Họp đồng bộ lịch tuần',
+      startsAt: futureIso(2, 12),
+      endsAt: futureIso(2, 13),
+      location: 'Phòng C42',
+      status: 'pending' as const,
+      respondedAt: null,
+    };
+
+    mockedApi.getGroupDetail.mockResolvedValueOnce({
+      data: { ...sampleGroupDetail, myRole: 'member' },
+      warnings: [],
+    });
+    mockedApi.listMyMeetingInvitations
+      .mockResolvedValueOnce({ data: { invitations: [pendingInvitation] }, warnings: [] })
+      .mockRejectedValueOnce(new ApiError('Mất kết nối tạm thời', 503, 'SERVICE_UNAVAILABLE'));
+    mockedApi.respondMeetingInvitation.mockResolvedValueOnce({
+      data: {
+        invitationId: 'inv-sync-1',
+        proposalId: 'p-sync-1',
+        status: 'accepted',
+        respondedAt: new Date().toISOString(),
+      },
+      warnings: [],
+    });
+
+    try {
+      renderMeetingsPage(`/groups/${GROUP_ID}/meetings`, MEMBER_ID);
+
+      fireEvent.click(await screen.findByRole('tab', { name: /Lời mời chờ phản hồi \(1\)/i }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Chấp nhận' }));
+
+      await waitFor(() => {
+        expect(mockedApi.respondMeetingInvitation).toHaveBeenCalledWith(
+          GROUP_ID,
+          'p-sync-1',
+          'inv-sync-1',
+          'accepted',
+        );
+      });
+
+      // Đã phát tín hiệu đồng bộ cho lịch tuần và chuông thông báo
+      expect(syncEvents).toContainEqual({
+        reason: 'meeting-response',
+        groupId: GROUP_ID,
+        proposalId: 'p-sync-1',
+      });
+
+      // Dù reload danh sách sau đó bị lỗi, trạng thái optimistic vẫn chuyển về 0 chờ phản hồi
+      // và hiển thị thông báo rõ ràng rằng phản hồi đã được ghi nhận
+      expect(
+        await screen.findByRole('tab', { name: /Lời mời chờ phản hồi \(0\)/i }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText(
+          /Đã ghi nhận phản hồi, nhưng chưa tải lại được danh sách mới nhất/i,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Xem lịch tuần' })).toHaveAttribute(
+        'href',
+        '/calendar',
+      );
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('bấm Từ chối phát sự kiện đồng bộ lịch tuần và chỉ hiển thị trạng thái tải trên đúng nút được bấm (PR #269 review)', async () => {
+    const syncEvents: Array<{ reason: string; groupId?: string; proposalId?: string }> = [];
+    const unsubscribe = subscribeScheduleUpdated((event) => {
+      syncEvents.push({
+        reason: event.reason,
+        groupId: event.groupId,
+        proposalId: event.proposalId,
+      });
+    });
+
+    const pendingInvitation = {
+      invitationId: 'inv-decline-sync-1',
+      proposalId: 'p-decline-sync-1',
+      groupId: GROUP_ID,
+      groupName: sampleGroupDetail.name,
+      organizerDisplayName: 'Trung Kiên',
+      title: 'Họp kiểm tra spinner tách nút',
+      startsAt: futureIso(2, 12),
+      endsAt: futureIso(2, 13),
+      location: 'Phòng B2',
+      status: 'pending' as const,
+      respondedAt: null,
+    };
+
+    let resolveRespond: () => void = () => {};
+    mockedApi.getGroupDetail.mockResolvedValueOnce({
+      data: { ...sampleGroupDetail, myRole: 'member' },
+      warnings: [],
+    });
+    mockedApi.listMyMeetingInvitations
+      .mockResolvedValueOnce({ data: { invitations: [pendingInvitation] }, warnings: [] })
+      .mockResolvedValueOnce({
+        data: {
+          invitations: [
+            { ...pendingInvitation, status: 'declined', respondedAt: new Date().toISOString() },
+          ],
+        },
+        warnings: [],
+      });
+    mockedApi.respondMeetingInvitation.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRespond = () =>
+            resolve({
+              data: {
+                invitationId: 'inv-decline-sync-1',
+                proposalId: 'p-decline-sync-1',
+                status: 'declined',
+                respondedAt: new Date().toISOString(),
+              },
+              warnings: [],
+            });
+        }),
+    );
+
+    try {
+      renderMeetingsPage(`/groups/${GROUP_ID}/meetings`, MEMBER_ID);
+
+      fireEvent.click(await screen.findByRole('tab', { name: /Lời mời chờ phản hồi \(1\)/i }));
+      const acceptBtn = await screen.findByRole('button', { name: 'Chấp nhận' });
+      const declineBtn = screen.getByRole('button', { name: 'Từ chối' });
+
+      fireEvent.click(declineBtn);
+
+      // Trong lúc đang gửi: cả 2 nút đều disabled, chỉ nút Từ chối đang tải (aria-busy + spinner)
+      expect(acceptBtn).toBeDisabled();
+      expect(declineBtn).toBeDisabled();
+      expect(declineBtn).toHaveAttribute('aria-busy', 'true');
+      expect(acceptBtn).toHaveAttribute('aria-busy', 'false');
+      expect(declineBtn.querySelector('.animate-spin')).not.toBeNull();
+      expect(acceptBtn.querySelector('.animate-spin')).toBeNull();
+
+      resolveRespond();
+
+      await waitFor(() => {
+        expect(syncEvents).toContainEqual({
+          reason: 'meeting-response',
+          groupId: GROUP_ID,
+          proposalId: 'p-decline-sync-1',
+        });
+      });
+      expect(await screen.findByText('Đã từ chối lời mời họp.')).toBeInTheDocument();
+    } finally {
+      unsubscribe();
+    }
   });
 });

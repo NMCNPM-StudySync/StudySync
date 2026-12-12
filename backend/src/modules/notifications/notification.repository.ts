@@ -203,6 +203,22 @@ export class NotificationRepository extends BaseRepository<Notification> {
     });
   }
 
+  public async deleteUnreadMeetingNotifications(
+    userId: string,
+    proposalId: string,
+    db: Queryable,
+  ): Promise<number> {
+    const res = await db.query(
+      `DELETE FROM notifications
+        WHERE user_id = $1
+          AND source_type = 'meeting'
+          AND source_id = $2
+          AND is_read = false`,
+      [userId, proposalId],
+    );
+    return res.rowCount ?? 0;
+  }
+
   public async findUpcomingMeetingCandidates(
     now: Date,
     windowEnd: Date,
@@ -217,6 +233,25 @@ export class NotificationRepository extends BaseRepository<Notification> {
         WHERE mp.status IN ('open', 'confirmed')
           AND mp.starts_at > $1
           AND mp.starts_at <= $2
+          AND mp.created_at >= gm.joined_at
+          AND (
+            NOT EXISTS (
+              SELECT 1
+                FROM meeting_proposals mp_newer
+               WHERE mp_newer.group_id = mp.group_id
+                 AND mp_newer.created_at > mp.created_at
+            )
+            OR NOT EXISTS (
+              SELECT 1
+                FROM meeting_invitations mi_check
+                JOIN group_members gm_check
+                  ON gm_check.group_id = mp.group_id
+                 AND gm_check.user_id = mi_check.user_id
+               WHERE mi_check.meeting_proposal_id = mp.id
+                 AND mp.created_at >= gm_check.joined_at
+                 AND mi_check.status <> 'accepted'
+            )
+          )
        UNION
        SELECT mp.id, mi.user_id, mp.title, mp.starts_at, mp.location
          FROM meeting_proposals mp
@@ -229,7 +264,26 @@ export class NotificationRepository extends BaseRepository<Notification> {
         WHERE mp.status IN ('open', 'confirmed')
           AND mp.starts_at > $1
           AND mp.starts_at <= $2
-        ORDER BY starts_at ASC, id ASC`,
+          AND mp.created_at >= gm.joined_at
+          AND (
+            NOT EXISTS (
+              SELECT 1
+                FROM meeting_proposals mp_newer
+               WHERE mp_newer.group_id = mp.group_id
+                 AND mp_newer.created_at > mp.created_at
+            )
+            OR NOT EXISTS (
+              SELECT 1
+                FROM meeting_invitations mi_check
+                JOIN group_members gm_check
+                  ON gm_check.group_id = mp.group_id
+                 AND gm_check.user_id = mi_check.user_id
+               WHERE mi_check.meeting_proposal_id = mp.id
+                 AND mp.created_at >= gm_check.joined_at
+                 AND mi_check.status <> 'accepted'
+            )
+          )
+        ORDER BY starts_at ASC, id ASC, user_id ASC`,
       [now, windowEnd],
     );
     return res.rows.map((row) => {
