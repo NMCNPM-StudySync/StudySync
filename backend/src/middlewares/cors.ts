@@ -30,6 +30,13 @@ export function createCorsMiddleware(rawOrigins: string): RequestHandler {
       res.header('Access-Control-Allow-Credentials', 'true');
     }
 
+    if (allowAny || (origin && allowed.includes(origin))) {
+      res.header(
+        'Access-Control-Expose-Headers',
+        'Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset',
+      );
+    }
+
     if (req.method === 'OPTIONS') {
       res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       res.header(

@@ -5,6 +5,8 @@ export interface PoolConfigResult {
   connectionString: string;
   ssl?: { rejectUnauthorized: boolean };
   connectionTimeoutMillis?: number;
+  max?: number;
+  idleTimeoutMillis?: number;
 }
 
 export function createPoolConfig(databaseUrl: string): PoolConfigResult {
@@ -16,6 +18,8 @@ export function createPoolConfig(databaseUrl: string): PoolConfigResult {
       return {
         connectionString: databaseUrl,
         connectionTimeoutMillis: 5000,
+        max: 10,
+        idleTimeoutMillis: 30_000,
       };
     }
 
@@ -30,6 +34,8 @@ export function createPoolConfig(databaseUrl: string): PoolConfigResult {
       connectionString: parsed.toString(),
       ssl: { rejectUnauthorized: false },
       connectionTimeoutMillis: 5000,
+      max: 10,
+      idleTimeoutMillis: 30_000,
     };
   } catch {
     const isLocal = databaseUrl.includes('localhost') || databaseUrl.includes('127.0.0.1');
@@ -37,6 +43,8 @@ export function createPoolConfig(databaseUrl: string): PoolConfigResult {
       return {
         connectionString: databaseUrl,
         connectionTimeoutMillis: 5000,
+        max: 10,
+        idleTimeoutMillis: 30_000,
       };
     }
 
@@ -49,6 +57,8 @@ export function createPoolConfig(databaseUrl: string): PoolConfigResult {
       connectionString: cleanUrl,
       ssl: { rejectUnauthorized: false },
       connectionTimeoutMillis: 5000,
+      max: 10,
+      idleTimeoutMillis: 30_000,
     };
   }
 }

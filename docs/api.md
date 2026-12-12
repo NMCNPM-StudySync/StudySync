@@ -18,6 +18,12 @@
 | Quyền riêng tư (BR-02) | API dành cho nhóm chỉ trả trạng thái bận hoặc rảnh, không trả tên sự kiện |
 | Dạng phản hồi | Thành công bọc kết quả trong `data`; thành công nhưng có cảnh báo (BR-01, BR-04) thì thêm `warnings` ngang hàng với `data`; lỗi dùng `error`. Mỗi phản hồi chỉ có `data` hoặc `error` (trừ `GET /health`, xem mục "Dạng phản hồi thành công"), không bao giờ có cả hai; HTTP 204 (xóa thành công) không có nội dung. Chi tiết xem các mục bên dưới. |
 
+### Security headers và giới hạn xác thực
+
+Mọi response của backend, gồm response lỗi, có các header `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-XSS-Protection: 0`, `Permissions-Policy` và `Content-Security-Policy`. HTTPS được kết thúc tại reverse proxy của Render.
+
+`POST /api/auth/login` được giới hạn 10 request mỗi IP trong 15 phút; `POST /api/auth/register` được giới hạn 5 request mỗi IP trong 1 giờ. Khi vượt ngưỡng, API trả `429` với `{ "error": { "code": "RATE_LIMITED", "message": "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút." } }`, kèm `Retry-After` (giây) và `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. Bộ đếm hiện lưu trong bộ nhớ của từng tiến trình.
+
 ## Dạng phản hồi thành công
 
 > Trạng thái: **đã chốt** (Nhi, việc "Chốt quy ước chung của API", `#56`). Lý do: một số quy định nghiệp vụ (BR-01, BR-04) cho gọi thành công nhưng kèm cảnh báo, nên cần chỗ đặt cảnh báo tách khỏi các trường của đối tượng.
@@ -101,7 +107,7 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | 409 | CONFLICT | Khung giờ do hệ thống xếp trùng lịch cố định (BR-01) hoặc dữ liệu bị trùng; hai sự kiện cố định chồng nhau (nhập tay hoặc import) không trả lỗi này mà chỉ cảnh báo |
 | 413 | FILE_TOO_LARGE | File import (.ics, .csv, ảnh) vượt 5 MB, tính 1 MB = 1024 × 1024 byte (BR-05) |
 | 422 | FILE_INVALID | File import sai định dạng hoặc có dòng không hợp lệ (kể cả tên việc quá 200 ký tự, BR-08); trả kèm tối đa 20 dòng lỗi đầu tiên (BR-06); với .ics báo theo sự kiện kèm số dòng bắt đầu khối VEVENT; lỗi gồm thiếu tên hoặc giờ bắt đầu, giờ kết thúc không sau giờ bắt đầu, TZID không nhận ra được, tệp không có sự kiện nào; mỗi phần tử details có dạng `{line?, issue}`: `line` bỏ trống khi lỗi cấp tệp (tệp rỗng, không có sự kiện, sai định dạng, ảnh), còn lỗi trong một VEVENT vẫn có `line` là dòng bắt đầu khối |
-| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần trong thời gian ngắn (ví dụ yêu cầu đặt lại mật khẩu) |
+| 429 | RATE_LIMITED | Gửi yêu cầu đăng nhập, đăng ký hoặc đặt lại mật khẩu quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ, không lộ chi tiết kỹ thuật cho người dùng |
 
 ## Danh sách endpoint theo module (tổng quan, điền dần)
@@ -355,6 +361,7 @@ Quyền: công khai.
 | --- | --- | --- |
 | 400 | VALIDATION_ERROR | Họ tên rỗng, chỉ gồm khoảng trắng hoặc quá 100 ký tự; email sai định dạng; mật khẩu dưới 8 ký tự, quá 72 ký tự hoặc thiếu chữ cái hoặc chữ số |
 | 409 | CONFLICT | Email đã được dùng cho tài khoản khác |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ lỗi 400:
@@ -436,6 +443,7 @@ Quyền: công khai.
 | --- | --- | --- |
 | 400 | VALIDATION_ERROR | Thiếu email hoặc mật khẩu, hoặc email không đúng dạng chuỗi |
 | 401 | UNAUTHORIZED | Email không tồn tại hoặc mật khẩu sai. Thông báo giống nhau cho cả hai trường hợp |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ví dụ lỗi 401:
