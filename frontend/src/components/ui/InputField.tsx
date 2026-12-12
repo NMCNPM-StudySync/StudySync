@@ -99,7 +99,9 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function
             hasError
               ? 'border-brand-alertText focus:border-brand-alertText focus:ring-1 focus:ring-brand-alertText bg-brand-alert/10'
               : 'border-brand-borderDefault focus:border-brand-primary focus:ring-1 focus:ring-brand-primary',
-            disabled ? 'bg-gray-100 text-brand-muted cursor-not-allowed border-gray-200' : '',
+            disabled
+              ? 'bg-brand-bg/70 text-brand-muted cursor-not-allowed border-brand-borderDefault/70'
+              : '',
             className,
           ]
             .filter(Boolean)

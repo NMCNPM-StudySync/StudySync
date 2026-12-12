@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button } from '../../components/ui';
+import { Button, PageHeading } from '../../components/ui';
 import { ApiError } from '../../services/apiClient';
 import {
   getProposalConflictIssue,
@@ -95,7 +95,7 @@ function SummaryCell({
 }) {
   return (
     // Cùng cỡ chữ với dải thông tin trang Thống kê (StatsHeader) để các trang thống nhất
-    <div className="flex flex-col justify-center px-3 py-1">
+    <div className="flex flex-col justify-center">
       {breadcrumb && (
         <p className="mb-0.5 text-xs font-semibold text-brand-primary">{breadcrumb}</p>
       )}
@@ -349,9 +349,7 @@ export function SchedulerPage() {
     <div className="flex flex-col gap-6">
       {/* Tiêu đề và hành động chính */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="font-heading text-[30px] font-bold leading-tight tracking-tight text-brand-navy sm:text-[38px]">
-          Xếp lịch tự động
-        </h1>
+        <PageHeading>Xếp lịch tự động</PageHeading>
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex h-11 items-center rounded-lg border border-brand-borderDefault bg-white px-4 text-sm text-brand-navy shadow-sm">
             {STUDY_WINDOW_LABEL} · Cố định
@@ -402,7 +400,7 @@ export function SchedulerPage() {
       </div>
 
       {/* Dải tóm tắt */}
-      <dl className="grid grid-cols-1 gap-y-3 divide-brand-borderDefault/60 rounded-xl border border-brand-borderDefault bg-gradient-to-r from-brand-surface via-brand-bg to-brand-surfaceCard p-4 text-xs shadow-sm sm:grid-cols-2 lg:grid-cols-4 lg:gap-y-0 lg:divide-x">
+      <dl className="summary-grid rounded-xl border border-brand-borderDefault bg-gradient-to-r from-brand-surface via-brand-bg to-brand-surfaceCard p-2 text-xs shadow-sm sm:p-3">
         <SummaryCell
           breadcrumb={`Xếp lịch / Tuần ${weekNumber}`}
           label="Thời gian"
@@ -434,7 +432,7 @@ export function SchedulerPage() {
           <div
             role="tablist"
             aria-label="Danh sách khung giờ"
-            className="inline-flex w-fit gap-1 rounded-xl border border-brand-borderDefault bg-brand-surface/60 p-1"
+            className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-brand-borderDefault bg-brand-surface/60 p-1"
           >
             <button
               type="button"
@@ -527,9 +525,18 @@ export function SchedulerPage() {
           {activeTab === 'proposal' && (
             <>
               {proposing && phase.kind !== 'preview' && (
-                <p className="rounded-2xl border border-brand-borderDefault bg-white p-6 text-sm text-brand-muted">
-                  Đang tính khung giờ đề xuất...
-                </p>
+                <div
+                  role="status"
+                  className="space-y-3 rounded-2xl border border-brand-borderDefault bg-white p-5 sm:p-6"
+                >
+                  <p className="text-sm font-medium text-brand-muted">
+                    Đang tính khung giờ đề xuất...
+                  </p>
+                  <div className="space-y-2.5 animate-pulse" aria-hidden="true">
+                    <div className="h-20 rounded-xl bg-brand-surface/60" />
+                    <div className="h-20 rounded-xl bg-brand-surface/40" />
+                  </div>
+                </div>
               )}
 
               {!proposing && phase.kind === 'idle' && !tasksError && (

@@ -92,6 +92,10 @@ export const calendarApi = {
     return apiClient.post<CalendarTaskDto>('/tasks', payload);
   },
 
+  getTask(taskId: string): Promise<ApiResponse<CalendarTaskDto>> {
+    return apiClient.get<CalendarTaskDto>(`/tasks/${encodeURIComponent(taskId)}`);
+  },
+
   updateTask(taskId: string, payload: UpdateTaskPayload): Promise<ApiResponse<CalendarTaskDto>> {
     return apiClient.patch<CalendarTaskDto>(`/tasks/${taskId}`, payload);
   },

@@ -34,7 +34,7 @@ export function KanbanErrorState({
 
       <p className="text-sm text-brand-muted mb-6 max-w-md">{message}</p>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-3">
         <Button variant="primary" type="button" onClick={onRetry}>
           Thử lại
         </Button>

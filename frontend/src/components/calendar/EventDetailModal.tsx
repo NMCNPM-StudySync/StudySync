@@ -216,7 +216,7 @@ function RadioOptionCard({
       disabled={!interactive}
       onClick={interactive ? onSelect : undefined}
       className={[
-        'flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors text-left',
+        'flex min-w-0 items-center gap-1.5 sm:gap-2 rounded-xl border px-2 sm:px-3 py-2 text-xs font-semibold transition-colors text-left',
         selected
           ? 'border-brand-slate bg-brand-surface/75 text-brand-navy'
           : 'border-brand-borderDefault bg-brand-surfaceCard text-brand-slate',
@@ -225,14 +225,14 @@ function RadioOptionCard({
     >
       <span
         className={[
-          'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+          'flex h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 items-center justify-center rounded-full border',
           selected ? 'border-brand-primary' : 'border-brand-borderDefault',
         ].join(' ')}
         aria-hidden="true"
       >
-        {selected && <span className="h-2 w-2 rounded-full bg-brand-primary" />}
+        {selected && <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-brand-primary" />}
       </span>
-      <span className="truncate">{label}</span>
+      <span className="leading-tight">{label}</span>
     </button>
   );
 }
@@ -393,7 +393,7 @@ function TaskCenteredModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-detail-title"
@@ -404,7 +404,7 @@ function TaskCenteredModal({
         onClick={onClose}
       />
 
-      <div className="relative z-10 flex w-full max-w-[540px] max-h-[94vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
+      <div className="relative z-10 flex w-full max-w-[540px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[94vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-4 py-3.5 sm:px-6 sm:py-4">
           <div>
@@ -544,7 +544,7 @@ function TaskCenteredModal({
             <div className="text-xs font-bold text-brand-navy">
               Độ ưu tiên <span className="text-brand-alertText">*</span>
             </div>
-            <div className="grid grid-cols-1 min-[375px]:grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5 sm:gap-2.5">
               {PRIORITY_OPTIONS.map((opt) => (
                 <RadioOptionCard
                   key={opt.key}
@@ -562,7 +562,7 @@ function TaskCenteredModal({
             <div className="text-xs font-bold text-brand-navy">
               Độ khó <span className="text-brand-alertText">*</span>
             </div>
-            <div className="grid grid-cols-1 min-[375px]:grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5 sm:gap-2.5">
               {DIFFICULTY_OPTIONS.map((opt) => (
                 <RadioOptionCard
                   key={opt.key}
@@ -950,7 +950,7 @@ function FixedEventCenteredModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-detail-title"
@@ -961,7 +961,7 @@ function FixedEventCenteredModal({
         onClick={onClose}
       />
 
-      <div className="relative z-10 flex w-full max-w-[540px] max-h-[94vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
+      <div className="relative z-10 flex w-full max-w-[540px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[94vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-4 py-3.5 sm:px-6 sm:py-4">
           <div>
@@ -1384,7 +1384,7 @@ function GroupMeetingDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-detail-title"
@@ -1395,12 +1395,12 @@ function GroupMeetingDetailModal({
         onClick={onClose}
       />
 
-      <div className="relative z-10 flex w-full max-w-[500px] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
-        <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-5 py-4">
-          <div>
+      <div className="relative z-10 flex w-full max-w-[500px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
+        <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="min-w-0">
             <h2
               id="event-detail-title"
-              className="font-heading text-[17px] font-bold leading-snug text-brand-navy"
+              className="break-words font-heading text-[17px] font-bold leading-snug text-brand-navy"
             >
               Cuộc họp nhóm: {item.title}
             </h2>
@@ -1427,7 +1427,7 @@ function GroupMeetingDetailModal({
           </button>
         </div>
 
-        <div className="space-y-3 px-5 py-4 text-sm">
+        <div className="flex-1 overflow-y-auto space-y-3 px-4 py-4 sm:px-5 text-sm">
           <div className="rounded-xl bg-brand-bg/70 px-4 py-3 space-y-1">
             <p className="text-xs font-bold uppercase tracking-wide text-brand-muted">Thời gian</p>
             <p className="text-sm font-bold text-brand-primary">
@@ -1480,7 +1480,7 @@ function GroupMeetingDetailModal({
           </p>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-brand-borderDefault/60 bg-brand-bg/45 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-brand-borderDefault/60 bg-brand-bg/45 px-4 py-3.5 sm:px-5">
           {onOpenMeetingGroup && (
             <Button variant="primary" size="sm" onClick={() => onOpenMeetingGroup(info.groupId)}>
               Xem trong Họp nhóm

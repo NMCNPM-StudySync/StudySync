@@ -158,7 +158,9 @@ describe('MeetingsPage (TV4)', () => {
   it('hiển thị bản đồ nhiệt giờ rảnh, cảnh báo BR-02 và Empty State khi chưa có cuộc họp', async () => {
     renderMeetingsPage();
 
-    expect(await screen.findByText('TÌM GIỜ HỌP')).toBeInTheDocument();
+    // H1 luôn giữ cố định ngay từ lúc trang đang hiển thị skeleton tải dữ liệu
+    expect(screen.getByRole('heading', { level: 1, name: 'TÌM GIỜ HỌP' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Đang tải trang họp nhóm' })).toBeInTheDocument();
     const heatmap = await screen.findByRole('table', {
       name: /Bản đồ nhiệt giờ rảnh chung của nhóm/i,
     });

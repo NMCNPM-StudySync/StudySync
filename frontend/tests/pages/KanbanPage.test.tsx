@@ -354,6 +354,7 @@ describe('KanbanPage Integration Tests', () => {
       expect(screen.getByText('Bạn chưa tham gia nhóm học tập nào')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Đi đến trang Nhóm' })).toBeInTheDocument();
     });
+    expect(screen.queryByRole('button', { name: 'Tạo thẻ' })).not.toBeInTheDocument();
   });
 
   it('TC-KB-10: Modal không bị stale state khi đổi trạng thái thẻ qua lại nhiều lần', async () => {
@@ -444,10 +445,14 @@ describe('KanbanPage Integration Tests', () => {
     expect(screen.getByTestId('kanban-column-count-done')).toHaveTextContent('0');
     expect(screen.getByTestId('kanban-total-cards')).toHaveTextContent('3 thẻ');
 
-    // Lọc thẻ chưa giao qua dropdown
-    const assigneeSelect = screen.getByLabelText('Lọc theo người phụ trách');
+    // Lọc thẻ chưa giao qua menu thành viên U044 (1 điều khiển duy nhất)
+    expect(screen.getAllByLabelText('Lọc theo người phụ trách')).toHaveLength(1);
     await act(async () => {
-      fireEvent.change(assigneeSelect, { target: { value: 'unassigned' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Lọc theo người phụ trách' }));
+    });
+    const listbox = screen.getByRole('listbox', { name: 'Menu thành viên lọc thẻ' });
+    await act(async () => {
+      fireEvent.click(within(listbox).getByRole('option', { name: /Chưa giao cho ai/i }));
     });
 
     await waitFor(() => {
@@ -491,9 +496,11 @@ describe('KanbanPage Integration Tests', () => {
       expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
     });
 
-    const assigneeSelect = screen.getByLabelText('Lọc theo người phụ trách');
     await act(async () => {
-      fireEvent.change(assigneeSelect, { target: { value: 'user-003' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Lọc theo người phụ trách' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: /Đào Ngọc Hưng/i }));
     });
 
     await waitFor(() => {
@@ -503,7 +510,10 @@ describe('KanbanPage Integration Tests', () => {
     });
 
     await act(async () => {
-      fireEvent.change(assigneeSelect, { target: { value: 'unassigned' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Lọc theo người phụ trách' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: /Chưa giao cho ai/i }));
     });
 
     await waitFor(() => {
@@ -856,11 +866,59 @@ describe('KanbanPage Integration Tests', () => {
       expect(screen.getByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
     });
 
-    // Chọn thành viên có 1 thẻ (Trung Kiên - cột todo)
+    // Chọn thành viên có 1 thẻ (Trung Kiên - cột todo) hoàn toàn bằng bàn phím trên menu U044
+    const triggerBtn = screen.getByRole('button', { name: 'Lọc theo người phụ trách' });
+    triggerBtn.focus();
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Lọc theo người phụ trách'), {
-        target: { value: 'user-001' },
-      });
+      fireEvent.keyDown(triggerBtn, { key: 'ArrowDown' });
+    });
+    const memberListbox = screen.getByRole('listbox', { name: 'Menu thành viên lọc thẻ' });
+    await act(async () => {
+      fireEvent.keyDown(memberListbox, { key: 'Escape' });
+    });
+    expect(
+      screen.queryByRole('listbox', { name: 'Menu thành viên lọc thẻ' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(triggerBtn);
+    });
+
+    // Bước 1: Mở bằng Space, di chuyển tới "Chưa giao cho ai" và áp dụng lọc bằng phím Space
+    await act(async () => {
+      fireEvent.keyDown(triggerBtn, { key: ' ' });
+    });
+    const spaceListbox = screen.getByRole('listbox', { name: 'Menu thành viên lọc thẻ' });
+    await act(async () => {
+      fireEvent.keyDown(spaceListbox, { key: 'ArrowDown' });
+    });
+    const unassignedOption = within(spaceListbox).getByRole('option', {
+      name: /Chưa giao cho ai/i,
+    });
+    expect(document.activeElement).toBe(unassignedOption);
+    await act(async () => {
+      fireEvent.keyDown(unassignedOption, { key: ' ' });
+    });
+    await waitFor(() => {
+      expect(kanbanService.getCards).toHaveBeenCalledWith('test-group', 'unassigned');
+      expect(document.activeElement).toBe(triggerBtn);
+    });
+
+    // Bước 2: Mở lại bằng ArrowDown, di chuyển tới "Trung Kiên" và áp dụng lọc bằng phím Enter
+    await act(async () => {
+      fireEvent.keyDown(triggerBtn, { key: 'ArrowDown' });
+    });
+    const reopenedListbox = screen.getByRole('listbox', { name: 'Menu thành viên lọc thẻ' });
+    await act(async () => {
+      fireEvent.keyDown(reopenedListbox, { key: 'ArrowDown' });
+    });
+    const kienOption = within(reopenedListbox).getByRole('option', { name: /Trung Kiên/i });
+    expect(document.activeElement).toBe(kienOption);
+    await act(async () => {
+      fireEvent.keyDown(kienOption, { key: 'Enter' });
+    });
+    await waitFor(() => {
+      expect(kanbanService.getCards).toHaveBeenCalledWith('test-group', 'user-001');
+      expect(document.activeElement).toBe(triggerBtn);
     });
 
     // Lọc thêm theo trạng thái "Đã xong" -> rỗng do lọc kết hợp, không phải thành viên chưa có thẻ

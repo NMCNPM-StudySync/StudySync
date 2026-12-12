@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, InputField, UserAvatar } from '../../components/ui';
+import { Badge, Button, Card, InputField, PageHeading, UserAvatar } from '../../components/ui';
 import { useAuth } from '../../contexts/useAuth';
 import { ApiError, groupService, userService } from '../../services';
 import type { User } from '../../types/auth';
@@ -239,10 +239,13 @@ export function ProfilePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="font-heading text-[24px] font-bold text-brand-navy">Hồ sơ cá nhân</h1>
+      <PageHeading>Hồ sơ cá nhân</PageHeading>
 
       {loadError && (
-        <div role="alert" className="flex items-center gap-3 text-sm text-brand-alertText">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-alertText/30 bg-brand-alert px-4 py-3 sm:px-5 sm:py-4 text-sm text-brand-alertText"
+        >
           <span className="font-medium">{loadError}</span>
           <Button size="sm" variant="secondary" onClick={loadProfile}>
             Thử lại
@@ -251,12 +254,12 @@ export function ProfilePage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card header="Thông tin tài khoản">
+        <Card header="Thông tin tài khoản" className="min-w-0">
           <div className="flex items-center gap-4">
             <UserAvatar
               displayName={profile?.displayName}
               avatarUrl={previewAvatarUrl}
-              className="h-14 w-14 rounded-full text-lg"
+              className="h-14 w-14 shrink-0 rounded-full text-lg"
             />
             <div className="min-w-0">
               <p className="truncate font-heading text-lg font-semibold">{profile?.displayName}</p>
@@ -345,7 +348,7 @@ export function ProfilePage() {
           </form>
         </Card>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <Card header="Đổi mật khẩu">
             <form onSubmit={handleChangePasswordSubmit} noValidate className="flex flex-col gap-3">
               {passwordError && (
@@ -417,16 +420,22 @@ export function ProfilePage() {
 
           <Card
             header={
-              <span className="flex items-center justify-between gap-2">
-                Nhóm đang tham gia
-                <Link to="/groups" className="text-sm font-semibold text-brand-primary">
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span>Nhóm đang tham gia</span>
+                <Link
+                  to="/groups"
+                  className="shrink-0 whitespace-nowrap text-sm font-semibold text-brand-primary hover:text-brand-hover"
+                >
                   Xem tất cả
                 </Link>
               </span>
             }
           >
             {groupsError && (
-              <p role="alert" className="text-sm font-medium text-brand-alertText">
+              <p
+                role="alert"
+                className="rounded-xl border border-brand-alertText/30 bg-brand-alert px-3.5 py-2.5 text-sm font-medium text-brand-alertText"
+              >
                 {groupsError}
               </p>
             )}
@@ -436,7 +445,7 @@ export function ProfilePage() {
             <ul className="flex flex-col divide-y divide-brand-borderDefault/60">
               {groups.map((g) => (
                 <li key={g.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="truncate text-sm font-semibold">{g.name}</span>
+                  <span className="min-w-0 truncate text-sm font-semibold">{g.name}</span>
                   <Badge
                     variant={g.myRole === 'leader' ? 'default' : 'neutral'}
                     className="shrink-0 whitespace-nowrap"
@@ -451,9 +460,12 @@ export function ProfilePage() {
       </div>
 
       {sessionError && (
-        <p role="alert" className="text-sm font-medium text-brand-alertText">
+        <div
+          role="alert"
+          className="rounded-2xl border border-brand-alertText/30 bg-brand-alert px-4 py-3 text-sm font-medium text-brand-alertText"
+        >
           {sessionError}
-        </p>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-3">

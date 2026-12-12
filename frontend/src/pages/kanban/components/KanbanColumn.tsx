@@ -51,7 +51,7 @@ export function KanbanColumn({
           Promise.resolve(onDropCard(cardId, status)).catch(() => {});
         }
       }}
-      className={`flex flex-col gap-3 rounded-[14px] border p-3.5 min-h-[500px] transition-colors ${
+      className={`flex flex-col gap-3 rounded-[14px] border p-3.5 min-h-[260px] md:min-h-[500px] transition-colors ${
         isDragOver
           ? 'border-brand-primary bg-brand-surface/70 ring-2 ring-brand-primary/30'
           : 'border-brand-borderDefault bg-brand-surface/30'

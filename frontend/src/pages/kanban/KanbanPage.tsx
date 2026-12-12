@@ -490,7 +490,11 @@ export function KanbanPage() {
 
   // Tạo thẻ mới (US-29, U041)
   const handleCreateCard = async (payload: CreateCardPayload) => {
-    if (!effectiveGroupId) return;
+    if (!effectiveGroupId) {
+      const missingGroupMessage = 'Vui lòng chọn nhóm học tập hợp lệ trước khi tạo thẻ';
+      showToast(missingGroupMessage, 'error');
+      throw new Error(missingGroupMessage);
+    }
     try {
       const res = await kanbanService.createCard(effectiveGroupId, payload);
       const newCard = res.data;
@@ -657,7 +661,7 @@ export function KanbanPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 max-w-7xl mx-auto px-4 sm:px-6 py-4">
+    <div className="flex flex-col gap-6 pb-4">
       {/* Toast thông báo */}
       <div className="fixed top-4 left-4 right-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-md sm:w-full pointer-events-none">
         {toasts.map((toast) => (
@@ -697,7 +701,7 @@ export function KanbanPage() {
 
       {/* Header Bảng Kanban */}
       <KanbanHeader
-        groupName={groupName || 'Nhóm học tập'}
+        groupName={hasNoGroups ? 'Chưa tham gia nhóm' : groupName || 'Nhóm học tập'}
         groups={userGroups}
         activeGroupId={effectiveGroupId}
         onSelectGroup={(nextGroupId) => {
@@ -707,7 +711,13 @@ export function KanbanPage() {
         }}
         memberCount={displayMembers.length}
         totalCards={allCards.length}
-        onOpenCreateModal={() => setIsCreateModalOpen(true)}
+        canCreateCard={Boolean(effectiveGroupId) && !hasNoGroups}
+        hasNoGroups={hasNoGroups}
+        onOpenCreateModal={() => {
+          if (effectiveGroupId && !hasNoGroups) {
+            setIsCreateModalOpen(true);
+          }
+        }}
       />
 
       {/* Khối hiển thị nội dung chính: No Group / Error / Loading / Content */}

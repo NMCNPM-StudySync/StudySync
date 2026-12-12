@@ -630,5 +630,28 @@ describe('GroupsPage', () => {
       expect(svc.deleteGroup).toHaveBeenCalledWith('g1');
       expect(await screen.findByText(/chưa tham gia nhóm nào/i)).toBeInTheDocument();
     });
+
+    it('hỗ trợ tìm thành viên theo tên và lọc theo vai trò đúng chuẩn Figma 03 · Nhóm', async () => {
+      svc.list.mockResolvedValue([leaderGroup]);
+      renderPage();
+
+      await screen.findByText('Trần Thị Bình');
+
+      const searchInput = screen.getByLabelText('Tìm thành viên');
+      const roleSelect = screen.getByLabelText('Lọc theo vai trò');
+
+      fireEvent.change(searchInput, { target: { value: 'Bình' } });
+      expect(screen.getByText('Trần Thị Bình')).toBeInTheDocument();
+      expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+
+      fireEvent.change(roleSelect, { target: { value: 'leader' } });
+      expect(
+        screen.getByText('Không tìm thấy thành viên phù hợp với bộ lọc hiện tại.'),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc' }));
+      expect(screen.getByText('Trần Thị Bình')).toBeInTheDocument();
+      expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
+    });
   });
 });

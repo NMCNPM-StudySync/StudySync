@@ -1901,4 +1901,138 @@ describe('CalendarPage', () => {
       expect(screen.getAllByText('Họp chen ngang lượt tải đầu').length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  it('mở đúng hộp thoại chi tiết việc và chuyển đúng tuần mới qua API khi việc được nhắc đã đổi hạn sang tuần khác', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const nextWeekStart = shiftWeekStartIso(currentWeekStart, 1);
+    const movedDueAt = new Date(
+      new Date(nextWeekStart).getTime() + 2 * 86400_000 + 3600_000 * 20,
+    ).toISOString();
+    const movedTask = {
+      id: 'task-reminded-2',
+      title: 'Nộp báo cáo giữa kỳ CNPM',
+      dueAt: movedDueAt,
+      priority: 'high' as const,
+      difficulty: 'hard' as const,
+      durationMinutes: 90,
+      isDone: false,
+    };
+
+    const currentWeekData = createSampleSchedule(currentWeekStart);
+    const nextWeekBase = createSampleSchedule(nextWeekStart);
+    const nextWeekData = {
+      ...nextWeekBase,
+      tasks: [...nextWeekBase.tasks, movedTask],
+    };
+
+    const weekScheduleUrls: string[] = [];
+    globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/tasks/task-reminded-2')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: movedTask }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.includes('/schedule/week')) {
+        weekScheduleUrls.push(url);
+        const data = url.includes(encodeURIComponent(nextWeekStart))
+          ? nextWeekData
+          : currentWeekData;
+        return Promise.resolve(
+          new Response(JSON.stringify({ data }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: currentWeekData }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/calendar?taskId=task-reminded-2']}>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByDisplayValue('Nộp báo cáo giữa kỳ CNPM')).toBeInTheDocument();
+    expect(
+      screen.getByText('Đang mở việc được nhắc: Nộp báo cáo giữa kỳ CNPM'),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        weekScheduleUrls.filter((u) => u.includes(encodeURIComponent(nextWeekStart))).length,
+      ).toBe(1);
+    });
+  });
+
+  it('giữ cơ chế thử lại khi lỗi mạng/500 và chỉ báo đã xóa khi API trả 404 lúc mở việc từ Toast', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const sampleData = createSampleSchedule(currentWeekStart);
+    const taskSample = {
+      id: 'task-retry-1',
+      title: 'Việc cần thử lại khi lỗi mạng',
+      dueAt: new Date(
+        new Date(currentWeekStart).getTime() + 2 * 86400_000 + 3600_000 * 19,
+      ).toISOString(),
+      priority: 'high' as const,
+      difficulty: 'medium' as const,
+      durationMinutes: 60,
+      isDone: false,
+    };
+
+    let taskAttempt = 0;
+    globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/tasks/task-retry-1')) {
+        taskAttempt += 1;
+        if (taskAttempt === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi máy chủ' } }),
+              {
+                status: 500,
+                headers: { 'Content-Type': 'application/json' },
+              },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: taskSample }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: sampleData }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/calendar?taskId=task-retry-1']}>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText('Không thể tải chi tiết việc được nhắc. Vui lòng thử lại.'),
+    ).toBeInTheDocument();
+    const retryBtn = screen.getByRole('button', { name: 'Thử lại' });
+    fireEvent.click(retryBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByDisplayValue('Việc cần thử lại khi lỗi mạng')).toBeInTheDocument();
+  });
 });

@@ -70,14 +70,14 @@ export function OrganizerPermissionModal({
             {regularMembers.map((member) => (
               <li
                 key={member.userId}
-                className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 py-3 text-sm"
               >
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-surface text-xs font-bold text-brand-primary">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-surface text-xs font-bold text-brand-primary">
                     {getInitials(member.displayName)}
                   </span>
-                  <div>
-                    <p className="font-semibold text-brand-navy">{member.displayName}</p>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-brand-navy">{member.displayName}</p>
                     <Badge variant={member.canOrganizeMeetings ? 'success' : 'neutral'}>
                       {member.canOrganizeMeetings ? 'Được ủy quyền' : 'Thành viên thường'}
                     </Badge>

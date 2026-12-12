@@ -188,9 +188,9 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     expect(nextWeekBtn).toHaveAttribute('title', 'Không thể xem tuần tương lai');
   });
 
-  it('TC-UI-05: Hiển thị Skeleton Loading trong khi API đang tải dữ liệu', () => {
+  it('TC-UI-05: Hiển thị Skeleton Loading trong khi API đang tải dữ liệu', async () => {
     // Trả về Promise chưa resolve để giữ trạng thái loading
-    vi.spyOn(apiClient, 'get').mockReturnValue(new Promise(() => {}));
+    const getSpy = vi.spyOn(apiClient, 'get').mockReturnValue(new Promise(() => {}));
 
     render(
       <MemoryRouter>
@@ -198,6 +198,9 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
       </MemoryRouter>,
     );
 
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledTimes(1);
+    });
     expect(screen.getByLabelText('Đang nạp dữ liệu thống kê')).toBeInTheDocument();
   });
 

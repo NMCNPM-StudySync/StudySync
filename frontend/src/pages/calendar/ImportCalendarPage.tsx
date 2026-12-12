@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { NoticeTone } from '../../components/calendar/EventDetailModal';
-import { Button } from '../../components/ui';
+import { Button, PageHeading } from '../../components/ui';
 import {
   clearCalendarImportOutcome,
   getCalendarImportSnapshot,
@@ -223,9 +223,7 @@ export function ImportCalendarPage() {
     <div className="space-y-5 pb-8">
       {/* Đầu trang toàn màn hình */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-2xl font-black tracking-tight text-brand-hover uppercase">
-          NHẬP LỊCH
-        </h1>
+        <PageHeading>NHẬP LỊCH</PageHeading>
 
         <div className="flex flex-wrap items-center gap-2">
           <a
@@ -254,8 +252,8 @@ export function ImportCalendarPage() {
 
       {/* Thẻ tóm tắt quy chuẩn nhập lịch */}
       <div className="rounded-2xl border border-brand-borderDefault/85 bg-gradient-to-r from-brand-bg via-brand-bg/70 to-brand-surfaceCard p-4 sm:p-5 shadow-prototype">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:divide-x md:divide-brand-borderDefault/60">
-          <div className="space-y-0.5">
+        <div className="grid grid-cols-1 divide-y divide-brand-borderDefault/60 md:grid-cols-3 md:divide-x md:divide-y-0">
+          <div className="min-w-0 space-y-0.5 pb-2 md:pb-0">
             <div className="text-xs font-semibold">
               <Link to="/calendar" className="text-brand-primary hover:underline">
                 Lịch
@@ -274,7 +272,7 @@ export function ImportCalendarPage() {
             </div>
           </div>
 
-          <div className="space-y-0.5 md:pl-5">
+          <div className="min-w-0 space-y-0.5 py-2 md:py-0 md:pl-5">
             <div className="font-sans text-xs font-bold uppercase tracking-wider text-brand-hover">
               KIỂM TRA TỆP
             </div>
@@ -282,7 +280,7 @@ export function ImportCalendarPage() {
             <div className="font-sans text-xs text-brand-muted">Không chọn lọc từng sự kiện</div>
           </div>
 
-          <div className="space-y-0.5 md:pl-5">
+          <div className="min-w-0 space-y-0.5 pt-2 md:pl-5 md:pt-0">
             <div className="font-sans text-xs font-bold uppercase tracking-wider text-brand-hover">
               DUNG LƯỢNG TỐI ĐA
             </div>

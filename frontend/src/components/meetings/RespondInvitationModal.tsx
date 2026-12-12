@@ -105,7 +105,7 @@ export function RespondInvitationModal({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2.5 pt-1">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-1">
           {isActionable ? (
             <>
               <Button
