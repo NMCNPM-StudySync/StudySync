@@ -6,18 +6,37 @@ import { notFoundHandler } from './middlewares/not-found-handler';
 import type { ApiRouterOptions } from './routes/api';
 import { createApiRouter } from './routes/api';
 import { healthRouter } from './routes/health';
+import { createRateLimitMiddleware, type RateLimitOptions } from './middlewares/rate-limit';
+import { securityHeaders } from './middlewares/security-headers';
 
 export type AppOptions = ApiRouterOptions & {
   authMiddleware?: RequestHandler;
+  authRateLimit?: { login?: RateLimitOptions; register?: RateLimitOptions };
 };
 
 export function createApp(options?: AppOptions) {
   const app = express();
+  app.disable('x-powered-by');
+
+  // Render terminates TLS and forwards one proxy hop; Express uses this IP for rate limiting.
+  app.set('trust proxy', 1);
+  app.use(securityHeaders);
 
   // CORS theo danh sách origin trong env.corsOrigin (xem middlewares/cors.ts)
   app.use(createCorsMiddleware(env.corsOrigin));
 
   app.use(express.json());
+
+  app.post(
+    '/api/auth/login',
+    createRateLimitMiddleware(options?.authRateLimit?.login ?? { windowMs: 15 * 60_000, max: 10 }),
+  );
+  app.post(
+    '/api/auth/register',
+    createRateLimitMiddleware(
+      options?.authRateLimit?.register ?? { windowMs: 60 * 60_000, max: 5 },
+    ),
+  );
 
   // Health check endpoint (outside /api prefix per docs/api.md convention)
   app.use('/health', healthRouter);
