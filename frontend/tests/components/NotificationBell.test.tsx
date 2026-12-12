@@ -210,11 +210,19 @@ describe('NotificationBell Component (TV4 - Issue #206)', () => {
       document,
       'visibilityState',
     );
+    const originalOnLineDescriptor = Object.getOwnPropertyDescriptor(navigator, 'onLine');
 
     const setVisibilityState = (state: 'visible' | 'hidden') => {
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
         get: () => state,
+      });
+    };
+
+    const setOnlineState = (online: boolean) => {
+      Object.defineProperty(navigator, 'onLine', {
+        configurable: true,
+        get: () => online,
       });
     };
 
@@ -224,6 +232,11 @@ describe('NotificationBell Component (TV4 - Issue #206)', () => {
         Object.defineProperty(document, 'visibilityState', originalVisibilityDescriptor);
       } else {
         setVisibilityState('visible');
+      }
+      if (originalOnLineDescriptor) {
+        Object.defineProperty(navigator, 'onLine', originalOnLineDescriptor);
+      } else {
+        setOnlineState(true);
       }
     });
 
@@ -348,6 +361,63 @@ describe('NotificationBell Component (TV4 - Issue #206)', () => {
       await waitFor(() => {
         expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
       });
+    });
+
+    it('không hoàn tác sai badge khi markAsRead lỗi sau lúc Đánh dấu tất cả đã đọc đã thành công (PR #269 review)', async () => {
+      let rejectMarkRead: (err: Error) => void = () => {};
+      mockedApi.markNotificationRead.mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectMarkRead = reject;
+          }),
+      );
+
+      render(<NotificationBell pollIntervalMs={0} />);
+      expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
+
+      fireEvent.click(screen.getByRole('button', { name: /Thông báo/i }));
+      const firstItem = await screen.findByRole('button', {
+        name: /Nhắc việc \(1 giờ\): Nộp báo cáo M3/i,
+      });
+
+      // Bấm đọc mục 1 (đang pending) rồi bấm ngay Đánh dấu tất cả đã đọc thành công
+      fireEvent.click(firstItem);
+      expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
+
+      const markAllBtn = screen.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' });
+      fireEvent.click(markAllBtn);
+      await waitFor(() => {
+        expect(mockedApi.markAllNotificationsRead).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('notification-badge')).not.toBeInTheDocument();
+      });
+
+      // Request markAsRead cũ trả lỗi -> tuyệt đối không cộng ngược badge về 1
+      await act(async () => {
+        rejectMarkRead(new Error('Late failure'));
+      });
+      expect(screen.queryByTestId('notification-badge')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('không gọi API polling thừa khi trình duyệt ngoại tuyến (navigator.onLine === false) và đồng bộ lại khi online', async () => {
+      vi.useFakeTimers();
+      setVisibilityState('visible');
+      setOnlineState(false);
+
+      render(<NotificationBell pollIntervalMs={10_000} />);
+      await act(async () => {
+        vi.advanceTimersByTime(35_000);
+        await Promise.resolve();
+      });
+      expect(mockedApi.listNotifications).not.toHaveBeenCalled();
+
+      // Khôi phục kết nối mạng -> tự động gọi lại 1 lần
+      setOnlineState(true);
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await Promise.resolve();
+      });
+      expect(mockedApi.listNotifications).toHaveBeenCalledTimes(1);
     });
   });
 });

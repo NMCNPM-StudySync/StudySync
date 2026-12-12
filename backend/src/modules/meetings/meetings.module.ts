@@ -48,9 +48,8 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
     runTransaction,
     clock,
   });
-  const notificationRepo = new NotificationRepository();
   const notifications = new NotificationService({
-    notifications: notificationRepo,
+    notifications: new NotificationRepository(),
     db,
     clock,
     taskReminderService: reminders,

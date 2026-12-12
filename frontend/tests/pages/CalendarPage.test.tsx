@@ -1822,4 +1822,83 @@ describe('CalendarPage', () => {
     expect(fetchCount).toBe(2);
     expect(screen.getByText(/1 cuộc họp nhóm/i)).toBeInTheDocument();
   });
+
+  it('không bị kẹt skeleton khi sự kiện đồng bộ chen ngang lúc lượt tải đầu đang pending (PR #269 review)', async () => {
+    const currentWeekStart = getVietnamWeekStartIso();
+    const initialSchedule = createSampleSchedule(currentWeekStart);
+    const startMs = new Date(currentWeekStart).getTime();
+    const syncedSchedule: WeekScheduleData = {
+      ...initialSchedule,
+      meetings: [
+        {
+          id: 'meeting-preempt-1',
+          groupId: 'group-sync-1',
+          groupName: 'Nhóm Đồ Án 04',
+          organizerDisplayName: 'Trung Kiên',
+          title: 'Họp chen ngang lượt tải đầu',
+          startsAt: new Date(startMs + 2 * 86400 * 1000 + 10 * 3600 * 1000).toISOString(),
+          endsAt: new Date(startMs + 2 * 86400 * 1000 + 11 * 3600 * 1000).toISOString(),
+          location: 'Google Meet',
+          notes: null,
+          role: 'attendee',
+          hasOverlap: false,
+        },
+      ],
+    };
+
+    let resolveFirst: (res: Response) => void = () => {};
+    let resolveSecond: (res: Response) => void = () => {};
+    let callIdx = 0;
+
+    globalThis.fetch = vi.fn().mockImplementation(() => {
+      callIdx += 1;
+      if (callIdx === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return new Promise<Response>((resolve) => {
+        resolveSecond = resolve;
+      });
+    });
+
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    // Lượt tải đầu đang pending -> hiển thị skeleton
+    expect(screen.getByRole('status', { name: 'Đang tải dữ liệu lịch tuần' })).toBeInTheDocument();
+
+    // Sự kiện đồng bộ chen ngang làm tăng requestSeqRef
+    notifyScheduleUpdated({
+      reason: 'meeting-response',
+      groupId: 'group-sync-1',
+      proposalId: 'meeting-preempt-1',
+    });
+
+    // Lượt đầu xong nhưng bị bỏ qua vì đã có requestSeq mới hơn
+    resolveFirst(
+      new Response(JSON.stringify({ data: initialSchedule }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    // Lượt chen ngang xong -> phải tắt skeleton và hiển thị lịch mới nhất
+    resolveSecond(
+      new Response(JSON.stringify({ data: syncedSchedule }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('status', { name: 'Đang tải dữ liệu lịch tuần' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getAllByText('Họp chen ngang lượt tải đầu').length).toBeGreaterThanOrEqual(1);
+    });
+  });
 });

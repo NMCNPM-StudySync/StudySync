@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { notificationsApi } from '../services/notificationsApi';
 import type { NotificationItem } from '../types/notifications';
 import { subscribeScheduleUpdated } from '../utils/schedule-sync';
@@ -31,6 +31,86 @@ function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
+interface NotificationFetchRefs {
+  isMountedRef: MutableRefObject<boolean>;
+  inFlightSilentRef: MutableRefObject<boolean>;
+  fetchSeqRef: MutableRefObject<number>;
+  mutationVersionRef: MutableRefObject<number>;
+  consecutiveSilentFailuresRef: MutableRefObject<number>;
+  skipTicksRemainingRef: MutableRefObject<number>;
+}
+
+interface NotificationFetchCallbacks {
+  commitNotifications: (items: NotificationItem[], nextUnread: number) => void;
+  setError: (message: string | null) => void;
+  setIsLoading: (loading: boolean) => void;
+}
+
+async function fetchNotificationList(
+  refs: NotificationFetchRefs,
+  callbacks: NotificationFetchCallbacks,
+  options: { silent: boolean; isCancelled?: () => boolean },
+): Promise<void> {
+  const { silent, isCancelled } = options;
+  if (silent && refs.inFlightSilentRef.current) {
+    return;
+  }
+  if (silent) {
+    refs.inFlightSilentRef.current = true;
+  } else {
+    callbacks.setIsLoading(true);
+  }
+
+  const fetchSeq = ++refs.fetchSeqRef.current;
+  const versionAtStart = refs.mutationVersionRef.current;
+
+  try {
+    const res = await notificationsApi.listNotifications({ limit: 50 });
+    if (
+      isCancelled?.() ||
+      !refs.isMountedRef.current ||
+      fetchSeq !== refs.fetchSeqRef.current ||
+      refs.mutationVersionRef.current !== versionAtStart
+    ) {
+      return;
+    }
+
+    const items = Array.isArray(res?.data?.notifications) ? res.data.notifications : [];
+    const nextUnread =
+      typeof res?.data?.unreadCount === 'number'
+        ? res.data.unreadCount
+        : items.filter((item) => !item.isRead).length;
+
+    refs.consecutiveSilentFailuresRef.current = 0;
+    refs.skipTicksRemainingRef.current = 0;
+    callbacks.commitNotifications(items, nextUnread);
+    callbacks.setError(null);
+  } catch {
+    if (isCancelled?.() || !refs.isMountedRef.current || fetchSeq !== refs.fetchSeqRef.current) {
+      return;
+    }
+    if (silent) {
+      refs.consecutiveSilentFailuresRef.current = Math.min(
+        refs.consecutiveSilentFailuresRef.current + 1,
+        3,
+      );
+      refs.skipTicksRemainingRef.current = Math.min(
+        MAX_SILENT_BACKOFF_TICKS,
+        1 << Math.min(2, refs.consecutiveSilentFailuresRef.current - 1),
+      );
+    } else {
+      callbacks.setError('Không thể tải danh sách thông báo. Vui lòng thử lại.');
+    }
+  } finally {
+    if (silent) {
+      refs.inFlightSilentRef.current = false;
+    }
+    if (refs.isMountedRef.current && fetchSeq === refs.fetchSeqRef.current) {
+      callbacks.setIsLoading(false);
+    }
+  }
+}
+
 export function useNotifications(options: UseNotificationsOptions = {}): UseNotificationsResult {
   const { enabled = true, pollIntervalMs = DEFAULT_POLL_INTERVAL_MS } = options;
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -47,6 +127,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
   const inFlightSilentRef = useRef(false);
   const fetchSeqRef = useRef(0);
   const mutationVersionRef = useRef(0);
+  const markAllVersionRef = useRef(0);
   const pendingVisibleRefreshRef = useRef(false);
   const consecutiveSilentFailuresRef = useRef(0);
   const skipTicksRemainingRef = useRef(0);
@@ -70,61 +151,18 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
       if (!enabled) {
         return;
       }
-      if (silent && inFlightSilentRef.current) {
-        return;
-      }
-      if (silent) {
-        inFlightSilentRef.current = true;
-      } else {
-        setIsLoading(true);
-      }
-
-      const fetchSeq = ++fetchSeqRef.current;
-      const versionAtStart = mutationVersionRef.current;
-
-      try {
-        const res = await notificationsApi.listNotifications({ limit: 50 });
-        if (
-          !isMountedRef.current ||
-          fetchSeq !== fetchSeqRef.current ||
-          mutationVersionRef.current !== versionAtStart
-        ) {
-          return;
-        }
-
-        const items = Array.isArray(res?.data?.notifications) ? res.data.notifications : [];
-        const nextUnread =
-          typeof res?.data?.unreadCount === 'number'
-            ? res.data.unreadCount
-            : items.filter((item) => !item.isRead).length;
-
-        consecutiveSilentFailuresRef.current = 0;
-        skipTicksRemainingRef.current = 0;
-        commitNotifications(items, nextUnread);
-        setError(null);
-      } catch {
-        if (!isMountedRef.current || fetchSeq !== fetchSeqRef.current) {
-          return;
-        }
-        if (silent) {
-          consecutiveSilentFailuresRef.current = Math.min(
-            consecutiveSilentFailuresRef.current + 1,
-            3,
-          );
-          skipTicksRemainingRef.current = Math.min(
-            MAX_SILENT_BACKOFF_TICKS,
-            1 << Math.min(2, consecutiveSilentFailuresRef.current - 1),
-          );
-        } else {
-          setError('Không thể tải danh sách thông báo. Vui lòng thử lại.');
-        }
-      } finally {
-        if (silent) {
-          inFlightSilentRef.current = false;
-        } else if (isMountedRef.current) {
-          setIsLoading(false);
-        }
-      }
+      await fetchNotificationList(
+        {
+          isMountedRef,
+          inFlightSilentRef,
+          fetchSeqRef,
+          mutationVersionRef,
+          consecutiveSilentFailuresRef,
+          skipTicksRemainingRef,
+        },
+        { commitNotifications, setError, setIsLoading },
+        { silent },
+      );
     },
     [enabled, commitNotifications],
   );
@@ -135,52 +173,25 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
     }
 
     let cancelled = false;
-
-    const loadBackground = async () => {
-      if (inFlightSilentRef.current) {
-        return;
-      }
-      inFlightSilentRef.current = true;
-      const fetchSeq = ++fetchSeqRef.current;
-      const versionAtStart = mutationVersionRef.current;
-
-      try {
-        const res = await notificationsApi.listNotifications({ limit: 50 });
-        if (
-          cancelled ||
-          !isMountedRef.current ||
-          fetchSeq !== fetchSeqRef.current ||
-          mutationVersionRef.current !== versionAtStart
-        ) {
-          return;
-        }
-
-        const items = Array.isArray(res?.data?.notifications) ? res.data.notifications : [];
-        const nextUnread =
-          typeof res?.data?.unreadCount === 'number'
-            ? res.data.unreadCount
-            : items.filter((item) => !item.isRead).length;
-
-        consecutiveSilentFailuresRef.current = 0;
-        skipTicksRemainingRef.current = 0;
-        commitNotifications(items, nextUnread);
-        setError(null);
-      } catch {
-        if (cancelled || !isMountedRef.current || fetchSeq !== fetchSeqRef.current) {
-          return;
-        }
-        consecutiveSilentFailuresRef.current = Math.min(
-          consecutiveSilentFailuresRef.current + 1,
-          3,
-        );
-        skipTicksRemainingRef.current = Math.min(
-          MAX_SILENT_BACKOFF_TICKS,
-          1 << Math.min(2, consecutiveSilentFailuresRef.current - 1),
-        );
-      } finally {
-        inFlightSilentRef.current = false;
-      }
+    const refs: NotificationFetchRefs = {
+      isMountedRef,
+      inFlightSilentRef,
+      fetchSeqRef,
+      mutationVersionRef,
+      consecutiveSilentFailuresRef,
+      skipTicksRemainingRef,
     };
+    const callbacks: NotificationFetchCallbacks = {
+      commitNotifications,
+      setError,
+      setIsLoading,
+    };
+
+    const loadBackground = () =>
+      fetchNotificationList(refs, callbacks, {
+        silent: true,
+        isCancelled: () => cancelled,
+      });
 
     if (isDocumentHidden() || isBrowserOffline()) {
       pendingVisibleRefreshRef.current = true;
@@ -257,6 +268,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
         return;
       }
 
+      const markAllVersionAtStart = markAllVersionRef.current;
       mutationVersionRef.current += 1;
       const optimisticItems = notificationsRef.current.map((item) =>
         item.id === id ? { ...item, isRead: true } : item,
@@ -278,15 +290,21 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
         }
       } catch {
         if (!isMountedRef.current) return;
-        mutationVersionRef.current += 1;
-        const revertedItems = notificationsRef.current.map((item) =>
-          item.id === id ? { ...item, isRead: false } : item,
-        );
-        commitNotifications(revertedItems, unreadCountRef.current + 1);
+        if (markAllVersionRef.current !== markAllVersionAtStart) {
+          return;
+        }
+        const currentItem = notificationsRef.current.find((item) => item.id === id);
+        if (currentItem && currentItem.isRead) {
+          mutationVersionRef.current += 1;
+          const revertedItems = notificationsRef.current.map((item) =>
+            item.id === id ? { ...item, isRead: false } : item,
+          );
+          commitNotifications(revertedItems, unreadCountRef.current + 1);
+        }
         setError('Không thể cập nhật trạng thái đã đọc. Vui lòng thử lại.');
       } finally {
         if (isMountedRef.current) {
-          setMarkingId(null);
+          setMarkingId((prev) => (prev === id ? null : prev));
         }
       }
     },
@@ -301,6 +319,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
     const prevItems = notificationsRef.current;
     const prevUnread = unreadCountRef.current;
 
+    markAllVersionRef.current += 1;
     mutationVersionRef.current += 1;
     isMarkingAllRef.current = true;
     setIsMarkingAll(true);

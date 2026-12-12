@@ -115,6 +115,10 @@ export function MeetingsPage() {
   const isRespondingDetail = respondingDetailAction !== null;
 
   const resolvedGroupId = routeGroupId ?? activeGroupId;
+  const resolvedGroupIdRef = useRef<string | null>(resolvedGroupId);
+  useEffect(() => {
+    resolvedGroupIdRef.current = resolvedGroupId;
+  }, [resolvedGroupId]);
 
   const isLeader = groupDetail?.myRole === 'leader';
   const isOrganizer = useMemo(() => {
@@ -236,8 +240,11 @@ export function MeetingsPage() {
           meetingsApi.listMeetingProposals(targetGroupId, 50),
           meetingsApi.listMyMeetingInvitations(),
         ]);
-        setProposals(proposalsRes.data.proposals);
         setMyInvitations(invitationsRes.data.invitations);
+        if (targetGroupId !== resolvedGroupIdRef.current) {
+          return;
+        }
+        setProposals(proposalsRes.data.proposals);
         setNowMs(Date.now());
 
         if (openProposalId) {
@@ -245,6 +252,9 @@ export function MeetingsPage() {
             targetGroupId,
             openProposalId,
           );
+          if (targetGroupId !== resolvedGroupIdRef.current) {
+            return;
+          }
           setActiveProposalDetail(detailRes.data);
         }
       } catch {
@@ -434,6 +444,44 @@ export function MeetingsPage() {
           item.invitationId === invitationId ? { ...item, status: response, respondedAt } : item,
         ),
       );
+      setActiveProposalDetail((prev) => {
+        if (!prev || prev.id !== proposalId) return prev;
+        const nextMembers = prev.members.map((member) =>
+          member.invitationId === invitationId
+            ? { ...member, status: response, respondedAt }
+            : member,
+        );
+        if (!prev.summary) {
+          return { ...prev, members: nextMembers };
+        }
+        const confirmedCount = nextMembers.filter((m) => m.status === 'accepted').length;
+        const pendingCount = nextMembers.filter((m) => m.status === 'pending').length;
+        const declinedCount = nextMembers.filter((m) => m.status === 'declined').length;
+        const supersededCount = nextMembers.filter((m) => m.status === 'superseded').length;
+        const totalCount = nextMembers.length;
+        let nextState: NonNullable<ProposalDetail['summary']>['state'];
+        if (totalCount > 0 && confirmedCount === totalCount) {
+          nextState = 'full';
+        } else if (prev.replacedByProposalId !== null) {
+          nextState = 'superseded';
+        } else if (declinedCount > 0) {
+          nextState = 'insufficient';
+        } else {
+          nextState = 'waiting';
+        }
+        return {
+          ...prev,
+          members: nextMembers,
+          summary: {
+            confirmedCount,
+            pendingCount,
+            declinedCount,
+            supersededCount,
+            totalCount,
+            state: nextState,
+          },
+        };
+      });
       setNowMs(Date.now());
       lastLocalSyncEmitRef.current = Date.now();
       notifyScheduleUpdated({
@@ -516,6 +564,7 @@ export function MeetingsPage() {
         setToastMessage({
           type: 'error',
           text: 'Đã ghi nhận phản hồi, nhưng chưa tải lại được danh sách mới nhất. Vui lòng thử lại.',
+          showCalendarLink: true,
         });
       }
     },
@@ -532,7 +581,7 @@ export function MeetingsPage() {
         text: err instanceof ApiError ? err.message : 'Không thể cập nhật phản hồi lời mời.',
       });
     } finally {
-      setInlineResponding(null);
+      setInlineResponding((prev) => (prev?.invitationId === invitation.invitationId ? null : prev));
     }
   };
 

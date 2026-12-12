@@ -146,19 +146,34 @@ export function CalendarPage() {
 
   const requestSeqRef = useRef<number>(0);
   const lastLocalEmitRef = useRef<number>(0);
+  const scheduleRef = useRef<WeekScheduleData | null>(null);
 
-  const refreshWeekScheduleSilent = useCallback(async (targetWeekStart: string) => {
-    const reqSeq = ++requestSeqRef.current;
-    try {
-      const res = await calendarApi.getWeekSchedule(targetWeekStart);
-      if (reqSeq !== requestSeqRef.current) return;
-      setSchedule(res.data);
-      setNow(new Date());
-      setErrorMessage(null);
-    } catch {
-      // Giữ lịch hiện tại khi đồng bộ nền gặp lỗi mạng tạm thời
-    }
+  const commitSchedule = useCallback((next: WeekScheduleData | null) => {
+    scheduleRef.current = next;
+    setSchedule(next);
   }, []);
+
+  const refreshWeekScheduleSilent = useCallback(
+    async (targetWeekStart: string) => {
+      const reqSeq = ++requestSeqRef.current;
+      try {
+        const res = await calendarApi.getWeekSchedule(targetWeekStart);
+        if (reqSeq !== requestSeqRef.current) return;
+        commitSchedule(res.data);
+        setNow(new Date());
+        setErrorMessage(null);
+      } catch {
+        if (reqSeq === requestSeqRef.current && scheduleRef.current === null) {
+          setErrorMessage('Không thể kết nối đến máy chủ. Vui lòng thử lại.');
+        }
+      } finally {
+        if (reqSeq === requestSeqRef.current) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [commitSchedule],
+  );
 
   useEffect(() => {
     const reqSeq = ++requestSeqRef.current;
@@ -169,7 +184,7 @@ export function CalendarPage() {
       try {
         const res = await calendarApi.getWeekSchedule(weekStartIso);
         if (reqSeq !== requestSeqRef.current) return;
-        setSchedule(res.data);
+        commitSchedule(res.data);
       } catch (err: unknown) {
         if (reqSeq !== requestSeqRef.current) return;
         if (err instanceof ApiError) {
@@ -197,7 +212,7 @@ export function CalendarPage() {
     return () => {
       requestSeqRef.current += 1;
     };
-  }, [weekStartIso, reloadNonce]);
+  }, [weekStartIso, reloadNonce, commitSchedule]);
 
   // Đồng bộ lịch tuần tức thì khi có phản hồi lời mời họp hoặc cập nhật lịch từ tab/module khác
   useEffect(() => {
