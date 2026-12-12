@@ -291,8 +291,12 @@ export function WeekGridView({
   return (
     <div className="space-y-3">
       <div className="rounded-2xl border border-brand-borderDefault/90 bg-brand-surfaceCard shadow-prototype overflow-hidden">
-        <div className="w-full pb-3">
-          <div className="relative">
+        <div className="flex items-center justify-between border-b border-brand-borderDefault/50 bg-brand-bg/50 px-3 py-1.5 text-[11px] font-medium text-brand-muted md:hidden">
+          <span>Lịch tuần 7 ngày</span>
+          <span>Vuốt ngang để xem đủ các ngày</span>
+        </div>
+        <div className="w-full overflow-x-auto pb-3">
+          <div className="relative min-w-[780px]">
             {/* Khung viền bo tròn liền khối cho cột Ngày hôm nay (màu xanh nhạt hơn, dừng đúng đáy 22:00) */}
             <div
               aria-hidden="true"
@@ -511,10 +515,10 @@ export function WeekGridView({
                               Cần xếp lại
                             </span>
                           )}
-                          <div className="flex min-w-0 w-full items-start justify-between gap-1">
+                          <div className="flex min-w-0 w-full flex-wrap items-start gap-x-1 gap-y-0.5">
                             <span
                               className={[
-                                'min-w-0 flex-1 pt-[1px] text-xs font-bold leading-tight',
+                                'min-w-0 flex-1 basis-full sm:basis-auto pt-[1px] text-xs font-bold leading-tight',
                                 isCompact || isSingleHourOrLess ? 'truncate' : 'line-clamp-2',
                                 entry.item.isDone ? 'line-through' : '',
                               ]

@@ -38,7 +38,7 @@ const variantClasses: Record<BadgeVariant, string> = {
   success: 'bg-brand-mint text-brand-mintText',
   warning: 'bg-brand-warning text-brand-warningText',
   danger: 'bg-brand-alert text-brand-alertText',
-  neutral: 'bg-gray-100 text-gray-600',
+  neutral: 'bg-brand-bg text-brand-slate border border-brand-borderDefault/60',
 };
 
 /**

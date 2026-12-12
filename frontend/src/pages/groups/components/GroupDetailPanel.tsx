@@ -59,6 +59,8 @@ export function GroupDetailPanel({
   const [successorId, setSuccessorId] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [memberSearchQuery, setMemberSearchQuery] = useState('');
+  const [memberRoleFilter, setMemberRoleFilter] = useState<'all' | 'leader' | 'member'>('all');
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const menuContainerRef = useRef<HTMLUListElement | null>(null);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -296,9 +298,12 @@ export function GroupDetailPanel({
   }
   if (error || !detail) {
     return (
-      <div role="alert" className="flex items-center gap-3 text-sm text-brand-alertText">
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-alertText/30 bg-brand-alert px-4 py-3 sm:px-5 sm:py-4 text-sm text-brand-alertText"
+      >
         <span className="font-medium">{error ?? 'Không thể tải thông tin nhóm'}</span>
-        <Button size="sm" variant="secondary" onClick={retry}>
+        <Button size="sm" variant="danger" onClick={retry}>
           Thử lại
         </Button>
       </div>
@@ -312,7 +317,7 @@ export function GroupDetailPanel({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <h2
             title={detail.name}
@@ -377,106 +382,210 @@ export function GroupDetailPanel({
       )}
 
       <Card header={`Thành viên (${detail.members.length})`} className="!overflow-visible">
-        <ul ref={menuContainerRef} className="flex flex-col divide-y divide-brand-borderDefault/60">
-          {detail.members.map((m) => {
-            const isMe = m.userId === user?.id;
-            const canManageMember = isLeader && !isMe;
-            const menuOpen = openMenuUserId === m.userId;
-            return (
-              <li
-                key={m.userId}
-                className={`flex items-center justify-between gap-3 py-2.5 ${
-                  isMe ? 'rounded-lg bg-brand-surface/40 px-2' : ''
-                }`}
+        <div className="mb-3 flex flex-col gap-2.5 border-b border-brand-borderDefault/60 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:max-w-xs">
+              <svg
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-muted"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-surface font-heading text-xs font-bold text-brand-primary"
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"
+                />
+              </svg>
+              <input
+                type="search"
+                value={memberSearchQuery}
+                onChange={(e) => setMemberSearchQuery(e.target.value)}
+                placeholder="Tìm thành viên"
+                aria-label="Tìm thành viên"
+                className="w-full rounded-xl border border-brand-borderDefault bg-brand-bg/40 py-2 pl-9 pr-8 text-xs font-medium text-brand-navy placeholder:text-brand-muted/80 outline-none transition-colors focus:border-brand-primary focus:bg-white focus:ring-1 focus:ring-brand-primary"
+              />
+              {memberSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setMemberSearchQuery('')}
+                  aria-label="Xóa từ khóa tìm thành viên"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-brand-muted hover:text-brand-navy cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <div className="relative w-full sm:w-auto">
+              <select
+                value={memberRoleFilter}
+                onChange={(e) => setMemberRoleFilter(e.target.value as 'all' | 'leader' | 'member')}
+                aria-label="Lọc theo vai trò"
+                className="w-full cursor-pointer appearance-none rounded-xl border border-brand-borderDefault bg-white py-2 pl-3.5 pr-8 text-xs font-semibold text-brand-navy outline-none transition-colors focus:border-brand-primary focus:ring-1 focus:ring-brand-primary sm:w-auto"
+              >
+                <option value="all">Tất cả vai trò</option>
+                <option value="leader">Vai trò: Trưởng nhóm</option>
+                <option value="member">Vai trò: Thành viên</option>
+              </select>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-brand-muted"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M19 9l-7 7-7-7"
+                  />
+                </svg>
+              </span>
+            </div>
+          </div>
+
+          {(memberSearchQuery.trim() !== '' || memberRoleFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setMemberSearchQuery('');
+                setMemberRoleFilter('all');
+              }}
+              className="self-start rounded-lg border border-brand-borderDefault bg-brand-surface px-2.5 py-1.5 text-xs font-semibold text-brand-primary transition-colors hover:bg-brand-primary hover:text-brand-textInverse cursor-pointer sm:self-auto shrink-0"
+            >
+              Bỏ lọc
+            </button>
+          )}
+        </div>
+
+        {(() => {
+          const normalizedQuery = memberSearchQuery.trim().normalize('NFC').toLocaleLowerCase('vi');
+          const filteredMembers = detail.members.filter((m) => {
+            const matchesRole = memberRoleFilter === 'all' || m.role === memberRoleFilter;
+            if (!matchesRole) return false;
+            if (!normalizedQuery) return true;
+            return m.displayName.normalize('NFC').toLocaleLowerCase('vi').includes(normalizedQuery);
+          });
+
+          if (filteredMembers.length === 0) {
+            return (
+              <p className="py-6 text-center text-sm text-brand-muted">
+                Không tìm thấy thành viên phù hợp với bộ lọc hiện tại.
+              </p>
+            );
+          }
+
+          return (
+            <ul
+              ref={menuContainerRef}
+              className="flex flex-col divide-y divide-brand-borderDefault/60"
+            >
+              {filteredMembers.map((m) => {
+                const isMe = m.userId === user?.id;
+                const canManageMember = isLeader && !isMe;
+                const menuOpen = openMenuUserId === m.userId;
+                return (
+                  <li
+                    key={m.userId}
+                    className={`flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
+                      isMe ? 'rounded-lg bg-brand-surface/40 px-2' : ''
+                    }`}
                   >
-                    {getInitials(m.displayName)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-brand-navy">
-                      {m.displayName}
-                      {isMe && <span className="ml-1 font-normal text-brand-muted">(Bạn)</span>}
-                    </p>
-                    <p className="text-xs text-brand-muted">
-                      Tham gia {toVietnamDateString(m.joinedAt)}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <div className="flex flex-wrap justify-end gap-1.5">
-                    {m.canOrganizeMeetings && <Badge variant="success">Được tổ chức họp</Badge>}
-                    <Badge
-                      variant={m.role === 'leader' ? 'default' : 'neutral'}
-                      className="shrink-0 whitespace-nowrap"
-                    >
-                      {m.role === 'leader' ? 'Trưởng nhóm' : 'Thành viên'}
-                    </Badge>
-                  </div>
-
-                  {canManageMember && (
-                    <div className="relative">
-                      <button
-                        type="button"
-                        aria-label={`Thao tác với ${m.displayName}`}
-                        aria-haspopup="menu"
-                        aria-expanded={menuOpen}
-                        onClick={(e) => {
-                          if (menuOpen) {
-                            setOpenMenuUserId(null);
-                          } else {
-                            menuTriggerRef.current = e.currentTarget;
-                            setOpenMenuUserId(m.userId);
-                          }
-                        }}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-muted hover:bg-brand-surface/60 hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary cursor-pointer"
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-surface font-heading text-xs font-bold text-brand-primary"
                       >
-                        <svg
-                          className="h-4 w-4"
-                          viewBox="0 0 20 20"
-                          fill="currentColor"
-                          aria-hidden="true"
+                        {getInitials(m.displayName)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          title={m.displayName}
+                          className="truncate text-sm font-semibold text-brand-navy"
                         >
-                          <circle cx="10" cy="4" r="1.75" />
-                          <circle cx="10" cy="10" r="1.75" />
-                          <circle cx="10" cy="16" r="1.75" />
-                        </svg>
-                      </button>
+                          {m.displayName}
+                          {isMe && <span className="ml-1 font-normal text-brand-muted">(Bạn)</span>}
+                        </p>
+                        <p className="text-xs text-brand-muted">
+                          Tham gia {toVietnamDateString(m.joinedAt)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pl-12 sm:shrink-0 sm:justify-end sm:pl-0">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                        {m.canOrganizeMeetings && <Badge variant="success">Được tổ chức họp</Badge>}
+                        <Badge
+                          variant={m.role === 'leader' ? 'default' : 'neutral'}
+                          className="shrink-0 whitespace-nowrap"
+                        >
+                          {m.role === 'leader' ? 'Trưởng nhóm' : 'Thành viên'}
+                        </Badge>
+                      </div>
 
-                      {menuOpen && (
-                        <div
-                          role="menu"
-                          aria-label={`Menu thao tác ${m.displayName}`}
-                          className="absolute right-0 top-full z-20 mt-1 w-52 rounded-xl border border-brand-borderDefault bg-white py-1 shadow-lg"
-                        >
+                      {canManageMember && (
+                        <div className="relative">
                           <button
                             type="button"
-                            role="menuitem"
-                            onClick={() => openModal({ type: 'transfer-leader', member: m })}
-                            className="w-full px-3.5 py-2 text-left text-sm font-medium text-brand-navy hover:bg-brand-surface/50 cursor-pointer"
+                            aria-label={`Thao tác với ${m.displayName}`}
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            onClick={(e) => {
+                              if (menuOpen) {
+                                setOpenMenuUserId(null);
+                              } else {
+                                menuTriggerRef.current = e.currentTarget;
+                                setOpenMenuUserId(m.userId);
+                              }
+                            }}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-muted hover:bg-brand-surface/60 hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary cursor-pointer"
                           >
-                            Chuyển quyền Trưởng nhóm
+                            <svg
+                              className="h-4 w-4"
+                              viewBox="0 0 20 20"
+                              fill="currentColor"
+                              aria-hidden="true"
+                            >
+                              <circle cx="10" cy="4" r="1.75" />
+                              <circle cx="10" cy="10" r="1.75" />
+                              <circle cx="10" cy="16" r="1.75" />
+                            </svg>
                           </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => openModal({ type: 'remove-member', member: m })}
-                            className="w-full px-3.5 py-2 text-left text-sm font-medium text-brand-alertText hover:bg-brand-alert/60 cursor-pointer"
-                          >
-                            Xóa khỏi nhóm
-                          </button>
+
+                          {menuOpen && (
+                            <div
+                              role="menu"
+                              aria-label={`Menu thao tác ${m.displayName}`}
+                              className="absolute right-0 top-full z-20 mt-1 w-52 max-w-[calc(100vw-3rem)] rounded-xl border border-brand-borderDefault bg-white py-1 shadow-lg"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => openModal({ type: 'transfer-leader', member: m })}
+                                className="w-full px-3.5 py-2 text-left text-sm font-medium text-brand-navy hover:bg-brand-surface/50 cursor-pointer"
+                              >
+                                Chuyển quyền Trưởng nhóm
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => openModal({ type: 'remove-member', member: m })}
+                                className="w-full px-3.5 py-2 text-left text-sm font-medium text-brand-alertText hover:bg-brand-alert/60 cursor-pointer"
+                              >
+                                Xóa khỏi nhóm
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          );
+        })()}
       </Card>
 
       <Card header="Quản lý nhóm" variant="flat">

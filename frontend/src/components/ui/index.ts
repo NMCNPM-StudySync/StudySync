@@ -9,4 +9,5 @@ export * from './Card';
 export * from './InputField';
 export * from './Modal';
 export * from './Badge';
+export * from './PageHeading';
 export * from './UserAvatar';

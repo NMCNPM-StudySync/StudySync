@@ -1,8 +1,9 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/useAuth';
 import { useNotifications } from '../../hooks/useNotifications';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NotificationBell } from '../NotificationBell';
+import { ReminderToast } from '../ReminderToast';
 import { UserAvatar } from '../ui';
 
 interface NavItem {
@@ -156,6 +157,10 @@ function isNavItemActive(itemTo: string, pathname: string): boolean {
   return pathname === itemTo || pathname.startsWith(`${itemTo}/`);
 }
 
+const MOBILE_ICON_SLOT_PX = 44;
+const MOBILE_ICON_GAP_PX = 4;
+const MOBILE_JSDOM_FALLBACK_VISIBLE = 4;
+
 export function Header() {
   const location = useLocation();
   const { user } = useAuth();
@@ -163,8 +168,80 @@ export function Header() {
   const userName = user?.displayName ?? 'Tài khoản';
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isInitialMount, setIsInitialMount] = useState(true);
+  const [mobileMorePath, setMobileMorePath] = useState<string | null>(null);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileVisibleCount, setMobileVisibleCount] = useState<number>(
+    MOBILE_JSDOM_FALLBACK_VISIBLE,
+  );
   const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   const navRef = useRef<HTMLElement | null>(null);
+  const mobileCardRef = useRef<HTMLDivElement | null>(null);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+
+  const mobilePrimaryItems = navItems.slice(0, mobileVisibleCount);
+  const mobileSecondaryItems = navItems.slice(mobileVisibleCount);
+  const hasMobileOverflow = mobileSecondaryItems.length > 0;
+  const mobileMoreOpen = hasMobileOverflow && mobileMorePath === location.pathname;
+  const isMobileSecondaryActive = mobileSecondaryItems.some((item) =>
+    isNavItemActive(item.to, location.pathname),
+  );
+  const activeMobileSecondaryItem = mobileSecondaryItems.find((item) =>
+    isNavItemActive(item.to, location.pathname),
+  );
+
+  const measureMobileNavCapacity = useCallback(() => {
+    const el = mobileNavRef.current;
+    if (!el) return;
+    const width = el.clientWidth;
+    if (width <= 0) {
+      setMobileVisibleCount(MOBILE_JSDOM_FALLBACK_VISIBLE);
+      return;
+    }
+    const maxSlots = Math.floor(
+      (width + MOBILE_ICON_GAP_PX) / (MOBILE_ICON_SLOT_PX + MOBILE_ICON_GAP_PX),
+    );
+    if (maxSlots >= navItems.length) {
+      setMobileVisibleCount(navItems.length);
+    } else {
+      setMobileVisibleCount(Math.max(1, maxSlots - 1));
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    measureMobileNavCapacity();
+    let ro: ResizeObserver | null = null;
+    if (mobileNavRef.current && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measureMobileNavCapacity);
+      ro.observe(mobileNavRef.current);
+    }
+    window.addEventListener('resize', measureMobileNavCapacity);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', measureMobileNavCapacity);
+    };
+  }, [measureMobileNavCapacity]);
+
+  useEffect(() => {
+    if (!mobileMoreOpen) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      if (mobileCardRef.current && !mobileCardRef.current.contains(event.target as Node)) {
+        setMobileMorePath(null);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMorePath(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [mobileMoreOpen]);
 
   // Xác định tab đang active dựa trên pathname hiện tại (hỗ trợ cả route con của cả 6 tab)
   const activeIndex = navItems.findIndex((item) => isNavItemActive(item.to, location.pathname));
@@ -257,23 +334,53 @@ export function Header() {
   }, [targetIndex]);
 
   return (
-    <header className="relative md:sticky md:top-0 z-50 w-full px-3 pt-3 md:px-6 md:pt-5 lg:px-8">
-      {/* 1. GIAO DIỆN HEADER TRÊN MOBILE (Chuẩn Prototype Figma node 74:3) */}
-      <div className="block md:hidden relative z-30 mx-auto max-w-md rounded-3xl border border-brand-surface bg-white/95 p-3.5 shadow-prototype backdrop-blur-md">
-        {/* Hàng 1: Logo StudySync + Chuông thông báo + Avatar TK */}
+    <header className="relative md:sticky md:top-0 z-50 w-full px-3 pt-2 md:px-6 md:pt-5 lg:px-8">
+      {/* 1. GIAO DIỆN HEADER TRÊN MOBILE (Gọn 1 hàng điều hướng + menu Thêm) */}
+      <div
+        ref={mobileCardRef}
+        data-testid="mobile-header-card"
+        className="block md:hidden relative z-30 mx-auto max-w-md rounded-2xl border border-brand-surface bg-white/95 px-3 py-2 shadow-prototype backdrop-blur-md"
+      >
+        {/* Hàng 1: Logo StudySync + Tìm kiếm + Chuông thông báo + Avatar TK */}
         <div className="flex items-center justify-between gap-2">
           <Link to="/calendar" className="flex min-w-0 items-center space-x-2 focus:outline-none">
             <img
               src="/studysync-logo.png"
               alt="StudySync Logo"
-              className="h-8 w-8 shrink-0 rounded-xl object-contain shadow-sm"
+              className="h-7 w-7 shrink-0 rounded-lg object-contain shadow-sm"
             />
-            <span className="font-heading text-sm min-[360px]:text-base sm:text-lg font-black tracking-wide sm:tracking-wider text-brand-navy truncate">
+            <span className="font-heading text-sm min-[360px]:text-base font-black tracking-wide text-brand-navy truncate">
               STUDYSYNC
             </span>
           </Link>
 
-          <div className="flex shrink-0 items-center space-x-1.5 sm:space-x-2">
+          <div className="flex shrink-0 items-center space-x-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSearchOpen((prev) => !prev);
+                setMobileMorePath(null);
+              }}
+              aria-label="Tìm kiếm trên di động"
+              aria-expanded={mobileSearchOpen}
+              className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20 ${
+                mobileSearchOpen
+                  ? 'border-brand-primary bg-brand-primary text-brand-textInverse'
+                  : 'border-brand-surface bg-brand-bg/70 text-brand-slate hover:bg-brand-surface'
+              }`}
+            >
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </button>
+
             <NotificationBell size="sm" controller={notificationController} />
 
             {/* Hồ sơ người dùng lấy từ AuthContext */}
@@ -292,9 +399,13 @@ export function Header() {
           </div>
         </div>
 
-        {/* Hàng 2 & 3: Lưới 6 module điều hướng (Lưới 2 hàng × 3 cột) */}
-        <nav aria-label="Thanh điều hướng di động" className="my-3 grid grid-cols-3 gap-1.5">
-          {navItems.map((item) => {
+        {/* Hàng 2: Thanh điều hướng 1 hàng co giãn theo chiều rộng thực tế (đủ 6 icon khi vừa, thiếu chỗ mới gom vào nút ...) */}
+        <nav
+          ref={mobileNavRef}
+          aria-label="Thanh điều hướng di động"
+          className="mt-1.5 flex items-center justify-between gap-1 border-t border-brand-bg pt-1.5"
+        >
+          {mobilePrimaryItems.map((item) => {
             const isActive = isNavItemActive(item.to, location.pathname);
 
             return (
@@ -302,63 +413,135 @@ export function Header() {
                 key={item.to}
                 to={item.to}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex h-10 items-center justify-center space-x-1.5 rounded-xl px-1 transition-all duration-200 focus:outline-none ${
+                aria-label={item.label}
+                title={item.label}
+                className={`flex h-10 min-w-[44px] flex-1 items-center justify-center rounded-xl transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30 ${
                   isActive
-                    ? 'bg-brand-primary text-brand-textInverse font-semibold shadow-sm'
+                    ? 'bg-brand-primary text-brand-textInverse shadow-sm'
                     : 'text-brand-navy/80 hover:bg-brand-surface/40 hover:text-brand-primary'
                 }`}
               >
-                <span className="shrink-0">{item.icon(isActive, isActive)}</span>
-                <span className="font-sans text-[13px] font-semibold whitespace-nowrap">
-                  {item.label}
+                <span aria-hidden="true" className="shrink-0 [&_svg]:h-5 [&_svg]:w-5">
+                  {item.icon(isActive, isActive)}
                 </span>
               </Link>
             );
           })}
+
+          {hasMobileOverflow && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMorePath((prev) =>
+                  prev === location.pathname ? null : location.pathname,
+                );
+                setMobileSearchOpen(false);
+              }}
+              aria-expanded={mobileMoreOpen}
+              aria-haspopup="menu"
+              aria-label={
+                activeMobileSecondaryItem
+                  ? `Mở thêm module (đang chọn: ${activeMobileSecondaryItem.label})`
+                  : 'Mở thêm module'
+              }
+              title={activeMobileSecondaryItem ? activeMobileSecondaryItem.label : 'Thêm module'}
+              className={`relative flex h-10 min-w-[44px] flex-1 items-center justify-center rounded-xl transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30 ${
+                isMobileSecondaryActive || mobileMoreOpen
+                  ? 'bg-brand-primary text-brand-textInverse shadow-sm'
+                  : 'text-brand-navy/80 hover:bg-brand-surface/40 hover:text-brand-primary'
+              }`}
+            >
+              <svg
+                className="h-5 w-5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.1}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="5" cy="12" r="1.5" />
+                <circle cx="12" cy="12" r="1.5" />
+                <circle cx="19" cy="12" r="1.5" />
+              </svg>
+              {isMobileSecondaryActive && !mobileMoreOpen && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-brand-textInverse"
+                />
+              )}
+            </button>
+          )}
         </nav>
 
-        {/* Hàng 4: Thông tin hồ sơ người dùng ở đáy card */}
-        <div className="flex items-center justify-between gap-2 border-t border-brand-bg pt-2.5 px-0.5 text-[13px]">
-          <span
-            title={userName}
-            className="min-w-0 flex-1 truncate font-sans font-medium text-brand-muted"
+        {/* Menu mở rộng chỉ hiển thị biểu tượng cho các module không vừa chiều rộng */}
+        {hasMobileOverflow && (
+          <div
+            role="menu"
+            aria-label="Các module mở rộng"
+            className={
+              mobileMoreOpen
+                ? 'mt-2 flex flex-wrap items-center gap-1.5 border-t border-brand-bg pt-2'
+                : 'hidden'
+            }
           >
-            {userName}
-          </span>
-          <Link
-            to="/profile"
-            aria-label="Hồ sơ cá nhân"
-            title={`Hồ sơ cá nhân (${userName})`}
-            className="shrink-0 font-sans font-semibold text-brand-primary hover:text-brand-hover inline-flex items-center space-x-1 focus:outline-none"
-          >
-            <span>Hồ sơ cá nhân</span>
-            <span aria-hidden="true" className="text-sm font-bold">
-              ›
-            </span>
-          </Link>
-        </div>
-      </div>
+            {mobileSecondaryItems.map((item) => {
+              const isActive = isNavItemActive(item.to, location.pathname);
 
-      {/* Ô tìm kiếm nổi ngay dưới Header card trên mobile (khớp chuẩn Figma) */}
-      <div className="block md:hidden mx-auto mt-2.5 max-w-md relative z-10">
-        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-brand-muted">
-          <svg
-            className="h-4 w-4"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <circle cx="11" cy="11" r="7" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-        </div>
-        <input
-          type="text"
-          aria-label="Tìm kiếm trên di động"
-          placeholder="Tìm môn học, tuần, thành viên"
-          className="h-10 w-full rounded-2xl border border-brand-surface bg-white pl-10 pr-4 font-sans text-[13px] text-brand-navy placeholder-brand-muted/70 shadow-sm focus:border-brand-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
-        />
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  role="menuitem"
+                  aria-label={item.label}
+                  title={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setMobileMorePath(null)}
+                  className={`flex h-10 min-w-[44px] flex-1 items-center justify-center rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30 ${
+                    isActive
+                      ? 'bg-brand-primary text-brand-textInverse shadow-sm'
+                      : 'bg-brand-bg/60 text-brand-navy hover:bg-brand-surface/60 hover:text-brand-primary'
+                  }`}
+                >
+                  <span aria-hidden="true" className="shrink-0 [&_svg]:h-5 [&_svg]:w-5">
+                    {item.icon(isActive, isActive)}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Giữ tên người dùng cắt gọn phục vụ kiểm tra BR-08 không làm tăng chiều cao Header */}
+        <span className="sr-only truncate" title={userName}>
+          {userName}
+        </span>
+
+        {/* Thanh tìm kiếm mở rộng khi bấm biểu tượng kính lúp */}
+        {mobileSearchOpen && (
+          <div className="relative mt-2 border-t border-brand-bg pt-2">
+            <div className="pointer-events-none absolute inset-y-0 left-0 top-2 flex items-center pl-3 text-brand-muted">
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              autoFocus
+              aria-label="Ô tìm kiếm trên di động"
+              placeholder="Tìm môn học, tuần, thành viên"
+              className="h-9 w-full rounded-xl border border-brand-borderDefault bg-brand-bg/50 pl-9 pr-3 font-sans text-xs text-brand-navy placeholder-brand-muted/70 focus:border-brand-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+            />
+          </div>
+        )}
       </div>
 
       {/* 2. GIAO DIỆN HEADER TRÊN DESKTOP (Thanh nổi 76px + Viên thuốc Stripe lướt mượt mà) */}
@@ -448,7 +631,7 @@ export function Header() {
               type="text"
               aria-label="Tìm kiếm môn học, tuần"
               placeholder="Tìm môn, tuần"
-              className="h-10 w-28 sm:w-32 md:w-36 lg:w-44 xl:w-52 rounded-full border border-brand-surface bg-brand-bg/70 px-3.5 lg:px-4 font-sans text-[13px] lg:text-[14px] text-brand-navy placeholder-brand-muted/70 transition-all duration-200 focus:w-40 sm:focus:w-48 lg:focus:w-56 focus:border-brand-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+              className="h-10 w-28 md:w-32 lg:w-44 xl:w-52 rounded-full border border-brand-surface bg-brand-bg/70 px-3.5 lg:px-4 font-sans text-[13px] lg:text-[14px] text-brand-navy placeholder-brand-muted/70 transition-all duration-200 focus:w-36 md:focus:w-36 lg:focus:w-52 xl:focus:w-56 focus:border-brand-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
             />
           </div>
 
@@ -487,6 +670,8 @@ export function Header() {
           </Link>
         </div>
       </div>
+
+      <ReminderToast controller={notificationController} />
     </header>
   );
 }

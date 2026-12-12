@@ -6,6 +6,7 @@
  */
 
 import { Button } from '../../../components/ui/Button';
+import { PageHeading } from '../../../components/ui/PageHeading';
 import type { GroupSummary } from '../../../types/kanban';
 
 interface KanbanHeaderProps {
@@ -15,6 +16,8 @@ interface KanbanHeaderProps {
   onSelectGroup?: (groupId: string) => void;
   memberCount: number;
   totalCards: number;
+  canCreateCard?: boolean;
+  hasNoGroups?: boolean;
   onOpenCreateModal: () => void;
 }
 
@@ -25,6 +28,8 @@ export function KanbanHeader({
   onSelectGroup,
   memberCount,
   totalCards,
+  canCreateCard = true,
+  hasNoGroups = false,
   onOpenCreateModal,
 }: KanbanHeaderProps) {
   const showGroupSwitcher = groups.length > 1 && Boolean(onSelectGroup);
@@ -57,40 +62,40 @@ export function KanbanHeader({
             <span className="text-brand-slate shrink-0">/</span>
             <span className="text-brand-navy shrink-0">Kanban</span>
           </div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-brand-navy uppercase">
-            Bảng Kanban công việc nhóm
-          </h1>
+          <PageHeading>Bảng Kanban công việc nhóm</PageHeading>
         </div>
 
-        <Button
-          variant="primary"
-          onClick={onOpenCreateModal}
-          leftIcon={
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2.5}
-                d="M12 4v16m8-8H4"
-              />
-            </svg>
-          }
-          className="shadow-md shrink-0 self-start sm:self-auto"
-        >
-          Tạo thẻ
-        </Button>
+        {canCreateCard && !hasNoGroups && (
+          <Button
+            variant="primary"
+            onClick={onOpenCreateModal}
+            leftIcon={
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2.5}
+                  d="M12 4v16m8-8H4"
+                />
+              </svg>
+            }
+            className="shadow-md shrink-0 self-start sm:self-auto"
+          >
+            Tạo thẻ
+          </Button>
+        )}
       </div>
 
       {/* Khung tóm tắt thông tin theo chuẩn thiết kế Figma Node 16:2 */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-xl border border-brand-borderDefault bg-gradient-to-r from-brand-surface/70 via-brand-bg to-white shadow-sm text-xs">
         {/* Cột 1: Luồng công việc */}
-        <div className="flex flex-col gap-0.5 border-r border-brand-borderDefault/50 pr-3">
+        <div className="flex min-w-0 flex-col gap-0.5 border-r border-brand-borderDefault/50 pr-3">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Luồng công việc
           </span>
@@ -99,18 +104,22 @@ export function KanbanHeader({
         </div>
 
         {/* Cột 2: Đội ngũ */}
-        <div className="flex flex-col gap-0.5 lg:border-r lg:border-brand-borderDefault/50 lg:pr-3">
+        <div className="flex min-w-0 flex-col gap-0.5 lg:border-r lg:border-brand-borderDefault/50 lg:pr-3">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Đội ngũ
           </span>
           <span className="font-heading font-bold text-sm text-brand-navy">
-            {memberCount > 0 ? `${memberCount} thành viên` : 'Đang tải...'}
+            {hasNoGroups
+              ? 'Chưa có nhóm'
+              : memberCount > 0
+                ? `${memberCount} thành viên`
+                : 'Đang tải...'}
           </span>
           <span className="text-brand-muted text-[11px]">Cùng theo dõi tiến độ</span>
         </div>
 
         {/* Cột 3: Công việc */}
-        <div className="flex flex-col gap-0.5 border-r border-brand-borderDefault/50 pr-3">
+        <div className="flex min-w-0 flex-col gap-0.5 border-r border-brand-borderDefault/50 pr-3">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Công việc
           </span>
@@ -124,7 +133,7 @@ export function KanbanHeader({
         </div>
 
         {/* Cột 4: Thông tin trên thẻ */}
-        <div className="flex flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-bold tracking-wider text-brand-primary text-[10px] uppercase">
             Thông tin trên thẻ
           </span>

@@ -5,7 +5,7 @@ import { CreateProposalModal } from '../../components/meetings/CreateProposalMod
 import { OrganizerPermissionModal } from '../../components/meetings/OrganizerPermissionModal';
 import { ProposalDetailModal } from '../../components/meetings/ProposalDetailModal';
 import { RespondInvitationModal } from '../../components/meetings/RespondInvitationModal';
-import { Badge, Button, Card, WarningList } from '../../components/ui';
+import { Badge, Button, Card, PageHeading, WarningList } from '../../components/ui';
 import { useAuth } from '../../contexts/useAuth';
 import { ApiError } from '../../services/apiClient';
 import { meetingsApi } from '../../services/meetingsApi';
@@ -655,20 +655,22 @@ export function MeetingsPage() {
   // 1. Trạng thái Loading toàn trang (Skeleton Screen theo Mục 6.3.2 M3)
   if (isLoadingPage) {
     return (
-      <div
-        className="mx-auto max-w-7xl space-y-5 animate-pulse"
-        role="status"
-        aria-label="Đang tải trang họp nhóm"
-      >
-        <div className="h-10 w-64 rounded-xl bg-brand-surface/70" />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="h-24 rounded-xl bg-white border border-brand-borderDefault/60" />
-          <div className="h-24 rounded-xl bg-white border border-brand-borderDefault/60" />
-          <div className="h-24 rounded-xl bg-white border border-brand-borderDefault/60" />
+      <div className="mx-auto max-w-7xl space-y-5 pb-8">
+        <div key="meetings-header" className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <PageHeading>TÌM GIỜ HỌP</PageHeading>
+          </div>
         </div>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="h-96 rounded-2xl bg-white lg:col-span-8 border border-brand-borderDefault/60" />
-          <div className="h-96 rounded-2xl bg-white lg:col-span-4 border border-brand-borderDefault/60" />
+        <div className="space-y-5 animate-pulse" role="status" aria-label="Đang tải trang họp nhóm">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="h-24 rounded-xl bg-white border border-brand-borderDefault/60" />
+            <div className="h-24 rounded-xl bg-white border border-brand-borderDefault/60" />
+            <div className="h-24 rounded-xl bg-white border border-brand-borderDefault/60" />
+          </div>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="h-96 rounded-2xl bg-white lg:col-span-8 border border-brand-borderDefault/60" />
+            <div className="h-96 rounded-2xl bg-white lg:col-span-4 border border-brand-borderDefault/60" />
+          </div>
         </div>
       </div>
     );
@@ -677,42 +679,52 @@ export function MeetingsPage() {
   // 2. Trạng thái Lỗi mạng / Máy chủ (Mục 6.3.3 M3)
   if (pageError) {
     return (
-      <div className="mx-auto max-w-2xl py-10">
-        <Card className="border-brand-alertText/30 bg-white text-center shadow-prototype">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-alert text-brand-alertText font-bold text-lg">
-            !
+      <div className="mx-auto max-w-7xl space-y-5 pb-8">
+        <div key="meetings-header" className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <PageHeading>TÌM GIỜ HỌP</PageHeading>
           </div>
-          <h1 className="font-heading text-lg font-bold text-brand-navy">
-            Không thể tải dữ liệu họp nhóm
-          </h1>
-          <p className="mt-2 text-sm text-brand-alertText" role="alert">
-            {pageError}
-          </p>
-          <div className="mt-5 flex justify-center gap-3">
-            <Button
-              variant="primary"
-              onClick={() => {
-                if (resolvedGroupId) {
-                  setIsLoadingPage(true);
-                  void loadGroupWorkspace(
-                    resolvedGroupId,
-                    fromDateKey,
-                    toDateKey,
-                    durationMinutes,
-                    sortBy,
-                  );
-                } else {
-                  window.location.reload();
-                }
-              }}
-            >
-              Thử lại
-            </Button>
-            <Link to="/groups">
-              <Button variant="secondary">Về danh sách nhóm</Button>
-            </Link>
-          </div>
-        </Card>
+        </div>
+        <div className="mx-auto max-w-2xl py-6">
+          <Card className="border-brand-alertText/30 bg-white text-center shadow-prototype">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-alert text-brand-alertText font-bold text-lg">
+              !
+            </div>
+            <h2 className="font-heading text-lg font-bold text-brand-navy">
+              Không thể tải dữ liệu họp nhóm
+            </h2>
+            <p className="mt-2 text-sm text-brand-alertText" role="alert">
+              {pageError}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  if (resolvedGroupId) {
+                    setIsLoadingPage(true);
+                    void loadGroupWorkspace(
+                      resolvedGroupId,
+                      fromDateKey,
+                      toDateKey,
+                      durationMinutes,
+                      sortBy,
+                    );
+                  } else {
+                    window.location.reload();
+                  }
+                }}
+              >
+                Thử lại
+              </Button>
+              <Link to="/groups">
+                <Button size="sm" variant="primary">
+                  Về danh sách nhóm
+                </Button>
+              </Link>
+            </div>
+          </Card>
+        </div>
       </div>
     );
   }
@@ -720,20 +732,28 @@ export function MeetingsPage() {
   // 3. Trạng thái chưa có nhóm (Empty State theo Mục 6.3.1 M3)
   if (!resolvedGroupId || !groupDetail) {
     return (
-      <div className="mx-auto max-w-2xl py-10">
-        <Card className="text-center shadow-prototype">
-          <h1 className="font-heading text-xl font-bold text-brand-navy">
-            Bạn chưa tham gia nhóm đồ án nào
-          </h1>
-          <p className="mt-2 text-sm text-brand-muted">
-            Tạo nhóm mới hoặc tham gia bằng liên kết mời để tìm giờ họp chung mà không cần lập poll.
-          </p>
-          <div className="mt-5 flex justify-center">
-            <Link to="/groups">
-              <Button variant="primary">Đi tới Quản lý nhóm</Button>
-            </Link>
+      <div className="mx-auto max-w-7xl space-y-5 pb-8">
+        <div key="meetings-header" className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <PageHeading>TÌM GIỜ HỌP</PageHeading>
           </div>
-        </Card>
+        </div>
+        <div className="mx-auto max-w-2xl py-6">
+          <Card className="text-center shadow-prototype">
+            <h2 className="font-heading text-xl font-bold text-brand-navy">
+              Bạn chưa tham gia nhóm đồ án nào
+            </h2>
+            <p className="mt-2 text-sm text-brand-muted">
+              Tạo nhóm mới hoặc tham gia bằng liên kết mời để tìm giờ họp chung mà không cần lập
+              poll.
+            </p>
+            <div className="mt-5 flex justify-center">
+              <Link to="/groups">
+                <Button variant="primary">Đi tới Quản lý nhóm</Button>
+              </Link>
+            </div>
+          </Card>
+        </div>
       </div>
     );
   }
@@ -776,11 +796,9 @@ export function MeetingsPage() {
       )}
 
       {/* Tiêu đề & Điều hướng tuần (khớp Figma 09 · Giờ chung) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div key="meetings-header" className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-black tracking-wide text-brand-primary uppercase">
-            TÌM GIỜ HỌP
-          </h1>
+          <PageHeading>TÌM GIỜ HỌP</PageHeading>
           <p className="mt-0.5 text-xs text-brand-muted">
             Giờ chung · Tuần {weekNumber} · Múi giờ Việt Nam (UTC+7)
           </p>
@@ -967,7 +985,7 @@ export function MeetingsPage() {
                 aria-label="Sắp xếp khung giờ"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SlotSortBy)}
-                className="h-10 rounded-lg border border-brand-borderDefault bg-white px-2.5 text-xs font-semibold text-brand-navy outline-none focus:border-brand-primary"
+                className="h-10 min-w-0 flex-1 sm:flex-initial rounded-lg border border-brand-borderDefault bg-white px-2.5 text-xs font-semibold text-brand-navy outline-none focus:border-brand-primary"
               >
                 <option value="time">Theo thời gian</option>
                 <option value="score">Theo độ thuận tiện</option>
@@ -991,7 +1009,7 @@ export function MeetingsPage() {
       {/* Bố cục chính 2 cột (Desktop 12 cột: 8 trái / 4 phải theo Mục 6.1 M3 & Figma Node 15:2) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* CỘT TRÁI (8 cột): Heatmap + Khung giờ gợi ý + Danh sách cuộc họp & lời mời */}
-        <div className="space-y-6 lg:col-span-8">
+        <div className="min-w-0 space-y-6 lg:col-span-8">
           {isOrganizer && hasEnoughMembers && (
             <>
               <AvailabilityHeatmap
@@ -1008,7 +1026,7 @@ export function MeetingsPage() {
               {/* Khung giờ rảnh hoàn toàn */}
               {slotResult.allFreeSlots.length > 0 && (
                 <Card className="shadow-sm">
-                  <div className="mb-3 flex items-center justify-between">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="font-heading text-base font-bold text-brand-navy">
                         Khung giờ rảnh hoàn toàn
@@ -1490,7 +1508,7 @@ export function MeetingsPage() {
         </div>
 
         {/* CỘT PHẢI (4 cột): Khung giờ đang chọn + Lời mời + Nhắc việc (khớp Figma 09 · Giờ chung) */}
-        <div className="space-y-5 lg:col-span-4">
+        <div className="min-w-0 space-y-5 lg:col-span-4">
           {/* Card 1: Khung giờ đang chọn & CTA Gửi lời mời họp */}
           {isOrganizer && hasEnoughMembers && (
             <Card className="shadow-prototype border-brand-surface">

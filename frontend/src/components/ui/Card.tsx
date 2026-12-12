@@ -48,13 +48,13 @@ export function Card({
         .join(' ')}
     >
       {header && (
-        <div className="px-5 py-4 border-b border-brand-borderDefault/60 font-heading font-semibold text-base">
+        <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-brand-borderDefault/60 font-heading font-semibold text-base">
           {header}
         </div>
       )}
-      <div className="p-5">{children}</div>
+      <div className="p-4 sm:p-5">{children}</div>
       {footer && (
-        <div className="px-5 py-3 border-t border-brand-borderDefault/60 bg-gray-50/50 text-xs text-brand-muted">
+        <div className="px-4 py-3 sm:px-5 border-t border-brand-borderDefault/60 bg-brand-bg/40 text-xs text-brand-muted">
           {footer}
         </div>
       )}

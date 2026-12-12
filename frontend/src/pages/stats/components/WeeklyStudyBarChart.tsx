@@ -76,29 +76,37 @@ export function WeeklyStudyBarChart({ days, weekLabel }: WeeklyStudyBarChartProp
         <summary className="cursor-pointer font-semibold text-brand-primary">
           Số liệu từng ngày
         </summary>
-        <table className="mt-2 w-full text-left text-xs">
-          <caption className="sr-only">Số phút học từng ngày trong tuần</caption>
-          <thead className="text-brand-muted">
-            <tr>
-              <th scope="col" className="py-2">
-                Ngày
-              </th>
-              {hasPlan && <th scope="col">Dự kiến (phút)</th>}
-              <th scope="col">Thực tế (phút)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {days.map((day) => (
-              <tr key={day.date} className="border-t border-brand-borderDefault/50">
-                <th scope="row" className="py-2 font-medium">
-                  {DAY_OF_WEEK_NAMES[day.dayOfWeek]?.full} · {formatDateToDayMonth(day.date)}
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full text-left text-xs">
+            <caption className="sr-only">Số phút học từng ngày trong tuần</caption>
+            <thead className="text-brand-muted">
+              <tr>
+                <th scope="col" className="py-2 pr-3">
+                  Ngày
                 </th>
-                {hasPlan && <td>{day.plannedMinutes ?? 0}</td>}
-                <td>{day.minutes}</td>
+                {hasPlan && (
+                  <th scope="col" className="pr-3 whitespace-nowrap">
+                    Dự kiến (phút)
+                  </th>
+                )}
+                <th scope="col" className="whitespace-nowrap">
+                  Thực tế (phút)
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {days.map((day) => (
+                <tr key={day.date} className="border-t border-brand-borderDefault/50">
+                  <th scope="row" className="py-2 pr-3 font-medium whitespace-nowrap">
+                    {DAY_OF_WEEK_NAMES[day.dayOfWeek]?.full} · {formatDateToDayMonth(day.date)}
+                  </th>
+                  {hasPlan && <td className="pr-3">{day.plannedMinutes ?? 0}</td>}
+                  <td>{day.minutes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </figure>
   );

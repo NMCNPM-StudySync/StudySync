@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Badge, Button, Card } from '../../components/ui';
+import { Badge, Button, Card, PageHeading } from '../../components/ui';
 import { ApiError, groupService } from '../../services';
 import type { GroupSummary } from '../../types/group';
 import { getInitials } from '../../utils/name-validation';
@@ -71,8 +71,10 @@ export function GroupsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-[24px] font-bold text-brand-navy">Nhóm của tôi</h1>
-        <Button onClick={() => setCreateOpen(true)}>Tạo nhóm mới</Button>
+        <PageHeading>Nhóm của tôi</PageHeading>
+        {!(!loading && !error && groups.length === 0) && (
+          <Button onClick={() => setCreateOpen(true)}>Tạo nhóm mới</Button>
+        )}
       </div>
 
       {!loading && !error && groups.length > 0 && (
@@ -83,15 +85,28 @@ export function GroupsPage() {
       )}
 
       {loading && (
-        <div className="flex flex-col gap-3" role="status" aria-label="Đang tải danh sách nhóm">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-16 animate-pulse rounded-xl bg-brand-surface/60" />
-          ))}
+        <div
+          className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] animate-pulse"
+          role="status"
+          aria-label="Đang tải danh sách nhóm"
+        >
+          <div className="flex flex-col gap-3">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-[74px] rounded-xl border border-brand-borderDefault/60 bg-brand-surface/60"
+              />
+            ))}
+          </div>
+          <div className="hidden lg:block h-64 rounded-xl border border-brand-borderDefault/60 bg-brand-surface/50" />
         </div>
       )}
 
       {error && (
-        <div role="alert" className="flex items-center gap-3 text-sm text-brand-alertText">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-alertText/30 bg-brand-alert px-4 py-3 sm:px-5 sm:py-4 text-sm text-brand-alertText"
+        >
           <span className="font-medium">{error}</span>
           <Button size="sm" variant="secondary" onClick={loadGroups}>
             Thử lại
@@ -100,19 +115,19 @@ export function GroupsPage() {
       )}
 
       {!loading && !error && groups.length === 0 && (
-        <Card variant="subtle">
-          <p className="text-sm text-brand-navy">
+        <Card variant="subtle" className="border-dashed text-center">
+          <p className="mx-auto max-w-md text-sm text-brand-navy">
             Bạn chưa tham gia nhóm nào. Hãy tạo nhóm mới hoặc dùng liên kết mời từ Trưởng nhóm.
           </p>
-          <Button className="mt-3" size="sm" onClick={() => setCreateOpen(true)}>
-            Tạo nhóm mới
-          </Button>
+          <div className="mt-4 flex justify-center">
+            <Button onClick={() => setCreateOpen(true)}>Tạo nhóm mới</Button>
+          </div>
         </Card>
       )}
 
       {!loading && groups.length > 0 && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <ul className="flex flex-col gap-3" aria-label="Danh sách nhóm">
+          <ul className="flex min-w-0 flex-col gap-3" aria-label="Danh sách nhóm">
             {groups.map((g) => (
               <li key={g.id}>
                 <button
@@ -150,7 +165,7 @@ export function GroupsPage() {
             ))}
           </ul>
 
-          <section aria-label="Chi tiết nhóm">
+          <section aria-label="Chi tiết nhóm" className="min-w-0">
             {selectedId && (
               <GroupDetailPanel
                 key={selectedId}

@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, Card, InputField } from '../../components/ui';
+import { Button, InputField } from '../../components/ui';
 import { useAuth } from '../../contexts';
 import { ApiError } from '../../services/apiClient';
+import { AuthSplitLayout } from './AuthSplitLayout';
 
 export function RegisterPage() {
   const { register, isAuthenticated } = useAuth();
@@ -94,103 +95,100 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-brand-bg px-4 py-8">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-6">
-          <h1 className="font-heading text-2xl font-bold text-brand-navy">STUDYSYNC</h1>
-          <p className="font-sans text-sm text-brand-muted mt-1">
-            Đăng ký tài khoản mới để bắt đầu sử dụng
-          </p>
-        </div>
-
-        <Card variant="default">
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            {generalError && (
-              <div
-                role="alert"
-                className="rounded-lg border border-brand-alertText/30 bg-brand-alert/15 p-3 text-xs text-brand-alertText"
-              >
-                {generalError}
-              </div>
-            )}
-
-            <InputField
-              id="register-name"
-              label="Họ và tên"
-              type="text"
-              autoComplete="name"
-              required
-              placeholder="Nguyễn Văn An"
-              maxLength={100}
-              showCount
-              value={displayName}
-              error={fieldErrors.displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              disabled={isLoading}
-            />
-
-            <InputField
-              id="register-email"
-              label="Địa chỉ email"
-              type="email"
-              autoComplete="email"
-              required
-              placeholder="an.nguyen@example.com"
-              value={email}
-              error={fieldErrors.email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={isLoading}
-            />
-
-            <InputField
-              id="register-password"
-              label="Mật khẩu"
-              type="password"
-              autoComplete="new-password"
-              required
-              placeholder="Tối thiểu 8 ký tự gồm chữ và số"
-              value={password}
-              error={fieldErrors.password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={isLoading}
-            />
-
-            <InputField
-              id="register-confirm-password"
-              label="Xác nhận mật khẩu"
-              type="password"
-              autoComplete="new-password"
-              required
-              placeholder="Nhập lại mật khẩu"
-              value={confirmPassword}
-              error={fieldErrors.confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={isLoading}
-            />
-
-            <Button
-              type="submit"
-              variant="primary"
-              fullWidth
-              isLoading={isLoading}
-              className="mt-2"
-            >
-              Tạo tài khoản
-            </Button>
-
-            <div className="text-center pt-2">
-              <span className="text-xs text-brand-muted">Đã có tài khoản? </span>
-              <Link
-                to="/login"
-                className="text-xs font-semibold text-brand-primary hover:underline"
-              >
-                Đăng nhập
-              </Link>
-            </div>
-          </form>
-        </Card>
+    <AuthSplitLayout activeTab="register">
+      <div>
+        <h1 className="font-heading text-2xl font-black tracking-tight text-brand-navy">Đăng ký</h1>
+        <p className="mt-1 font-sans text-xs sm:text-sm text-brand-slate">
+          Đăng ký tài khoản mới để bắt đầu sử dụng
+        </p>
       </div>
-    </div>
+
+      <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+        {generalError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-brand-alertText/30 bg-brand-alert p-3 text-xs font-medium text-brand-alertText"
+          >
+            {generalError}
+          </div>
+        )}
+
+        <InputField
+          id="register-name"
+          label="Họ và tên"
+          type="text"
+          autoComplete="name"
+          required
+          placeholder="Nguyễn Văn An"
+          maxLength={100}
+          showCount
+          value={displayName}
+          error={fieldErrors.displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          disabled={isLoading}
+        />
+
+        <InputField
+          id="register-email"
+          label="Địa chỉ email"
+          type="email"
+          autoComplete="email"
+          required
+          placeholder="an.nguyen@example.com"
+          value={email}
+          error={fieldErrors.email}
+          onChange={(e) => setEmail(e.target.value)}
+          disabled={isLoading}
+        />
+
+        <InputField
+          id="register-password"
+          label="Mật khẩu"
+          type="password"
+          autoComplete="new-password"
+          required
+          placeholder="Tối thiểu 8 ký tự gồm chữ và số"
+          value={password}
+          error={fieldErrors.password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={isLoading}
+        />
+
+        <InputField
+          id="register-confirm-password"
+          label="Xác nhận mật khẩu"
+          type="password"
+          autoComplete="new-password"
+          required
+          placeholder="Nhập lại mật khẩu"
+          value={confirmPassword}
+          error={fieldErrors.confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          disabled={isLoading}
+        />
+
+        <Button
+          type="submit"
+          variant="primary"
+          fullWidth
+          isLoading={isLoading}
+          className="!h-11 !rounded-xl !text-sm !font-bold"
+        >
+          Tạo tài khoản
+        </Button>
+
+        <p className="pt-1 text-xs text-brand-slate">
+          Đã có tài khoản?{' '}
+          <Link to="/login" className="font-bold text-brand-navy hover:text-brand-primary">
+            Đăng nhập
+          </Link>
+        </p>
+
+        <p className="pt-2 text-xs leading-relaxed text-brand-muted">
+          StudySync không hiển thị tên sự kiện cá nhân của bạn cho thành viên khác trong nhóm.
+        </p>
+      </form>
+    </AuthSplitLayout>
   );
 }
 
