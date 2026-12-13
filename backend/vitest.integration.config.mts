@@ -16,6 +16,9 @@ export default defineConfig({
       DIRECT_URL: db.url,
       PGSSLMODE: 'disable',
       STUDYSYNC_TEST_DB_BOUND: '1',
+      // Nới giới hạn auth: bộ test đăng ký nhiều tài khoản từ cùng một IP.
+      AUTH_RATE_LIMIT_REGISTER_MAX: '1000',
+      AUTH_RATE_LIMIT_LOGIN_MAX: '1000',
       JWT_SECRET:
         process.env.JWT_SECRET ?? 'integration-test-secret-khong-dung-o-production-0123456789',
     },

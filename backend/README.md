@@ -64,6 +64,10 @@ Bảng danh mục các biến môi trường được quản lý tập trung qua
 | `CORS_ORIGIN` | `string` | `*` (dev) | **Có (Prod)** | Danh sách origin frontend được phép gọi API (trong production bắt buộc cấu hình cụ thể). |
 | `APP_TIMEZONE` | `string` | `Asia/Ho_Chi_Minh` | Không | Múi giờ hiển thị và nhập liệu (BR-07). Dữ liệu lưu trữ trong CSDL luôn ở chuẩn UTC. |
 | `MAX_IMPORT_FILE_MB` | `number` | `5` | Không | Giới hạn dung lượng tối đa cho tệp import `.ics`, `.csv` hoặc ảnh (BR-05: 5 MB). |
+| `AUTH_RATE_LIMIT_REGISTER_MAX` | `number` | `5` | Không | Số lần `POST /api/auth/register` tối đa mỗi IP trong một cửa sổ. Nên tăng khi chạy E2E hoặc demo dùng chung mạng. |
+| `AUTH_RATE_LIMIT_REGISTER_WINDOW_MS` | `number` | `3600000` | Không | Độ dài cửa sổ đếm đăng ký (ms), mặc định 1 giờ. |
+| `AUTH_RATE_LIMIT_LOGIN_MAX` | `number` | `10` | Không | Số lần `POST /api/auth/login` tối đa mỗi IP trong một cửa sổ. |
+| `AUTH_RATE_LIMIT_LOGIN_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm đăng nhập (ms), mặc định 15 phút. |
 
 > **Lưu ý bảo mật tuyệt đối (P0):**
 > - Tuyệt đối **KHÔNG commit tệp `.env`** hoặc bất kỳ chuỗi kết nối chứa mật khẩu thật lên GitHub repository.

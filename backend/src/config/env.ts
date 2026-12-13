@@ -106,6 +106,16 @@ function readMaxImportFileMb(): number {
   return mb;
 }
 
+function readPositiveInt(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${name} không hợp lệ: "${raw}". Phải là số nguyên dương`);
+  }
+  return value;
+}
+
 export const env = {
   nodeEnv: readNodeEnv(),
   port: readPort(),
@@ -116,4 +126,14 @@ export const env = {
   corsOrigin: readCorsOrigin(),
   appTimezone: readAppTimezone(),
   maxImportFileMb: readMaxImportFileMb(),
+  authRateLimit: {
+    register: {
+      windowMs: readPositiveInt('AUTH_RATE_LIMIT_REGISTER_WINDOW_MS', 60 * 60_000),
+      max: readPositiveInt('AUTH_RATE_LIMIT_REGISTER_MAX', 5),
+    },
+    login: {
+      windowMs: readPositiveInt('AUTH_RATE_LIMIT_LOGIN_WINDOW_MS', 15 * 60_000),
+      max: readPositiveInt('AUTH_RATE_LIMIT_LOGIN_MAX', 10),
+    },
+  },
 };
