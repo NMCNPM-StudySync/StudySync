@@ -108,4 +108,44 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       await expect(import('../src/config/env')).rejects.toThrow(/MAX_IMPORT_FILE_MB không hợp lệ/);
     });
   });
+
+  describe('Giới hạn tần suất auth (AUTH_RATE_LIMIT_*)', () => {
+    const variables = [
+      'AUTH_RATE_LIMIT_REGISTER_MAX',
+      'AUTH_RATE_LIMIT_REGISTER_WINDOW_MS',
+      'AUTH_RATE_LIMIT_LOGIN_MAX',
+      'AUTH_RATE_LIMIT_LOGIN_WINDOW_MS',
+    ];
+
+    it('dùng giá trị mặc định khi các biến để trống', async () => {
+      for (const name of variables) vi.stubEnv(name, '');
+      vi.resetModules();
+      const { env: loaded } = await import('../src/config/env');
+      expect(loaded.authRateLimit).toEqual({
+        register: { max: 5, windowMs: 3_600_000 },
+        login: { max: 10, windowMs: 900_000 },
+      });
+    });
+
+    it('ghi đè bằng giá trị hợp lệ từ biến môi trường', async () => {
+      vi.stubEnv('AUTH_RATE_LIMIT_REGISTER_MAX', '100');
+      vi.stubEnv('AUTH_RATE_LIMIT_REGISTER_WINDOW_MS', '60000');
+      vi.stubEnv('AUTH_RATE_LIMIT_LOGIN_MAX', '200');
+      vi.stubEnv('AUTH_RATE_LIMIT_LOGIN_WINDOW_MS', '30000');
+      vi.resetModules();
+      const { env: loaded } = await import('../src/config/env');
+      expect(loaded.authRateLimit).toEqual({
+        register: { max: 100, windowMs: 60_000 },
+        login: { max: 200, windowMs: 30_000 },
+      });
+    });
+
+    describe.each(variables)('%s', (name) => {
+      it.each(['0', '-1', '1.5', 'abc'])('ném lỗi khi giá trị là %j', async (value) => {
+        vi.stubEnv(name, value);
+        vi.resetModules();
+        await expect(import('../src/config/env')).rejects.toThrow(`${name} không hợp lệ`);
+      });
+    });
+  });
 });
