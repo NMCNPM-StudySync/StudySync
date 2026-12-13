@@ -51,6 +51,8 @@ export default defineConfig({
         PGSSLMODE: 'disable',
         CORS_ORIGIN: WEB_BASE,
         JWT_SECRET: 'e2e-test-secret-khong-dung-o-production-0123456789',
+        AUTH_RATE_LIMIT_REGISTER_MAX: '1000',
+        AUTH_RATE_LIMIT_LOGIN_MAX: '1000',
       },
     },
     {
