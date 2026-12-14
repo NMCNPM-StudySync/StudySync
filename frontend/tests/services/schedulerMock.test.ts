@@ -247,6 +247,18 @@ describe('schedulerMock — máy chủ giả trả đúng đường dẫn và v�
     expect(saved.savedSlots.map((s) => s.id)).toEqual([chosen.id]);
   });
 
+  it('đánh dấu đã học: đổi sang "Đã học", gọi lại không lỗi, khung đã bỏ lỡ bị từ chối (US-22)', async () => {
+    const { api } = setup();
+    const week = await api.getWeekSchedule(WEEK_48);
+    const scheduled = week.studySlots.find((s) => s.status === 'scheduled')!;
+    const missed = week.studySlots.find((s) => s.status === 'missed')!;
+
+    expect((await api.markCompleted(scheduled.id)).status).toBe('studied');
+    expect((await api.markCompleted(scheduled.id)).status).toBe('studied');
+    const rejected = await api.markCompleted(missed.id).catch((e: unknown) => e);
+    expect((rejected as ApiError).status).toBe(400);
+  });
+
   it('?mock=empty: báo lỡ không có khung giờ bù, trả cảnh báo NO_MAKEUP_SLOT', async () => {
     const { api } = setup('empty');
     const res = await api.reportMissed('b2b2b2b2-0000-4000-8000-000000000001');

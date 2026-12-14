@@ -641,6 +641,21 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
     return { status: 200, body: { data } };
   }
 
+  function postCompletedSession(body: unknown): MockHttpResponse {
+    const slotId =
+      typeof body === 'object' && body !== null ? (body as { slotId?: unknown }).slotId : undefined;
+    const slot = state.slots.find((s) => s.id === slotId);
+    if (!slot) return error(404, 'NOT_FOUND', 'Không tìm thấy khung giờ học');
+    if (slot.status !== 'scheduled' && slot.status !== 'studied') {
+      return error(400, 'VALIDATION_ERROR', 'Khung giờ học không thể đánh dấu đã học', [
+        { field: 'slotId', issue: 'sai trạng thái' },
+      ]);
+    }
+    slot.status = 'studied';
+    const data: StudySlot = { ...slot, needsReschedule: false };
+    return { status: 200, body: { data } };
+  }
+
   /** Xử lý một yêu cầu như backend: method + đường dẫn sau /api (có thể kèm query). */
   function handle(method: 'GET' | 'POST', path: string, body?: unknown): MockHttpResponse {
     const [pathname = '', search = ''] = path.split('?');
@@ -653,6 +668,9 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
     if (method === 'POST' && pathname === '/scheduler/replan') return postReplan();
     if (method === 'POST' && pathname === '/scheduler/missed-session') {
       return postMissedSession(body);
+    }
+    if (method === 'POST' && pathname === '/scheduler/completed-session') {
+      return postCompletedSession(body);
     }
     return error(404, 'NOT_FOUND', `Mock chưa hỗ trợ ${method} ${pathname}`);
   }

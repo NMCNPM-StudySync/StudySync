@@ -115,16 +115,9 @@ export function CalendarPage() {
     (location.state as { importNotice?: { message: string; tone: NoticeTone } } | null)
       ?.importNotice ?? null;
   const [modalState, setModalState] = useState<CalendarModalState>(null);
-  const handleSelectItem = useCallback(
-    (item: CalendarGridItem) => {
-      if (item.itemType === 'study_slot') {
-        navigate('/scheduler');
-        return;
-      }
-      setModalState({ kind: 'item', item });
-    },
-    [navigate],
-  );
+  const handleSelectItem = useCallback((item: CalendarGridItem) => {
+    setModalState({ kind: 'item', item });
+  }, []);
   const [actionNotice, setActionNotice] = useState<{ message: string; tone: NoticeTone } | null>(
     () => initialImportNotice,
   );
@@ -741,6 +734,7 @@ export function CalendarPage() {
           setModalState(null);
           navigate(`/groups/${groupId}/meetings`);
         }}
+        onOpenScheduler={() => navigate('/scheduler')}
       />
     </div>
   );
