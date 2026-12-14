@@ -253,7 +253,10 @@ function error(
  * Tạo một "máy chủ giả" độc lập. Trang dùng một bản chung (schedulerApi.ts);
  * test tạo bản mới để không ảnh hưởng nhau.
  */
-export function createSchedulerMockServer(readScenario: () => SchedulerMockScenario) {
+export function createSchedulerMockServer(
+  readScenario: () => SchedulerMockScenario,
+  readNowMs: () => number = Date.now,
+) {
   const state: MockState = {
     tasks: initialTasks(),
     fixedEvents: initialFixedEvents(),
@@ -650,6 +653,18 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
       return error(400, 'VALIDATION_ERROR', 'Khung giờ học không thể đánh dấu đã học', [
         { field: 'slotId', issue: 'sai trạng thái' },
       ]);
+    }
+    if (slot.status === 'scheduled') {
+      if (Date.parse(slot.startsAt) > readNowMs()) {
+        return error(400, 'VALIDATION_ERROR', 'Khung giờ học chưa đến giờ bắt đầu', [
+          { field: 'slotId', issue: 'not_started' },
+        ]);
+      }
+      if (needsReschedule(slot)) {
+        return error(400, 'VALIDATION_ERROR', 'Khung giờ học đang "Cần xếp lại"', [
+          { field: 'slotId', issue: 'needs_reschedule' },
+        ]);
+      }
     }
     slot.status = 'studied';
     const data: StudySlot = { ...slot, needsReschedule: false };

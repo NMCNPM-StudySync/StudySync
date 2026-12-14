@@ -55,7 +55,7 @@ test.describe('E2E-03 (US-22): Đánh dấu đã học', () => {
     expect(acceptRes.status(), await acceptRes.text()).toBe(200);
     const slotId = (await acceptRes.json()).data.savedSlots[0].id as string;
 
-    const startMs = Math.max(mondayUtc.getTime() + 5 * 60_000, now.getTime() - 90 * 60_000);
+    const startMs = Math.max(mondayUtc.getTime(), now.getTime() - 90 * 60_000);
     await moveStudySlotToStarted(
       slotId,
       new Date(startMs).toISOString(),

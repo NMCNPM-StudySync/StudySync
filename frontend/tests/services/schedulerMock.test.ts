@@ -11,8 +11,8 @@ import {
 const WEEK_48 = '2026-11-22T17:00:00.000Z';
 const VN_OFFSET_MS = 7 * 3_600_000;
 
-function setup(scenario: SchedulerMockScenario = 'default') {
-  const server = createSchedulerMockServer(() => scenario);
+function setup(scenario: SchedulerMockScenario = 'default', readNowMs?: () => number) {
+  const server = createSchedulerMockServer(() => scenario, readNowMs);
   const http = createSchedulerMockHttpClient(server, 0);
   return { server, http, api: createSchedulerApi(http) };
 }
@@ -248,7 +248,8 @@ describe('schedulerMock — máy chủ giả trả đúng đường dẫn và v�
   });
 
   it('đánh dấu đã học: đổi sang "Đã học", gọi lại không lỗi, khung đã bỏ lỡ bị từ chối (US-22)', async () => {
-    const { api } = setup();
+    // Đúng giờ bắt đầu của khung "Đã xếp" (25/11/2026 20:00 giờ Việt Nam)
+    const { api } = setup('default', () => Date.parse('2026-11-25T13:00:00.000Z'));
     const week = await api.getWeekSchedule(WEEK_48);
     const scheduled = week.studySlots.find((s) => s.status === 'scheduled')!;
     const missed = week.studySlots.find((s) => s.status === 'missed')!;
@@ -257,6 +258,24 @@ describe('schedulerMock — máy chủ giả trả đúng đường dẫn và v�
     expect((await api.markCompleted(scheduled.id)).status).toBe('studied');
     const rejected = await api.markCompleted(missed.id).catch((e: unknown) => e);
     expect((rejected as ApiError).status).toBe(400);
+  });
+
+  it('đánh dấu đã học: từ chối khung chưa đến giờ hoặc đang "Cần xếp lại" (US-22)', async () => {
+    let nowMs = Date.parse('2026-11-25T13:00:00.000Z') - 1;
+    const { api } = setup('default', () => nowMs);
+    const slotId = 'b2b2b2b2-0000-4000-8000-000000000001';
+
+    const early = await api.markCompleted(slotId).catch((e: unknown) => e);
+    expect((early as ApiError).details?.[0]?.issue).toBe('not_started');
+
+    nowMs += 3_600_000;
+    await api.reportBusy({
+      title: 'Việc đột xuất',
+      startsAt: '2026-11-25T13:30:00.000Z',
+      endsAt: '2026-11-25T14:00:00.000Z',
+    });
+    const overlapped = await api.markCompleted(slotId).catch((e: unknown) => e);
+    expect((overlapped as ApiError).details?.[0]?.issue).toBe('needs_reschedule');
   });
 
   it('?mock=empty: báo lỡ không có khung giờ bù, trả cảnh báo NO_MAKEUP_SLOT', async () => {

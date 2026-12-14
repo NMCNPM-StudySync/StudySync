@@ -1547,11 +1547,7 @@ function StudySlotDetailModal({
       await schedulerApi.markCompleted(resolveRawId(item));
       onSaved(`Đã đánh dấu đã học "${shortenNoticeEntityTitle(item.title)}".`, 'success');
     } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof ApiError && err.status !== 0
-          ? stripInternalRuleCodes(err.message)
-          : 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
-      );
+      setErrorMsg(extractErrorMessage(err, 'Không thể đánh dấu đã học. Vui lòng thử lại.'));
       setIsSubmitting(false);
     }
   };
@@ -1566,7 +1562,7 @@ function StudySlotDetailModal({
       <div
         className="fixed inset-0 bg-brand-navy/45 backdrop-blur-[1px] transition-opacity"
         aria-hidden="true"
-        onClick={onClose}
+        onClick={isSubmitting ? undefined : onClose}
       />
 
       <div className="relative z-10 flex w-full max-w-[500px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
@@ -1583,8 +1579,9 @@ function StudySlotDetailModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSubmitting}
             aria-label="Đóng chi tiết sự kiện"
-            className="rounded-lg p-1 text-brand-primary hover:bg-brand-bg hover:text-brand-hover transition-colors cursor-pointer shrink-0"
+            className="rounded-lg p-1 text-brand-primary hover:bg-brand-bg hover:text-brand-hover transition-colors cursor-pointer shrink-0 disabled:opacity-50"
           >
             <svg
               className="h-5 w-5"

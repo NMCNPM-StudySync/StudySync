@@ -801,10 +801,13 @@ describe('CalendarPage', () => {
       expect(posts).toHaveLength(1);
       expect(JSON.parse(String(posts[0]![1].body))).toEqual({ slotId: 'slot-1' });
 
-      const reopened = await openSlot();
-      await waitFor(() => expect(within(reopened).getByText('Đã học')).toBeInTheDocument());
+      // Thông báo hiện trước khi GET /schedule/week tải lại xong, nên mở lại đến khi khung đã cập nhật
+      await waitFor(() => {
+        fireEvent.click(screen.getAllByRole('button', { name: /Ôn tập React & Tailwind/i })[0]!);
+        expect(within(screen.getByRole('dialog')).getByText('Đã học')).toBeInTheDocument();
+      });
       expect(
-        within(reopened).queryByRole('button', { name: 'Đánh dấu đã học' }),
+        within(screen.getByRole('dialog')).queryByRole('button', { name: 'Đánh dấu đã học' }),
       ).not.toBeInTheDocument();
     });
 
@@ -846,6 +849,18 @@ describe('CalendarPage', () => {
         'Khung giờ học đang cần xếp lại',
       );
       expect(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' })).toBeEnabled();
+    });
+
+    it('đang lưu: không đóng được hộp thoại bằng nút X hoặc bấm ra ngoài', async () => {
+      setNow(slotStartMs());
+      renderWithSlot({}, () => new Promise<Response>(() => undefined));
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' }));
+
+      expect(within(dialog).getByRole('button', { name: 'Đang lưu...' })).toBeDisabled();
+      expect(within(dialog).getByRole('button', { name: 'Đóng chi tiết sự kiện' })).toBeDisabled();
+      fireEvent.click(dialog.querySelector('[aria-hidden="true"]')!);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
     it('mở trang Xếp lịch từ hộp thoại để báo lỡ hoặc tái xếp lịch', async () => {
