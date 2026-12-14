@@ -29,13 +29,11 @@ export function createApp(options?: AppOptions) {
 
   app.post(
     '/api/auth/login',
-    createRateLimitMiddleware(options?.authRateLimit?.login ?? { windowMs: 15 * 60_000, max: 10 }),
+    createRateLimitMiddleware(options?.authRateLimit?.login ?? env.authRateLimit.login),
   );
   app.post(
     '/api/auth/register',
-    createRateLimitMiddleware(
-      options?.authRateLimit?.register ?? { windowMs: 60 * 60_000, max: 5 },
-    ),
+    createRateLimitMiddleware(options?.authRateLimit?.register ?? env.authRateLimit.register),
   );
 
   // Health check endpoint (outside /api prefix per docs/api.md convention)
