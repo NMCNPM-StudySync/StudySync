@@ -224,6 +224,11 @@ Không đưa chuỗi kết nối Supabase vào job này.
 > - **Integration Test (`npm run test:integration`):** **2/2 tệp, 50/50 Pass (100%)**, gồm `api.test.ts` 39/39 và `tv4-core.test.ts` 11/11.
 > - **End-to-End Playwright (`e2e/`, chạy cả bộ):** **2/2 kịch bản Pass** (`E2E-01`/`TC-159`, `E2E-02`/`TC-160`).
 > - **Lỗi phát hiện và đã sửa (Issue `#273`, mức High):** lượt chạy đầu ngày 13/12/2026 trên `main` tại `1ea2840` chỉ đạt 14/50 ca Integration Test, và `E2E-02` không đạt khi chạy cả bộ, do giới hạn tần suất đăng nhập, đăng ký theo IP thêm ở PR `#270` trả `429 RATE_LIMITED`. PR `#275` đã sửa, các kết quả nêu trên là lượt chạy lại sau khi sửa; xem mục 9, điểm 7.
+> - **Hồi quy Staging (14/12/2026, Chrome điều khiển bằng Playwright trên frontend Vercel và backend Render, 5 tài khoản thử):** các luồng chính của TV1 đến TV5 và 2 tình huống demo đều đạt.
+>   - TV1: đăng nhập, sửa hồ sơ, vào nhóm bằng liên kết mời (đủ 5 thành viên). TV2: nạp 5/5 tệp `.ics`; hai sự kiện nối tiếp không cảnh báo, hai sự kiện chồng nhau vẫn lưu kèm `FIXED_EVENT_OVERLAP`.
+>   - TV3: đề xuất không đè sự kiện cố định (BR-01), lịch tuần chỉ đổi sau khi xác nhận (BR-03). TV5: tạo, giao và chuyển cột thẻ Kanban; thành viên thường giao thẻ nhận `403`.
+>   - Demo 1 (TV4): tìm được khung giờ cả 5 thành viên cùng rảnh, không lộ tên sự kiện riêng (BR-02), gửi và xác nhận lời mời. Demo 2: báo lỡ, nhận 2 khung giờ bù không đè sự kiện cố định, xác nhận xong lịch mới áp dụng.
+> - **Lỗi phát hiện trên Staging và đã sửa trong PR `#274` (US-22, mức High):** giao diện không có nút "Đánh dấu đã học", nên trang Thống kê luôn là 0 phút dù backend đã có `POST /api/scheduler/completed-session`. Nay bấm vào khung giờ học trên Lịch tuần để mở chi tiết và đánh dấu. Sau khi sửa, chạy lại cục bộ trên nhánh `test/regression-v0.3`: frontend **32/32 tệp, 473/473 test Pass** (thêm 7 ca), Playwright **3/3 kịch bản Pass** (thêm `E2E-03`). Mã backend không đổi. Cần kiểm tra lại nút này trên Staging sau khi merge.
 > - **Đối chiếu tab Test case trên Google Sheets (14/12/2026):** 193 ca, gồm 190 Đạt, 3 Hoãn (`TC-06`, `TC-28`, `TC-83` thuộc US-16), 0 Không đạt.
 > - Phần kết quả ngày 09/12/2026 bên dưới được giữ để đối chiếu.
 
