@@ -6,7 +6,7 @@
 >
 > **Căn cứ:** `docs/api.md`, `docs/testing/strategy.md` (mục 3.3, 4, 7), `docs/data-dictionary.md`, `docs/architecture.md` (mục 4.6.4)
 >
-> **Người review:** Hưng · **Trạng thái:** Chờ review
+> **Người review:** Thư Q.A. (hồi quy lần 2, PR `#274`) · **Trạng thái:** Chờ review
 
 ## Mục lục
 
@@ -219,11 +219,12 @@ Không đưa chuỗi kết nối Supabase vào job này.
 ## 8. Kết quả chạy kiểm thử
 
 > **Hồi quy lần 2 trước khi đóng băng tính năng v0.3 (Issue `#255`), ngày 14/12/2026, `main` tại `9de01ef` (đã gồm `#250` đến `#254` và bản sửa `#273`), PostgreSQL 18 cục bộ `studysync_test` đã migrate đủ 4 migration:**
-> - **Backend:** `npm run lint` và `npm run build` đạt; `npm test` **34/34 tệp, 793/793 test Pass**.
+> - **Backend:** `npm run lint` và `npm run build` đạt; `npm test` **34/34 tệp, 793/793 test Pass** (lượt ngày 13/12/2026 là 775; tăng 18 ca do PR `#275` thêm kiểm thử biến `AUTH_RATE_LIMIT_*` vào `tests/env.test.ts`).
 > - **Frontend:** `npm run lint` và `npm run build` đạt; `npm test` **32/32 tệp, 466/466 test Pass**.
 > - **Integration Test (`npm run test:integration`):** **2/2 tệp, 50/50 Pass (100%)**, gồm `api.test.ts` 39/39 và `tv4-core.test.ts` 11/11.
 > - **End-to-End Playwright (`e2e/`, chạy cả bộ):** **2/2 kịch bản Pass** (`E2E-01`/`TC-159`, `E2E-02`/`TC-160`).
 > - **Lỗi phát hiện và đã sửa (Issue `#273`, mức High):** lượt chạy đầu ngày 13/12/2026 trên `main` tại `1ea2840` chỉ đạt 14/50 ca Integration Test, và `E2E-02` không đạt khi chạy cả bộ, do giới hạn tần suất đăng nhập, đăng ký theo IP thêm ở PR `#270` trả `429 RATE_LIMITED`. PR `#275` đã sửa, các kết quả nêu trên là lượt chạy lại sau khi sửa; xem mục 9, điểm 7.
+> - **Đối chiếu tab Test case trên Google Sheets (14/12/2026):** 193 ca, gồm 190 Đạt, 3 Hoãn (`TC-06`, `TC-28`, `TC-83` thuộc US-16), 0 Không đạt.
 > - Phần kết quả ngày 09/12/2026 bên dưới được giữ để đối chiếu.
 
 > **Kết quả chạy ngày 09/12/2026 (PostgreSQL 18 cục bộ `studysync_test`, nhánh `feat/tv3-engine-optimization-tests` của Issue `#251` sau khi rebase lên `main` tại `b638f50`, Vitest v5.0.5):**
