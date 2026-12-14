@@ -218,11 +218,12 @@ Không đưa chuỗi kết nối Supabase vào job này.
 
 ## 8. Kết quả chạy kiểm thử
 
-> **Hồi quy lần 2 trước khi đóng băng tính năng v0.3 (Issue `#255`), ngày 13/12/2026, nhánh `test/regression-v0.3` tạo từ `main` tại `1ea2840` (đã gồm `#250` đến `#254`), PostgreSQL 18 cục bộ `studysync_test` đã migrate đủ 4 migration:**
-> - **Backend:** `npm run lint` và `npm run build` đạt; `npm test` **34/34 tệp, 775/775 test Pass**.
+> **Hồi quy lần 2 trước khi đóng băng tính năng v0.3 (Issue `#255`), ngày 14/12/2026, `main` tại `9de01ef` (đã gồm `#250` đến `#254` và bản sửa `#273`), PostgreSQL 18 cục bộ `studysync_test` đã migrate đủ 4 migration:**
+> - **Backend:** `npm run lint` và `npm run build` đạt; `npm test` **34/34 tệp, 793/793 test Pass**.
 > - **Frontend:** `npm run lint` và `npm run build` đạt; `npm test` **32/32 tệp, 466/466 test Pass**.
-> - **Integration Test (`npm run test:integration`):** lần chạy đầu trên `main` chỉ đạt **14/50**. 36 ca lỗi đều do giới hạn tần suất đăng nhập và đăng ký theo IP thêm ở PR `#270` (Issue `#254`): bộ test tạo nhiều tài khoản từ cùng một IP nên nhận `429 RATE_LIMITED` từ lần đăng ký thứ 6. CI không chạy Integration Test nên lỗi này chưa lộ khi review PR `#270`. Sau khi `helpers/http.ts` truyền `authRateLimit` nới giới hạn cho riêng bộ test (hành vi `429` vẫn có test ở `tests/security.test.ts`), kết quả là **2/2 tệp, 50/50 Pass (100%)**. `api.test.ts` 39/39, `tv4-core.test.ts` 11/11.
-> - **End-to-End Playwright (`e2e/`):** chạy cả bộ thì `E2E-01` (`TC-159`) **Pass**, còn `E2E-02` (`TC-160`) **Fail** với `429 RATE_LIMITED` ở bước đăng ký, vì đây là lần đăng ký thứ 6 trong một giờ trên cùng server (E2E-01 đã đăng ký 5 tài khoản, giới hạn mặc định 5 lần/giờ mỗi IP). Chạy riêng `E2E-02` trên server mới thì **Pass**. Lỗi thuộc cấu hình giới hạn tần suất, không phải luồng Demo 2; xem mục 9.
+> - **Integration Test (`npm run test:integration`):** **2/2 tệp, 50/50 Pass (100%)**, gồm `api.test.ts` 39/39 và `tv4-core.test.ts` 11/11.
+> - **End-to-End Playwright (`e2e/`, chạy cả bộ):** **2/2 kịch bản Pass** (`E2E-01`/`TC-159`, `E2E-02`/`TC-160`).
+> - **Lỗi phát hiện và đã sửa (Issue `#273`, mức High):** lượt chạy đầu ngày 13/12/2026 trên `main` tại `1ea2840` chỉ đạt 14/50 ca Integration Test, và `E2E-02` không đạt khi chạy cả bộ, do giới hạn tần suất đăng nhập, đăng ký theo IP thêm ở PR `#270` trả `429 RATE_LIMITED`. PR `#275` đã sửa, các kết quả nêu trên là lượt chạy lại sau khi sửa; xem mục 9, điểm 7.
 > - Phần kết quả ngày 09/12/2026 bên dưới được giữ để đối chiếu.
 
 > **Kết quả chạy ngày 09/12/2026 (PostgreSQL 18 cục bộ `studysync_test`, nhánh `feat/tv3-engine-optimization-tests` của Issue `#251` sau khi rebase lên `main` tại `b638f50`, Vitest v5.0.5):**
@@ -243,17 +244,17 @@ Không đưa chuỗi kết nối Supabase vào job này.
 
 | Mã | Phụ thuộc module | Kết quả | Ngày chạy | Commit | Người chạy | Ghi chú / Điểm chặn |
 | --- | --- | --- | --- | --- | --- | --- |
-| API-IT-01 | TV1, TV2, TV3 | **Pass (1/1)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | `TC-143`: đạt trọn luồng `events` + `tasks` -> `auto-plan` -> `confirm` -> `schedule/week` |
-| API-IT-02 | TV1, TV2, TV3 | **Pass (9/9)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | Đạt đủ 5 nhánh biên và lỗi xếp lịch (`confirm` 400/404/`reject`, 409 `CONFLICT`), thêm `TC-95` (`replan` dời khung bị sự kiện mới giao, lịch tuần chỉ đổi sau `confirm`) và `TC-191` (khung `missed` không bị `replan` dời); 2 ca yêu cầu đồng thời (Issue `#251`): không còn lỗi 500, chỉ một lượt `pending`, khung đề xuất mới không đè khung vừa xếp |
-| API-IT-03 | TV1, TV2, TV3 | **Pass (3/3)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | `TC-144`: đạt trọn Demo 2 (`missed-session` -> đúng 2 khung bù ở hai ngày khác nhau -> `confirm` 1 chạm, khung bù còn lại bị xóa, chạm lặp idempotent) và `NO_MAKEUP_SLOT`; Demo 2 trên tuần dày (Issue `#251`): BR-01, BR-03, mỗi yêu cầu TV3 dưới 500 ms |
-| API-IT-04 | TV1, TV2, TV4 | **Pass (2/2)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | Đạt trọn Demo 1 nhóm 5 thành viên nạp `.ics`, tìm giờ họp bảo vệ BR-02, gửi & phản hồi lời mời và đồng bộ lịch tuần |
-| API-IT-05 | TV1, TV4 | **Pass (1/1)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | Đạt phân quyền tổ chức họp và toàn bộ nhánh lỗi 400/403/409 |
-| API-IT-06 | TV1, TV3, TV5 | **Pass (1/1)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | Đạt trọn luồng Kanban 3 cột, phân quyền giao/sửa/xóa thẻ và thống kê giờ học tuần |
-| API-IT-07 | TV1, TV2 | **Pass (2/2)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | Đạt đủ BR-05 (đúng 5 MiB / +1 byte 413), BR-06 (422 nguyên tử, 20 lỗi, sai đuôi `.pdf`), BR-01 trùng lịch, `.csv` |
-| API-IT-08 | TV1, TV2, TV3, TV4, TV5 | **Pass (9/9)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | Đạt trọn vẹn đăng ký/đăng nhập, `PATCH /api/users/me`, `TC-41`, `TC-50`/`TC-84` (CHECK & varchar 6 bảng), `TC-63` (BR-02 thành viên mới), `TC-69`/`TC-70`, vòng đời nhóm và xóa CASCADE (`TC-147`) |
-| API-IT-09 | TV1-TV5 | **Pass (10/10)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | Đạt đủ JWT 401/hạn 7 ngày xuyên 5 module, `authenticate` thật trên TV2/TV3 (`#189`), cô lập BR-02, BR-07 và BR-08 (`TC-53` NFD->NFC 5 bảng) |
-| API-IT-10 | TV1, TV2, TV3, TV5 | **Pass (1/1)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | Đạt xóa việc cần làm giữ khung `studied` (`taskId = null`), gỡ khung chưa học, thống kê cộng đủ phút |
-| TV4-CORE | TV2, TV3, TV4 | **Pass (11/11)** | 13/12/2026 | `1ea2840` (hồi quy lần 2) | Nhi | `tv4-core.test.ts`: `TC-13` (99+1 `.ics`/`.csv`), `TC-81` (`.csv` 5 MB+1 -> 413), `TC-64`, `TC-65` (BR-03), `TC-169` (`ReminderJob` `SKIP LOCKED`) |
+| API-IT-01 | TV1, TV2, TV3 | **Pass (1/1)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | `TC-143`: đạt trọn luồng `events` + `tasks` -> `auto-plan` -> `confirm` -> `schedule/week` |
+| API-IT-02 | TV1, TV2, TV3 | **Pass (9/9)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | Đạt đủ 5 nhánh biên và lỗi xếp lịch (`confirm` 400/404/`reject`, 409 `CONFLICT`), thêm `TC-95` (`replan` dời khung bị sự kiện mới giao, lịch tuần chỉ đổi sau `confirm`) và `TC-191` (khung `missed` không bị `replan` dời); 2 ca yêu cầu đồng thời (Issue `#251`): không còn lỗi 500, chỉ một lượt `pending`, khung đề xuất mới không đè khung vừa xếp |
+| API-IT-03 | TV1, TV2, TV3 | **Pass (3/3)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | `TC-144`: đạt trọn Demo 2 (`missed-session` -> đúng 2 khung bù ở hai ngày khác nhau -> `confirm` 1 chạm, khung bù còn lại bị xóa, chạm lặp idempotent) và `NO_MAKEUP_SLOT`; Demo 2 trên tuần dày (Issue `#251`): BR-01, BR-03, mỗi yêu cầu TV3 dưới 500 ms |
+| API-IT-04 | TV1, TV2, TV4 | **Pass (2/2)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | Đạt trọn Demo 1 nhóm 5 thành viên nạp `.ics`, tìm giờ họp bảo vệ BR-02, gửi & phản hồi lời mời và đồng bộ lịch tuần |
+| API-IT-05 | TV1, TV4 | **Pass (1/1)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | Đạt phân quyền tổ chức họp và toàn bộ nhánh lỗi 400/403/409 |
+| API-IT-06 | TV1, TV3, TV5 | **Pass (1/1)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | Đạt trọn luồng Kanban 3 cột, phân quyền giao/sửa/xóa thẻ và thống kê giờ học tuần |
+| API-IT-07 | TV1, TV2 | **Pass (2/2)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | Đạt đủ BR-05 (đúng 5 MiB / +1 byte 413), BR-06 (422 nguyên tử, 20 lỗi, sai đuôi `.pdf`), BR-01 trùng lịch, `.csv` |
+| API-IT-08 | TV1, TV2, TV3, TV4, TV5 | **Pass (9/9)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | Đạt trọn vẹn đăng ký/đăng nhập, `PATCH /api/users/me`, `TC-41`, `TC-50`/`TC-84` (CHECK & varchar 6 bảng), `TC-63` (BR-02 thành viên mới), `TC-69`/`TC-70`, vòng đời nhóm và xóa CASCADE (`TC-147`) |
+| API-IT-09 | TV1-TV5 | **Pass (10/10)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | Đạt đủ JWT 401/hạn 7 ngày xuyên 5 module, `authenticate` thật trên TV2/TV3 (`#189`), cô lập BR-02, BR-07 và BR-08 (`TC-53` NFD->NFC 5 bảng) |
+| API-IT-10 | TV1, TV2, TV3, TV5 | **Pass (1/1)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | Đạt xóa việc cần làm giữ khung `studied` (`taskId = null`), gỡ khung chưa học, thống kê cộng đủ phút |
+| TV4-CORE | TV2, TV3, TV4 | **Pass (11/11)** | 14/12/2026 | `9de01ef` (hồi quy lần 2) | Nhi | `tv4-core.test.ts`: `TC-13` (99+1 `.ics`/`.csv`), `TC-81` (`.csv` 5 MB+1 -> 413), `TC-64`, `TC-65` (BR-03), `TC-169` (`ReminderJob` `SKIP LOCKED`) |
 
 ## 9. Điểm cần thống nhất và tháo gỡ khi tích hợp đủ 5 module
 
@@ -269,7 +270,7 @@ Các điểm đã đối chiếu trực tiếp giữa `docs/api.md`, `backend/sr
 4. **Dùng `now()` của PostgreSQL trong `TaskService.deleteTask` / `updateTask` (`tasks.service.ts`):** Hiện TV2 dùng `starts_at > now()` của PostgreSQL thay vì tham số thời gian từ Node.js (như TV3/TV4). Bộ test đã dùng tuần mẫu năm 2030 để tránh lệch với đồng hồ DB, nhưng về lâu dài TV2 nên truyền `new Date()` qua tham số SQL để dễ kiểm thử với fake timer.
 5. **Kịch bản `NO_MAKEUP_SLOT` (`API-IT-03`):** Giả định bộ xếp lịch đặt khung 120 phút vào đúng khoảng trống 09:00–11:00 giờ VN (khoảng duy nhất đủ dài); nếu thuật toán thêm khoảng đệm với sự kiện cố định, cần điều chỉnh khoảng chặn.
 6. **Các giả định trước đây đã được xác nhận khớp 100% với mã nguồn:** `GET /api/groups/{groupId}/cards` trả `data.cards` (`kanban.controller.ts`), `confirm` lượt cũ trả `409 CONFLICT` (`docs/api.md` TV3), `MembershipService` trả `404` khi nhóm không tồn tại và `403 FORBIDDEN` khi ngoài nhóm (`membership.service.ts`), và `taskResults[].result` dùng `full` / `overdue` / `not_enough_time` (`scheduler.service.ts`).
-7. **[Đang mở, hồi quy lần 2 Issue `#255`] Giới hạn tần suất đăng nhập và đăng ký (PR `#270`):** `createApp` giới hạn `POST /api/auth/register` 5 lần/giờ và `POST /api/auth/login` 10 lần/15 phút cho mỗi IP, và chưa có biến môi trường để chỉnh. Bộ Integration Test đã nới giới hạn qua `authRateLimit` trong `helpers/http.ts`. Bộ E2E chạy `dist/server.js` thật nên không truyền được tham số này, vì vậy chạy cả bộ thì `E2E-02` nhận `429`. Ngoài test, khi demo cả nhóm và giảng viên dùng chung một mạng (cùng IP công khai), lần đăng ký thứ 6 trong một giờ hoặc lần đăng nhập thứ 11 trong 15 phút sẽ bị chặn. Đề xuất: cho cấu hình giới hạn bằng biến môi trường (ví dụ `AUTH_RATE_LIMIT_*`, cập nhật `.env.example`, `env.ts` và README), đặt giá trị lớn cho E2E và cân nhắc nới mức mặc định cho buổi demo.
+7. **[Đã sửa – PR `#275`, đóng `#273`] Giới hạn tần suất đăng nhập và đăng ký (PR `#270`):** Trước đây `createApp` đặt cứng giới hạn `POST /api/auth/register` 5 lần/giờ và `POST /api/auth/login` 10 lần/15 phút cho mỗi IP, nên Integration Test và `E2E-02` nhận `429`. Hiện giới hạn đọc từ các biến môi trường `AUTH_RATE_LIMIT_*` (xem `backend/README.md`); `vitest.integration.config.mts` và `e2e/playwright.config.ts` đặt mức 1000 cho bộ test. Mức mặc định không đổi, nên cần tăng `AUTH_RATE_LIMIT_REGISTER_MAX` và `AUTH_RATE_LIMIT_LOGIN_MAX` trên Staging khi demo cả nhóm dùng chung một mạng.
 
 ## 10. Xử lý sự cố
 

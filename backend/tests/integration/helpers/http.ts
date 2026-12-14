@@ -24,12 +24,6 @@ export function getApp(): ReturnType<typeof createApp> {
       meetings: meetings.services,
       notifications: meetings.notifications,
       authenticate: createAuthMiddleware(auth.verifyActiveToken.bind(auth)),
-      // Bộ test tạo hàng trăm tài khoản từ cùng một IP nên nới giới hạn tần suất của #270;
-      // hành vi 429 đã có test riêng ở tests/security.test.ts.
-      authRateLimit: {
-        login: { windowMs: 60_000, max: 100_000 },
-        register: { windowMs: 60_000, max: 100_000 },
-      },
     });
   }
   return app;
