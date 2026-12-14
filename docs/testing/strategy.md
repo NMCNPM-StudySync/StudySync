@@ -154,6 +154,7 @@ Mỗi bộ integration test khởi tạo CSDL sạch trước khi chạy và d�
 | ----- | ----- |
 | **E2E-01: Tìm giờ họp nhóm** | 5 thành viên nạp thời khóa biểu, Trưởng nhóm bấm "Tìm giờ họp", hệ thống hiển thị khung giờ cả 5 người cùng rảnh mà không lộ tên sự kiện cá nhân, gửi lời mời và thành viên xác nhận |
 | **E2E-02: Tái xếp lịch khi bỏ lỡ** | Sinh viên báo lỡ buổi ôn thi đã đến giờ bắt đầu, hệ thống đề xuất 2 khung giờ bù không đè lịch cố định, sinh viên chạm chọn 1 khung bằng một chạm, lịch tuần được cập nhật |
+| **E2E-03: Đánh dấu đã học (US-22)** | Kịch bản hồi quy bổ sung: sinh viên đánh dấu đã học một khung đã đến giờ bắt đầu trên Lịch tuần, trang Thống kê cộng đúng thời lượng một lần |
 
 ## 4. Môi trường kiểm thử
 

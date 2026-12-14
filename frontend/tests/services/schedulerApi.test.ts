@@ -209,6 +209,17 @@ describe('schedulerApi', () => {
     expect(JSON.parse(String(init.body))).toEqual({ slotId: 's-1' });
   });
 
+  it('markCompleted gọi POST /api/scheduler/completed-session với slotId (US-22)', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ data: { id: 's-1', status: 'studied' } }));
+
+    const slot = await schedulerApi.markCompleted('s-1');
+
+    const { url, init } = lastCall(mockFetch);
+    expect(new URL(url).pathname).toBe('/api/scheduler/completed-session');
+    expect(JSON.parse(String(init.body))).toEqual({ slotId: 's-1' });
+    expect(slot.status).toBe('studied');
+  });
+
   it('confirmProposal gửi kèm slotId khi chấp nhận khung giờ bù', async () => {
     mockFetch.mockResolvedValue(
       jsonResponse({

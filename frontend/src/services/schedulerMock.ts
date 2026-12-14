@@ -253,7 +253,10 @@ function error(
  * Tạo một "máy chủ giả" độc lập. Trang dùng một bản chung (schedulerApi.ts);
  * test tạo bản mới để không ảnh hưởng nhau.
  */
-export function createSchedulerMockServer(readScenario: () => SchedulerMockScenario) {
+export function createSchedulerMockServer(
+  readScenario: () => SchedulerMockScenario,
+  readNowMs: () => number = Date.now,
+) {
   const state: MockState = {
     tasks: initialTasks(),
     fixedEvents: initialFixedEvents(),
@@ -641,6 +644,33 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
     return { status: 200, body: { data } };
   }
 
+  function postCompletedSession(body: unknown): MockHttpResponse {
+    const slotId =
+      typeof body === 'object' && body !== null ? (body as { slotId?: unknown }).slotId : undefined;
+    const slot = state.slots.find((s) => s.id === slotId);
+    if (!slot) return error(404, 'NOT_FOUND', 'Không tìm thấy khung giờ học');
+    if (slot.status !== 'scheduled' && slot.status !== 'studied') {
+      return error(400, 'VALIDATION_ERROR', 'Khung giờ học không thể đánh dấu đã học', [
+        { field: 'slotId', issue: 'sai trạng thái' },
+      ]);
+    }
+    if (slot.status === 'scheduled') {
+      if (Date.parse(slot.startsAt) > readNowMs()) {
+        return error(400, 'VALIDATION_ERROR', 'Khung giờ học chưa đến giờ bắt đầu', [
+          { field: 'slotId', issue: 'not_started' },
+        ]);
+      }
+      if (needsReschedule(slot)) {
+        return error(400, 'VALIDATION_ERROR', 'Khung giờ học đang "Cần xếp lại"', [
+          { field: 'slotId', issue: 'needs_reschedule' },
+        ]);
+      }
+    }
+    slot.status = 'studied';
+    const data: StudySlot = { ...slot, needsReschedule: false };
+    return { status: 200, body: { data } };
+  }
+
   /** Xử lý một yêu cầu như backend: method + đường dẫn sau /api (có thể kèm query). */
   function handle(method: 'GET' | 'POST', path: string, body?: unknown): MockHttpResponse {
     const [pathname = '', search = ''] = path.split('?');
@@ -653,6 +683,9 @@ export function createSchedulerMockServer(readScenario: () => SchedulerMockScena
     if (method === 'POST' && pathname === '/scheduler/replan') return postReplan();
     if (method === 'POST' && pathname === '/scheduler/missed-session') {
       return postMissedSession(body);
+    }
+    if (method === 'POST' && pathname === '/scheduler/completed-session') {
+      return postCompletedSession(body);
     }
     return error(404, 'NOT_FOUND', `Mock chưa hỗ trợ ${method} ${pathname}`);
   }

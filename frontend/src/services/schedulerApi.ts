@@ -1,7 +1,8 @@
 /**
  * Gọi API cho trang Xếp lịch tự động (TV3).
  *
- * Đường dẫn theo docs/api.md: POST /api/scheduler/auto-plan, /replan, /missed-session và /confirm.
+ * Đường dẫn theo docs/api.md: POST /api/scheduler/auto-plan, /replan, /missed-session,
+ * /completed-session và /confirm.
  * Danh sách việc cần làm đọc qua GET /api/tasks của TV2 (chỉ đọc). Khoảng bận đột xuất được lưu
  * thành sự kiện cố định qua POST /api/events của TV2, sau đó mới gọi replan (docs/api.md, ghi chú replan).
  *
@@ -20,6 +21,7 @@ import type {
   ProposalConflictIssue,
   ReplanResult,
   SchedulerTask,
+  StudySlot,
   TaskListResult,
   WeekScheduleResult,
 } from '../types/scheduler';
@@ -115,6 +117,15 @@ export function createSchedulerApi(http: SchedulerHttpClient) {
      */
     reportMissed(slotId: string): Promise<ApiResponse<MissedSessionResult>> {
       return http.post<MissedSessionResult>('/scheduler/missed-session', { slotId });
+    },
+
+    /**
+     * Đánh dấu một khung "Đã xếp" đã đến giờ bắt đầu là "Đã học" (US-22).
+     * Gọi lại với khung đã "Đã học" vẫn trả 200, thời lượng chỉ được tính một lần trong thống kê.
+     */
+    async markCompleted(slotId: string): Promise<StudySlot> {
+      const response = await http.post<StudySlot>('/scheduler/completed-session', { slotId });
+      return response.data;
     },
 
     /**

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ApiError, calendarApi } from '../../services';
+import { ApiError, calendarApi, schedulerApi } from '../../services';
 import type {
   CalendarGridItem,
   CalendarItemCategory,
@@ -48,6 +48,7 @@ interface EventDetailModalProps {
   onChangeModalState: (next: CalendarModalState) => void;
   onSaved: (notice?: string, tone?: NoticeTone) => void;
   onOpenMeetingGroup?: (groupId: string) => void;
+  onOpenScheduler?: () => void;
 }
 
 const PRIORITY_OPTIONS: Array<{ key: TaskPriority; label: string }> = [
@@ -1495,6 +1496,159 @@ function GroupMeetingDetailModal({
   );
 }
 
+/** Nhãn trạng thái khung giờ học, cùng cách gọi với trang Xếp lịch. */
+const STUDY_STATUS_LABELS = {
+  scheduled: 'Đã xếp',
+  studied: 'Đã học',
+  missed: 'Bỏ lỡ',
+} as const;
+
+function StudySlotDetailModal({
+  item,
+  onClose,
+  onSaved,
+  onOpenScheduler,
+}: {
+  item: CalendarGridItem;
+  onClose: () => void;
+  onSaved: (notice?: string, tone?: NoticeTone) => void;
+  onOpenScheduler?: () => void;
+}) {
+  const [openedAtMs] = useState(() => Date.now());
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const status = item.studyStatus ?? 'scheduled';
+  const needsReschedule = status === 'scheduled' && Boolean(item.needsReschedule);
+  const hasStarted = new Date(item.startsAt).getTime() <= openedAtMs;
+  // Cùng điều kiện với POST /api/scheduler/completed-session; backend vẫn kiểm lại
+  const canMarkStudied = status === 'scheduled' && hasStarted && !needsReschedule;
+
+  let hint: string;
+  if (status === 'studied') {
+    hint = 'Buổi học này đã được tính vào thống kê giờ học.';
+  } else if (status === 'missed') {
+    hint = 'Buổi học đã được ghi nhận bỏ lỡ. Mở trang Xếp lịch để chọn khung giờ bù.';
+  } else if (needsReschedule) {
+    hint =
+      'Khung giờ này trùng sự kiện cố định hoặc vượt hạn chót. Mở trang Xếp lịch để tái xếp lịch.';
+  } else if (hasStarted) {
+    hint =
+      'Đánh dấu đã học để tính thời lượng vào thống kê. Nếu bạn đã lỡ buổi này, mở trang Xếp lịch để báo lỡ và nhận khung giờ bù.';
+  } else {
+    hint = 'Buổi học chưa bắt đầu. Bạn có thể đánh dấu đã học từ giờ bắt đầu.';
+  }
+
+  const handleMarkStudied = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await schedulerApi.markCompleted(resolveRawId(item));
+      onSaved(`Đã đánh dấu đã học "${shortenNoticeEntityTitle(item.title)}".`, 'success');
+    } catch (err: unknown) {
+      setErrorMsg(extractErrorMessage(err, 'Không thể đánh dấu đã học. Vui lòng thử lại.'));
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="event-detail-title"
+    >
+      <div
+        className="fixed inset-0 bg-brand-navy/45 backdrop-blur-[1px] transition-opacity"
+        aria-hidden="true"
+        onClick={isSubmitting ? undefined : onClose}
+      />
+
+      <div className="relative z-10 flex w-full max-w-[500px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard text-brand-navy shadow-prototype">
+        <div className="flex items-start justify-between gap-3 border-b border-brand-borderDefault/60 px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="min-w-0">
+            <h2
+              id="event-detail-title"
+              className="break-words font-heading text-[17px] font-bold leading-snug text-brand-navy"
+            >
+              {item.title}
+            </h2>
+            <p className="mt-0.5 text-xs text-brand-muted">Khung giờ học</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            aria-label="Đóng chi tiết sự kiện"
+            className="rounded-lg p-1 text-brand-primary hover:bg-brand-bg hover:text-brand-hover transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+          >
+            <svg
+              className="h-5 w-5"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path d="M6 6l8 8M14 6l-8 8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-3 px-4 py-4 sm:px-5 text-sm">
+          <div className="rounded-xl bg-brand-bg/70 px-4 py-3 space-y-1">
+            <p className="text-xs font-bold uppercase tracking-wide text-brand-muted">Thời gian</p>
+            <p className="text-sm font-bold text-brand-primary">
+              {toVietnamDateString(item.startsAt)} · {formatVnTime(item.startsAt)}–
+              {formatVnTime(item.endsAt)} (UTC+7)
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-brand-navy">Trạng thái</p>
+            <p className="text-sm text-brand-slate">
+              {needsReschedule ? 'Cần xếp lại' : STUDY_STATUS_LABELS[status]}
+            </p>
+          </div>
+
+          <p className="text-xs text-brand-muted">{hint}</p>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl bg-brand-warning px-4 py-2.5 text-xs font-semibold text-brand-warningText"
+            >
+              {errorMsg}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-brand-borderDefault/60 bg-brand-bg/45 px-4 py-3.5 sm:px-5">
+          {onOpenScheduler && (
+            <Button variant="secondary" size="sm" onClick={onOpenScheduler} disabled={isSubmitting}>
+              Mở trang Xếp lịch
+            </Button>
+          )}
+          {canMarkStudied ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => void handleMarkStudied()}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Đang lưu...' : 'Đánh dấu đã học'}
+            </Button>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={onClose}>
+              Đóng
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function EventDetailModal({
   modalState,
   overlappingItems = [],
@@ -1503,6 +1657,7 @@ export function EventDetailModal({
   onChangeModalState,
   onSaved,
   onOpenMeetingGroup,
+  onOpenScheduler,
 }: EventDetailModalProps) {
   useEffect(() => {
     if (!modalState) return;
@@ -1559,6 +1714,18 @@ export function EventDetailModal({
         onClose={onClose}
         onSwitchTab={() => undefined}
         onSaved={onSaved}
+      />
+    );
+  }
+
+  if (item.itemType === 'study_slot') {
+    return (
+      <StudySlotDetailModal
+        key={`item-slot-${item.id}`}
+        item={item}
+        onClose={onClose}
+        onSaved={onSaved}
+        onOpenScheduler={onOpenScheduler}
       />
     );
   }

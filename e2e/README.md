@@ -1,9 +1,10 @@
 # Kiểm thử End-to-End (Playwright) — StudySync
 
-Thư mục này chứa 2 kịch bản End-to-End Demo theo `docs/testing/strategy.md` (Bảng 3.4 & Mục 11):
+Thư mục này chứa 2 kịch bản End-to-End Demo và 1 kịch bản hồi quy theo `docs/testing/strategy.md` (Bảng 3.4 & Mục 11):
 
 - **`E2E-01` (`TC-159`)** — `tests/e2e-01-group-meeting.spec.ts`: 5 thành viên nạp tệp `.ics`, Trưởng nhóm tìm giờ họp chung bảo vệ `BR-02`, gửi lời mời, thành viên xác nhận 1 chạm và Trưởng nhóm thấy số phản hồi cập nhật tức thì.
 - **`E2E-02` (`TC-160`)** — `tests/e2e-02-missed-session.spec.ts`: Sinh viên báo lỡ buổi ôn thi đã đến giờ, nhận 1–2 khung giờ bù không đè lịch cố định (`BR-01`), lịch tuần chỉ đổi sau khi chạm chọn xác nhận (`BR-03`).
+- **`E2E-03` (US-22)** — `tests/e2e-03-mark-studied.spec.ts`: Sinh viên đánh dấu đã học một khung giờ học trên Lịch tuần, trang Thống kê cộng đúng thời lượng một lần.
 
 ## Yêu cầu môi trường
 
@@ -28,4 +29,4 @@ cd e2e
 npm test
 ```
 
-Playwright sẽ tự build bản production-like của `backend` (cổng `3100`, gắn `TEST_DATABASE_URL`) và `frontend` (`vite preview`, cổng `4173`), chạy 2 kịch bản E2E tuần tự và dọn sạch toàn bộ dữ liệu giả (`e2e-%@e2e.studysync-test.example.com`) trước và sau khi chạy.
+Playwright sẽ tự build bản production-like của `backend` (cổng `3100`, gắn `TEST_DATABASE_URL`) và `frontend` (`vite preview`, cổng `4173`), chạy 3 kịch bản E2E tuần tự và dọn sạch toàn bộ dữ liệu giả (`e2e-%@e2e.studysync-test.example.com`) trước và sau khi chạy.

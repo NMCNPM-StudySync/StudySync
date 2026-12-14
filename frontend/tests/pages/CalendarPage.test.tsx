@@ -735,36 +735,140 @@ describe('CalendarPage', () => {
     expect(sessionLateIndicator).toHaveStyle({ top: '100%' });
   });
 
-  it('chuyển sang trang Xếp lịch (/scheduler) khi click vào khung giờ học (study_slot)', async () => {
-    const currentWeekStart = getVietnamWeekStartIso();
-    const sampleData = createSampleSchedule(currentWeekStart);
+  describe('US-22: chi tiết khung giờ học và đánh dấu đã học', () => {
+    type SlotPatch = Partial<WeekScheduleData['studySlots'][number]>;
 
-    globalThis.fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: sampleData }), {
-        status: 200,
+    function renderWithSlot(patch: SlotPatch, completeResponse?: () => Promise<Response>) {
+      const data = createSampleSchedule(getVietnamWeekStartIso());
+      const slot = { ...data.studySlots[0]!, needsReschedule: false, ...patch };
+      data.studySlots = [slot];
+      const fetchMock = vi
+        .fn()
+        .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).endsWith('/scheduler/completed-session') && init?.method === 'POST') {
+            if (completeResponse) return completeResponse();
+            slot.status = 'studied';
+            return Promise.resolve(jsonRes(200, { data: slot }));
+          }
+          return Promise.resolve(jsonRes(200, { data }));
+        });
+      globalThis.fetch = fetchMock;
+      render(
+        <MemoryRouter initialEntries={['/calendar']}>
+          <Routes>
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/scheduler" element={<div>Trang Xếp lịch</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      return fetchMock;
+    }
+
+    function jsonRes(status: number, body: unknown) {
+      return new Response(JSON.stringify(body), {
+        status,
         headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+      });
+    }
 
-    render(
-      <MemoryRouter initialEntries={['/calendar']}>
-        <Routes>
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/scheduler" element={<div>Trang Xếp lịch</div>} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    async function openSlot() {
+      const buttons = await screen.findAllByRole('button', { name: /Ôn tập React & Tailwind/i });
+      fireEvent.click(buttons[0]!);
+      return screen.getByRole('dialog');
+    }
 
-    await waitFor(() => {
-      expect(screen.getAllByText('Ôn tập React & Tailwind').length).toBeGreaterThanOrEqual(1);
+    // Khung luôn nằm trong tuần đang xem; "đã bắt đầu" hay chưa do đồng hồ giả quyết định
+    const slotStartMs = () =>
+      new Date(getVietnamWeekStartIso()).getTime() + (4 * 24 + 19) * 3600_000;
+    const setNow = (ms: number) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(ms);
+    };
+
+    it('đúng giờ bắt đầu: đánh dấu đã học gửi slotId, đóng hộp thoại, báo thành công và tải lại tuần', async () => {
+      setNow(slotStartMs());
+      const fetchMock = renderWithSlot({});
+      const dialog = await openSlot();
+      expect(within(dialog).getByText('Đã xếp')).toBeInTheDocument();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' }));
+
+      expect(
+        await screen.findByText('Đã đánh dấu đã học "Ôn tập React & Tailwind".'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+      expect(posts).toHaveLength(1);
+      expect(JSON.parse(String(posts[0]![1].body))).toEqual({ slotId: 'slot-1' });
+
+      // Thông báo hiện trước khi GET /schedule/week tải lại xong, nên mở lại đến khi khung đã cập nhật
+      await waitFor(() => {
+        fireEvent.click(screen.getAllByRole('button', { name: /Ôn tập React & Tailwind/i })[0]!);
+        expect(within(screen.getByRole('dialog')).getByText('Đã học')).toBeInTheDocument();
+      });
+      expect(
+        within(screen.getByRole('dialog')).queryByRole('button', { name: 'Đánh dấu đã học' }),
+      ).not.toBeInTheDocument();
     });
 
-    const studyButtons = screen.getAllByRole('button', { name: /Ôn tập React & Tailwind/i });
-    const firstStudyBtn = studyButtons[0];
-    expect(firstStudyBtn).toBeDefined();
-    if (firstStudyBtn) fireEvent.click(firstStudyBtn);
+    it('trước giờ bắt đầu 1 mili giây: chưa cho đánh dấu đã học', async () => {
+      setNow(slotStartMs() - 1);
+      renderWithSlot({});
+      const dialog = await openSlot();
+      expect(within(dialog).getByText(/Buổi học chưa bắt đầu/)).toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Đánh dấu đã học' }),
+      ).not.toBeInTheDocument();
+    });
 
-    expect(screen.getByText('Trang Xếp lịch')).toBeInTheDocument();
+    it.each([
+      ['bỏ lỡ', { status: 'missed' as const }, 'Bỏ lỡ'],
+      ['cần xếp lại', { needsReschedule: true }, 'Cần xếp lại'],
+    ])('khung %s: không có nút đánh dấu đã học', async (_name, patch, label) => {
+      setNow(slotStartMs() + 3600_000);
+      renderWithSlot(patch);
+      const dialog = await openSlot();
+      expect(within(dialog).getByText(label)).toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Đánh dấu đã học' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('backend từ chối: giữ hộp thoại, hiện lỗi và cho thử lại', async () => {
+      setNow(slotStartMs() + 3600_000);
+      renderWithSlot({}, () =>
+        Promise.resolve(
+          jsonRes(400, {
+            error: { code: 'VALIDATION_ERROR', message: 'Khung giờ học đang cần xếp lại' },
+          }),
+        ),
+      );
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Khung giờ học đang cần xếp lại',
+      );
+      expect(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' })).toBeEnabled();
+    });
+
+    it('đang lưu: không đóng được hộp thoại bằng nút X hoặc bấm ra ngoài', async () => {
+      setNow(slotStartMs());
+      renderWithSlot({}, () => new Promise<Response>(() => undefined));
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' }));
+
+      expect(within(dialog).getByRole('button', { name: 'Đang lưu...' })).toBeDisabled();
+      expect(within(dialog).getByRole('button', { name: 'Đóng chi tiết sự kiện' })).toBeDisabled();
+      fireEvent.click(dialog.querySelector('[aria-hidden="true"]')!);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('mở trang Xếp lịch từ hộp thoại để báo lỡ hoặc tái xếp lịch', async () => {
+      renderWithSlot({});
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Mở trang Xếp lịch' }));
+      expect(screen.getByText('Trang Xếp lịch')).toBeInTheDocument();
+    });
   });
 
   it('hiển thị sự kiện ngoài khung 07:00-22:00 (05:30-06:30, 22:00-23:30) và tách hàng Cả ngày ở cả hai chế độ xem', async () => {
