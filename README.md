@@ -26,7 +26,7 @@ StudySync là ứng dụng web tự động xếp lịch học cá nhân và qu�
 ## Bản chạy thử (Staging)
 
 - Giao diện: https://studysync-frontend-zeta.vercel.app
-- Health check backend: https://studysync-backend-staging.onrender.com/health (gói Free có thể mất khoảng 1 phút ở request đầu tiên)
+- Kiểm tra backend và kết nối PostgreSQL: https://studysync-backend-staging.onrender.com/health (gói Free có thể mất khoảng 1 phút ở request đầu tiên)
 
 Cách triển khai: [docs/deployment.md](docs/deployment.md).
 
@@ -72,19 +72,30 @@ studysync/
 
 ## Cài đặt và chạy backend
 
-Yêu cầu: Node.js 24 (xem `.nvmrc`), Git.
+Yêu cầu: Node.js 24 (xem `.nvmrc`), Git và PostgreSQL cục bộ. Tạo trước một cơ sở dữ liệu rỗng tên `studysync`.
 
 ```bash
 git clone https://github.com/NMCNPM-StudySync/StudySync.git
 cd StudySync/backend
 npm install
 cp .env.example .env     # Windows PowerShell: Copy-Item .env.example .env
-# Sửa .env: DATABASE_URL, DIRECT_URL (PostgreSQL), PGSSLMODE (disable nếu CSDL cục bộ), JWT_SECRET
-npm run migrate:up       # Tạo bảng; đọc kỹ backend/README.md trước khi chạy trên CSDL dùng chung
+```
+
+Sửa các giá trị sau trong `backend/.env` theo tài khoản PostgreSQL của bạn. Thay hoặc bỏ dòng `DIRECT_URL` có sẵn trong mẫu vì `migrate:up` ưu tiên biến này.
+
+```dotenv
+DATABASE_URL=postgresql://<user>:<password>@localhost:5432/studysync
+DIRECT_URL=postgresql://<user>:<password>@localhost:5432/studysync
+PGSSLMODE=disable
+CORS_ORIGIN=http://localhost:5173
+```
+
+```bash
+npm run migrate:up
 npm run dev
 ```
 
-Mở http://localhost:3000/health, thấy `{"status":"ok",...}` là chạy được.
+Mở http://localhost:3000/health. Khi backend kết nối được PostgreSQL, phản hồi là `200 OK` với `status: "ok"` và `database: "connected"`. Nếu cần dùng Supabase của nhóm, làm theo [quy trình migration trên CSDL dùng chung](backend/README.md).
 
 | Lệnh (chạy trong `backend/`) | Tác dụng                                           |
 | ---------------------------- | -------------------------------------------------- |
@@ -102,9 +113,11 @@ Mở http://localhost:3000/health, thấy `{"status":"ok",...}` là chạy đư�
 | --- | --- | --- |
 | `NODE_ENV` | `development`, `production` hoặc `test` | `development` |
 | `PORT` | Cổng của backend | `3000` |
-| `DATABASE_URL` | Chuỗi kết nối PostgreSQL (bắt buộc) | không có |
-| `JWT_SECRET` | Khóa ký JWT, tối thiểu 32 ký tự (bắt buộc ở production) | khóa tạm chỉ dùng khi phát triển |
-| `CORS_ORIGIN` | Origin frontend được gọi API, cách nhau dấu phẩy (bắt buộc ở production) | `*` |
+| `DATABASE_URL` | Chuỗi kết nối PostgreSQL (bắt buộc khi chạy ứng dụng) | không có |
+| `DIRECT_URL` | Chuỗi kết nối dùng cho migration | `DATABASE_URL` |
+| `PGSSLMODE` | Chế độ SSL khi chạy migration (`disable` cho PostgreSQL cục bộ theo ví dụ trên, `require` cho Supabase) | theo cấu hình PostgreSQL |
+| `JWT_SECRET` | Khóa ký JWT. Production bắt buộc dùng khóa riêng dài ít nhất 32 ký tự | khóa tạm ngoài production |
+| `CORS_ORIGIN` | Origin được gọi API, cách nhau bằng dấu phẩy. Production yêu cầu origin cụ thể | `*` ngoài production |
 
 Danh sách đầy đủ (gồm giới hạn tần suất đăng nhập, đăng ký) xem [backend/README.md](backend/README.md) và `backend/.env.example`.
 

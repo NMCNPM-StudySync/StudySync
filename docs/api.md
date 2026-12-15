@@ -59,7 +59,9 @@ Mọi response của backend, gồm response lỗi, có các header `X-Content-T
 - `data`: nội dung chính của endpoint (đối tượng hoặc danh sách bọc trong đối tượng, ví dụ `data.slots`).
 - `warnings`: chỉ có khi có cảnh báo, không trả mảng rỗng. Mỗi phần tử có dạng `{ code, message }`, có thể kèm `details` (xem mục "Mã HTTP khi thành công").
 - Phản hồi lỗi (4xx, 5xx) dùng dạng riêng ở mục sau, không có `data`.
-- Ngoại lệ duy nhất: `GET /health` (kiểm tra máy chủ còn chạy, đường dẫn nằm ngoài tiền tố `/api`) giữ nguyên dạng `{ "status": "ok", "time": "2026-11-05T13:00:00.000Z" }`, không bọc `data`. `time` theo dòng Thời gian ở Quy ước chung. Đã chốt ở việc 3 (`#56`).
+- `GET /health` kiểm tra kết nối PostgreSQL, nằm ngoài tiền tố `/api` và không yêu cầu đăng nhập. Phản hồi không bọc `data` hoặc `error`:
+  - `200 OK` khi kết nối được: `{ "status": "ok", "database": "connected", "time": "2026-11-05T13:00:00.000Z" }`.
+  - `503 Service Unavailable` khi mất kết nối: `{ "status": "error", "database": "disconnected", "time": "2026-11-05T13:00:00.000Z" }`. Backend ghi chi tiết lỗi vào log máy chủ.
 
 Bảng mã cảnh báo dùng chung (đã chốt ở việc 3 – `#56`):
 
@@ -107,18 +109,18 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | 409 | CONFLICT | Khung giờ do hệ thống xếp trùng lịch cố định (BR-01) hoặc dữ liệu bị trùng; hai sự kiện cố định chồng nhau (nhập tay hoặc import) không trả lỗi này mà chỉ cảnh báo |
 | 413 | FILE_TOO_LARGE | File import (.ics, .csv, ảnh) vượt 5 MB, tính 1 MB = 1024 × 1024 byte (BR-05) |
 | 422 | FILE_INVALID | File import sai định dạng hoặc có dòng không hợp lệ (kể cả tên việc quá 200 ký tự, BR-08); trả kèm tối đa 20 dòng lỗi đầu tiên (BR-06); với .ics báo theo sự kiện kèm số dòng bắt đầu khối VEVENT; lỗi gồm thiếu tên hoặc giờ bắt đầu, giờ kết thúc không sau giờ bắt đầu, TZID không nhận ra được, tệp không có sự kiện nào; mỗi phần tử details có dạng `{line?, issue}`: `line` bỏ trống khi lỗi cấp tệp (tệp rỗng, không có sự kiện, sai định dạng, ảnh), còn lỗi trong một VEVENT vẫn có `line` là dòng bắt đầu khối |
-| 429 | RATE_LIMITED | Gửi yêu cầu đăng nhập, đăng ký hoặc đặt lại mật khẩu quá nhiều lần trong thời gian ngắn |
+| 429 | RATE_LIMITED | Gửi yêu cầu đăng nhập hoặc đăng ký quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ, không lộ chi tiết kỹ thuật cho người dùng |
 
-## Danh sách endpoint theo module (tổng quan, điền dần)
+## Danh sách endpoint theo module
 
 | Module | Phương thức và đường dẫn | Mô tả ngắn | Trạng thái |
 | --- | --- | --- | --- |
 | TV1 | POST /api/auth/register | Đăng ký tài khoản mới | Đã làm |
 | TV1 | POST /api/auth/login | Đăng nhập hệ thống | Đã làm |
-| TV1 | POST /api/auth/refresh | Làm mới token | Chưa hỗ trợ (v0.1) |
-| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Chưa hỗ trợ (v0.1) |
-| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Chưa hỗ trợ (v0.1) |
+| TV1 | POST /api/auth/refresh | Làm mới token | Chưa hỗ trợ (v0.3) |
+| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Chưa hỗ trợ (v0.3) |
+| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Chưa hỗ trợ (v0.3) |
 | TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Đã làm |
 | TV1 | PATCH /api/users/me | Cập nhật hồ sơ cá nhân | Đã làm |
 | TV1 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | Đã làm |
@@ -219,7 +221,7 @@ Ghi chú: <Quy định nghiệp vụ áp dụng, giới hạn, lưu ý cho front
 
 <!-- TV1:BEGIN -->
 
-Trạng thái: Nháp · Người viết: Thư H.A. · Người review: Nhi · Cập nhật: 10/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Thư H.A. · Người review: Nhi · Cập nhật: 10/11/2026
 
 Phạm vi: US-01 đến US-07. Use case: U001 đến U007. Mọi endpoint theo quy ước chung ở đầu file (REST, JSON UTF-8, tiền tố `/api`, camelCase, id là UUID, thời gian ISO 8601 hậu tố Z và luôn có mili giây khi API trả về, dạng phản hồi `data` hoặc `error`).
 
@@ -228,8 +230,8 @@ Phạm vi: US-01 đến US-07. Use case: U001 đến U007. Mọi endpoint theo q
 | Mục | Quy định |
 | --- | --- |
 | Mật khẩu | Từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số (US-01, yêu cầu 1.2; dùng thuật toán bcrypt qua thư viện bcryptjs cost 10, kiểm tra Buffer.byteLength(password, 'utf8') <= 72) |
-| Phiên đăng nhập | JWT trong header `Authorization: Bearer <token>`, hiệu lực 7 ngày (`JWT_EXPIRES_IN=7d`). Token gồm các claim `sub` (id người dùng), `iat`, `exp`. Hết hạn thì trả 401 UNAUTHORIZED và người dùng đăng nhập lại, hệ thống không có cơ chế làm mới token. Frontend kết thúc phiên (xóa token, chuyển về `/login`) khi token quá hạn theo `expiresAt`, kể cả lúc tab đang mở, hoặc khi API trả 401 cho token đang dùng; 403, lỗi mạng và 5xx không làm mất phiên |
-| Đăng xuất | Không có endpoint. Frontend xóa token đã lưu. Phiên chấm dứt về phía người dùng, còn token cũ hết hạn tự nhiên sau 7 ngày (yêu cầu 1.4, U002) |
+| Phiên đăng nhập | JWT trong header `Authorization: Bearer <token>`, hiệu lực 7 ngày (`JWT_EXPIRES_IN=7d`). Token gồm các claim `sub` (id người dùng), `iat`, `exp` và `tv` (phiên bản token). Đổi mật khẩu hoặc đăng xuất khỏi tất cả thiết bị sẽ tăng phiên bản token và làm mất hiệu lực các token cũ. Hết hạn thì trả 401 UNAUTHORIZED và người dùng đăng nhập lại, hệ thống không có cơ chế làm mới token. Frontend kết thúc phiên (xóa token, chuyển về `/login`) khi token quá hạn theo `expiresAt`, kể cả lúc tab đang mở, hoặc khi API trả 401 cho token đang dùng; 403, lỗi mạng và 5xx không làm mất phiên |
+| Đăng xuất | Đăng xuất thông thường xóa token đã lưu ở frontend. Đăng xuất khỏi tất cả thiết bị gọi `POST /api/auth/logout-all` để thu hồi toàn bộ token cũ của tài khoản |
 | Liên kết mời | Có hiệu lực 7 ngày. Mỗi nhóm chỉ có một liên kết còn hiệu lực. Tạo lại thì liên kết cũ vô hiệu ngay (U004, yêu cầu 1.6) |
 | Tên nhóm, tên hiển thị (BR-08) | Backend chuẩn hóa NFC, cắt khoảng trắng hai đầu rồi đếm theo code point. Tối đa 100 ký tự, tối thiểu 1 ký tự. Giá trị lưu và giá trị trả về là chuỗi đã chuẩn hóa. Không tự cắt tên quá dài, chỉ báo lỗi |
 | Email | Backend cắt khoảng trắng và đổi chữ thường trước khi kiểm tra trùng, lưu và đối chiếu. Giá trị `email` trả về luôn là dạng đã chuẩn hóa |
@@ -283,9 +285,9 @@ Member:
 | --- | --- | --- | --- | --- |
 | POST /api/auth/register | Đăng ký | US-01 | Công khai | Đã làm |
 | POST /api/auth/login | Đăng nhập | US-02 | Công khai | Đã làm |
-| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
-| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
-| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Chưa hỗ trợ (v0.1) |
+| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.3) |
+| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.3) |
+| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Chưa hỗ trợ (v0.3) |
 | GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Đã làm |
 | PATCH /api/users/me | Cập nhật hồ sơ cá nhân | US-06 | Đã đăng nhập | Đã làm |
 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | US-06 | Đã đăng nhập | Đã làm |
@@ -353,7 +355,7 @@ Quyền: công khai.
 
 `expiresAt` là thời điểm token hết hạn, bằng lúc cấp cộng 7 ngày. Ví dụ trên đã chuẩn hóa email về chữ thường.
 
-**Cookie:** v0.1 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
+**Cookie:** v0.3 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
 **Lỗi có thể gặp**
 
@@ -435,7 +437,7 @@ Quyền: công khai.
 }
 ```
 
-**Cookie:** v0.1 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
+**Cookie:** v0.3 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
 **Lỗi có thể gặp**
 
@@ -463,9 +465,9 @@ Ví dụ lỗi 401:
 
 ### POST /api/auth/refresh
 
-> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Khi token hết hạn hoặc bị trả 401, frontend xóa phiên và chuyển về /login. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
+> **Chưa hỗ trợ ở v0.3 (xem Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Khi token hết hạn hoặc bị trả 401, frontend xóa phiên và chuyển về /login. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
 
-Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)  
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.3)  
 Mô tả: cấp token truy cập mới khi token cũ hết hạn hoặc bị trả 401.  
 Quyền: công khai, xác thực bằng refresh token.
 
@@ -488,9 +490,9 @@ Quyền: công khai, xác thực bằng refresh token.
 
 ### POST /api/auth/logout
 
-> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Đăng xuất hiện chỉ xóa token phía frontend như mục "Quy định áp dụng cho TV1". Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
+> **Chưa hỗ trợ ở v0.3 (xem Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Đăng xuất thông thường xóa token phía frontend. Thu hồi mọi phiên dùng `POST /api/auth/logout-all`. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
 
-Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.3)
 Mô tả: đăng xuất, thu hồi refresh token và xóa cookie `refresh_token` (`Set-Cookie` với `Max-Age=0`).
 Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi với `credentials: 'include'`.
 
@@ -504,9 +506,9 @@ Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi v
 
 ### POST /api/auth/forgot-password
 
-> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Trang `/forgot-password` chỉ thông báo tính năng chưa được hỗ trợ vì hệ thống chưa có hạ tầng gửi email; khi triển khai cần thêm token đặt lại dùng một lần có hạn, giới hạn số yêu cầu và endpoint đặt mật khẩu mới. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu, cấu hình dịch vụ gửi email và được duyệt thay đổi phạm vi.
+> **Chưa hỗ trợ ở v0.3 (xem Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Trang `/forgot-password` chỉ thông báo tính năng chưa được hỗ trợ vì hệ thống chưa có hạ tầng gửi email; khi triển khai cần thêm token đặt lại dùng một lần có hạn, giới hạn số yêu cầu và endpoint đặt mật khẩu mới. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu, cấu hình dịch vụ gửi email và được duyệt thay đổi phạm vi.
 
-Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)  
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.3)  
 Mô tả: yêu cầu gửi email hướng dẫn đặt lại mật khẩu.  
 Quyền: công khai.
 
@@ -897,7 +899,7 @@ Quyền: Trưởng nhóm của nhóm.
 | 404 | NOT_FOUND | Không có nhóm với mã này |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** dùng POST dù có lúc chỉ trả lại liên kết cũ, vì endpoint có thể tạo dữ liệu. Gọi lặp lại là an toàn: không bao giờ sinh ra hai liên kết còn hiệu lực cho một nhóm. Phần đầu của `inviteUrl` lấy từ biến môi trường địa chỉ frontend (`CORS_ORIGIN`, chỉ chứa một địa chỉ duy nhất). `token` và `inviteUrl` chỉ trả cho Trưởng nhóm.
+**Ghi chú:** dùng POST dù có lúc chỉ trả lại liên kết cũ, vì endpoint có thể tạo dữ liệu. Gọi lặp lại là an toàn: không bao giờ sinh ra hai liên kết còn hiệu lực cho một nhóm. Phần đầu của `inviteUrl` lấy từ `CORS_ORIGIN` theo thứ tự ưu tiên trong mục “Các điểm đã thống nhất sau review”. `token` và `inviteUrl` chỉ trả cho Trưởng nhóm.
 
 ---
 
@@ -1065,7 +1067,7 @@ Quyền: Trưởng nhóm của nhóm.
 | 404 | NOT_FOUND | Không có nhóm với mã này, hoặc người nhận không còn là thành viên của nhóm ("Thành viên không còn trong nhóm") |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** việc hạ Trưởng nhóm cũ và nâng người mới chạy trong một transaction (xem mục Transaction trong từ điển dữ liệu), nên nhóm không có lúc nào thiếu hoặc thừa Trưởng nhóm. Người nhận quyền bị đặt lại `canOrganizeMeetings` về `false` vì Trưởng nhóm mặc nhiên có quyền tổ chức họp. Nếu Trưởng nhóm muốn rời hẳn nhóm thì gọi `POST /api/groups/{groupId}/leave` kèm `successorId`, không cần gọi endpoint này trước. Chức năng mở rộng (thêm), chưa có trong tài liệu M2 và chưa có màn hình giao diện riêng trong v0.1 (M2 chỉ quy định chuyển Trưởng nhóm như một bước trong hộp thoại khi Trưởng nhóm rời nhóm ở US-07). Endpoint này được thiết kế để hỗ trợ quản trị phân quyền nhóm và sẵn sàng khi frontend bổ sung màn hình chuyển giao vai trò sau này.
+**Ghi chú:** việc hạ Trưởng nhóm cũ và nâng người mới chạy trong một transaction (xem mục Transaction trong từ điển dữ liệu), nên nhóm không có lúc nào thiếu hoặc thừa Trưởng nhóm. Người nhận quyền bị đặt lại `canOrganizeMeetings` về `false` vì Trưởng nhóm mặc nhiên có quyền tổ chức họp. Nếu Trưởng nhóm muốn rời hẳn nhóm thì gọi `POST /api/groups/{groupId}/leave` kèm `successorId`, không cần gọi endpoint này trước. Trên giao diện v0.3, Trưởng nhóm có thể chọn “Chuyển quyền Trưởng nhóm” từ danh sách thành viên của nhóm.
 
 ---
 
@@ -1244,9 +1246,9 @@ Quyền: Trưởng nhóm của nhóm.
 
 ### Các điểm đã thống nhất sau review (Nhi)
 
-1. **Địa chỉ gốc dựng `inviteUrl`:** Giữ `CORS_ORIGIN` (khai báo trong `.env.example`), không thêm biến `CLIENT_URL` (đã thống nhất ở #56 và Template 5). Lưu ý biến này chỉ chứa đúng một địa chỉ origin duy nhất của frontend.
+1. **Địa chỉ gốc dựng `inviteUrl`:** Giữ `CORS_ORIGIN` (khai báo trong `.env.example`), không thêm biến `CLIENT_URL` (đã thống nhất ở #56 và Template 5). Backend bỏ mục rỗng và `*`. Trong production, backend ưu tiên origin đầu tiên không trỏ đến `localhost` hoặc `127.0.0.1`. Nếu không có origin ưu tiên, backend dùng mục hợp lệ đầu tiên, mặc định là `http://localhost:5173` khi danh sách không có mục phù hợp.
 2. **Quy định mật khẩu và thuật toán băm:** Sử dụng thuật toán `bcrypt` qua thư viện `bcryptjs` với cost factor 10 (thuần JS). Giới hạn độ dài mật khẩu từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số; backend kiểm tra thêm `Buffer.byteLength(password, 'utf8') <= 72` do giới hạn 72 byte của bcrypt. Vi phạm trả lỗi `400 VALIDATION_ERROR` với thông báo `"Mật khẩu từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số"`.
-3. **Cơ chế đăng xuất:** Đồng ý xử lý hoàn toàn ở frontend (xóa token khỏi storage của trình duyệt) cho phiên bản v0.1; không tạo bảng blacklist token ở backend để giữ phạm vi gọn và không phát sinh bảng mới cho migration #69.
+3. **Cơ chế đăng xuất:** Đăng xuất thông thường do frontend thực hiện. Đổi mật khẩu và `POST /api/auth/logout-all` thu hồi token cũ bằng phiên bản token của người dùng (PR #262, Issue #202).
 4. **Endpoint `GET /api/invitations/{token}`:** Đồng ý giữ công khai (public) để hiển thị tên nhóm và hạn dùng trên màn hình lời mời trước khi yêu cầu sinh viên đăng nhập, khớp luồng use case U005 (bước 2 kiểm tra mã, bước 3 kiểm tra đăng nhập) và yêu cầu 1.8.
 
 ---
@@ -1409,7 +1411,7 @@ sequenceDiagram
 
 <!-- TV2:BEGIN -->
 
-Trạng thái: Nháp · Người viết: Hưng · Người review: Thư H.A. · Cập nhật: 11/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Hưng · Người review: Thư H.A. · Cập nhật: 11/11/2026
 
 Phạm vi: US-08 đến US-15. Use case: U011 đến U015. Mọi endpoint tuân thủ quy ước chung ở đầu tài liệu (RESTful, JSON UTF-8, tiền tố `/api`, camelCase, định danh UUID, thời gian ISO 8601 UTC có hậu tố `Z` và luôn có mili giây khi API trả về, dạng phản hồi `data`, `warnings`, `error`).
 
@@ -2556,7 +2558,7 @@ sequenceDiagram
 
 ## TV3 – Đề xuất khung giờ học
 
-Trạng thái: Nháp · Người viết: Nhi · Người review: Hưng · Cập nhật: 27/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Nhi · Người review: Hưng · Cập nhật: 27/11/2026
 
 Phạm vi: US-17 đến US-22. Use case: U021 đến U024. Mọi endpoint theo quy ước chung ở đầu file (REST, JSON UTF-8, tiền tố `/api`, camelCase, id là UUID, thời gian ISO 8601 hậu tố Z và luôn có mili giây khi API trả về, dạng phản hồi `data`, `warnings`, `error`). Bảng và cột liên quan xem vùng TV3 trong `docs/data-dictionary.md`.
 
@@ -3222,7 +3224,7 @@ sequenceDiagram
 
 <!-- TV4:BEGIN -->
 
-Trạng thái: Nháp · Người viết: Thư Q.A. · Người review: Kiên · Cập nhật: 19/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Thư Q.A. · Người review: Kiên · Cập nhật: 19/11/2026
 
 Phạm vi: US-23 đến US-28. Use case: U031 đến U036. Mọi endpoint theo quy ước chung ở đầu file (REST, JSON UTF-8, tiền tố `/api`, camelCase, id là UUID, thời gian ISO 8601 hậu tố Z và luôn có mili giây khi API trả về, dạng phản hồi `data`, `warnings`, `error`). Bảng và cột liên quan xem vùng TV4 trong `docs/data-dictionary.md` (`meeting_proposals`, `meeting_invitations`, `reminders`, cột `group_members.can_organize_meetings`).
 
@@ -3236,8 +3238,8 @@ Phạm vi: US-23 đến US-28. Use case: U031 đến U036. Mọi endpoint theo q
 | Thời gian (BR-07) | Lưu và truyền UTC, hậu tố `Z`, có mili giây khi trả về. Khung tìm giờ họp xét `07:00–22:00` giờ Việt Nam (`Asia/Ho_Chi_Minh`). Giao diện tự đổi sang giờ Việt Nam |
 | Tên buổi họp (BR-08) | Chuẩn hóa NFC, cắt khoảng trắng hai đầu, đếm theo code point, tối thiểu 1, tối đa 200. Quá dài thì `400 VALIDATION_ERROR`, không tự cắt |
 | Một lời mời chưa chốt mỗi nhóm (US-24) | Gửi lời mời mới thì lời mời `pending` của đề xuất cũ trong nhóm chuyển `superseded`. Đề xuất đã "Đủ người" được giữ nguyên (U032 4b) |
-| Nhắc việc (US-28, BR-04) | Hai mốc nhắc là 24 giờ và 1 giờ trước `dueAt`. Mốc đã qua tại lúc lưu thì bỏ, không gửi bù. Bộ hẹn giờ (`ReminderJob`, chu kỳ mặc định 60 giây) gửi trong tối đa 5 phút kể từ mốc, mỗi mốc gửi tối đa một lần (U035) |
-| Thông báo trong ứng dụng | Không có bảng hay endpoint thông báo riêng. Mỗi thông báo lấy từ endpoint đọc dữ liệu gốc, xem bảng dưới. Phiên bản này không có đẩy (push), frontend gọi lại khi mở ứng dụng hoặc theo chu kỳ |
+| Nhắc việc (US-28, BR-04) | Hai mốc nhắc là 24 giờ và 1 giờ trước `dueAt`. Mốc đã qua tại lúc lưu thì bỏ, không gửi bù. Bộ hẹn giờ (`ReminderJob`) quét các mốc đã đến hạn, mặc định mỗi 60 giây (`REMINDER_POLL_SECONDS`). Nếu lượt quét chạy trễ, mốc vẫn được xử lý khi việc chưa quá hạn. Mỗi mốc được đánh dấu đã gửi một lần (U035) |
+| Thông báo trong ứng dụng | Chuông thông báo đọc các nhắc hạn việc, lịch cố định và cuộc họp từ bảng `notifications` qua `GET /api/notifications`. Frontend gọi API theo chu kỳ. Thông tin lời mời và phản hồi họp vẫn lấy từ API cuộc họp |
 
 ### Thông báo trong ứng dụng và endpoint cung cấp dữ liệu
 
@@ -3246,7 +3248,8 @@ Phạm vi: US-23 đến US-28. Use case: U031 đến U036. Mọi endpoint theo q
 | Lời mời họp mới (U032 bước 5) | Thành viên được mời | `GET /api/users/me/meeting-invitations`, `status = "pending"` |
 | "Lời mời đã được thay bằng giờ mới" (U032 4a) | Thành viên đã nhận lời mời cũ | `GET /api/users/me/meeting-invitations`, `status = "superseded"` |
 | "<Tên> đã từ chối" (U033 3a, 3c) | Người gửi lời mời và Trưởng nhóm | `GET /api/groups/{groupId}/meeting-proposals`, mảng `declinedMembers` |
-| Nhắc việc sắp đến hạn (U035) | Chủ việc | `GET /api/users/me/reminders` với `isSent=true` |
+| Nhắc hạn việc, sự kiện cố định và cuộc họp trên chuông thông báo | Người dùng có liên quan | `GET /api/notifications` |
+| Lịch sử mốc nhắc của việc cần làm (U035) | Chủ việc | `GET /api/users/me/reminders` với `isSent=true` |
 
 ### Danh sách endpoint TV4
 
@@ -3260,6 +3263,9 @@ Phạm vi: US-23 đến US-28. Use case: U031 đến U036. Mọi endpoint theo q
 | `GET /api/users/me/meeting-invitations` | Lời mời họp của tôi | US-25, US-26 | Đã đăng nhập | Đã làm |
 | `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission` | Bật hoặc tắt quyền tổ chức họp của một thành viên | US-23, US-24 (U036) | Trưởng nhóm | Đã làm |
 | `GET /api/users/me/reminders` | Nhắc việc sắp đến hạn và đã gửi | US-28 | Đã đăng nhập | Đã làm |
+| `GET /api/notifications` | Danh sách thông báo và số chưa đọc | US-28 | Đã đăng nhập | Đã làm |
+| `PATCH /api/notifications/{id}/read` | Đánh dấu một thông báo đã đọc | US-28 | Chủ sở hữu thông báo | Đã làm |
+| `PATCH /api/notifications/read-all` | Đánh dấu toàn bộ thông báo đã đọc | US-28 | Đã đăng nhập | Đã làm |
 
 ---
 
@@ -3881,7 +3887,7 @@ Quyền: Người dùng đang đăng nhập (chỉ trả nhắc việc của ch�
 
 Ghi chú:
 - Chỉ trả nhắc việc của việc chưa hoàn thành (`tasks.is_done = false`, U035 2a, US-14); việc được bỏ đánh dấu hoàn thành thì nhắc việc của mốc chưa qua được khôi phục (U035 2b). Mốc nhắc do `ReminderService.syncForTask` (TV4) tạo, hủy và tính lại bên trong transaction của `POST`, `PATCH`, `DELETE /api/tasks` (TV2).
-- Frontend lấy nhắc việc sắp đến bằng cách bỏ trống `isSent` hoặc `isSent=false`, và hiển thị thông báo đã gửi bằng `isSent=true` (mặc định 7 ngày gần nhất, hoặc đặt `from`, `to`). Nội dung nhắc hiển thị tên việc và hạn chót theo giờ Việt Nam (U035 bước 3).
+- Client có thể lọc mốc chưa gửi bằng `isSent=false` hoặc mốc đã gửi bằng `isSent=true` (mặc định 7 ngày gần nhất, hoặc đặt `from`, `to`). Chuông thông báo của frontend dùng `GET /api/notifications`.
 - Nhắc việc chỉ trả cho chính người dùng đang đăng nhập; không có endpoint trả nhắc việc của người khác (BR-02).
 - Danh sách `reminders` luôn sắp theo `remindAt ASC, id ASC`: hai nhắc việc cùng `remindAt` (ví dụ hai việc cùng hạn, cùng nhắc trước 1 giờ) thì sắp theo khóa chính `id` tăng dần, nên thứ tự luôn xác định. `limit` áp dụng sau khi sắp xếp theo đúng thứ tự này, vì vậy kết quả cắt ở `limit` cũng xác định.
 - Nhắc việc gắn với việc đã xóa sẽ bị xóa CASCADE từ `tasks` → không bao giờ trả `taskId` của việc đã xóa (mục 1.5, U035); `taskId` luôn hợp lệ, không có trường hợp `null` ở endpoint này (khác với `study_slots.task_id` có thể `null` theo quy ước từ `#57`).
@@ -4458,7 +4464,7 @@ sequenceDiagram
 
 <!-- TV5:BEGIN -->
 
-Trạng thái: Nháp · Người viết: Kiên · Người review: Hưng · Cập nhật: 10/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Kiên · Người review: Hưng · Cập nhật: 10/11/2026
 
 Phạm vi: US-29 đến US-34 (Use Case U041 đến U046, mục 3.2.1 Bảng 3.6 yêu cầu 5.1 đến 5.6 của Báo cáo Yêu cầu M2). Toàn bộ endpoint tuân theo Quy ước chung ở đầu tài liệu (REST, JSON UTF-8, tiền tố `/api`, `camelCase`, `id` kiểu UUID, thời gian ISO 8601 theo UTC hậu tố `Z` và luôn có mili giây khi trả về, phản hồi `{ data }`, `{ data, warnings }` hoặc `{ error }`, HTTP `204` không có nội dung).
 
