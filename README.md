@@ -23,6 +23,13 @@ StudySync là ứng dụng web tự động xếp lịch học cá nhân và qu�
 - **BR7:** Nhập và hiển thị theo giờ Việt Nam (`Asia/Ho_Chi_Minh`, UTC+7); thời gian lưu ở cơ sở dữ liệu theo UTC dạng `timestamptz`; API trao đổi chuỗi ISO 8601 có hậu tố `Z`; không có thiết lập múi giờ riêng cho từng người dùng.
 - **BR8:** Tên nhóm tối đa 100 ký tự; tên việc (việc cần làm, sự kiện cố định, thẻ Kanban) tối đa 200 ký tự; đếm theo ký tự Unicode sau khi cắt khoảng trắng đầu và cuối, vượt giới hạn thì không lưu và báo lỗi tại trường nhập.
 
+## Bản chạy thử (Staging)
+
+- Giao diện: https://studysync-frontend-zeta.vercel.app
+- Kiểm tra backend và kết nối PostgreSQL: https://studysync-backend-staging.onrender.com/health (gói Free có thể mất khoảng 1 phút ở request đầu tiên)
+
+Cách triển khai: [docs/deployment.md](docs/deployment.md).
+
 ## Công nghệ
 
 - Ngôn ngữ: TypeScript (chế độ `strict`)
@@ -65,17 +72,30 @@ studysync/
 
 ## Cài đặt và chạy backend
 
-Yêu cầu: Node.js 24 (xem `.nvmrc`), Git.
+Yêu cầu: Node.js 24 (xem `.nvmrc`), Git và PostgreSQL cục bộ. Tạo trước một cơ sở dữ liệu rỗng tên `studysync`.
 
 ```bash
 git clone https://github.com/NMCNPM-StudySync/StudySync.git
 cd StudySync/backend
 npm install
 cp .env.example .env     # Windows PowerShell: Copy-Item .env.example .env
+```
+
+Sửa các giá trị sau trong `backend/.env` theo tài khoản PostgreSQL của bạn. Thay hoặc bỏ dòng `DIRECT_URL` có sẵn trong mẫu vì `migrate:up` ưu tiên biến này.
+
+```dotenv
+DATABASE_URL=postgresql://<user>:<password>@localhost:5432/studysync
+DIRECT_URL=postgresql://<user>:<password>@localhost:5432/studysync
+PGSSLMODE=disable
+CORS_ORIGIN=http://localhost:5173
+```
+
+```bash
+npm run migrate:up
 npm run dev
 ```
 
-Mở http://localhost:3000/health, thấy `{"status":"ok",...}` là chạy được.
+Mở http://localhost:3000/health. Khi backend kết nối được PostgreSQL, phản hồi là `200 OK` với `status: "ok"` và `database: "connected"`. Nếu cần dùng Supabase của nhóm, làm theo [quy trình migration trên CSDL dùng chung](backend/README.md).
 
 | Lệnh (chạy trong `backend/`) | Tác dụng                                           |
 | ---------------------------- | -------------------------------------------------- |
@@ -89,10 +109,17 @@ Mở http://localhost:3000/health, thấy `{"status":"ok",...}` là chạy đư�
 
 ### Biến môi trường
 
-| Biến       | Ý nghĩa                                 | Mặc định      |
-| ---------- | --------------------------------------- | ------------- |
+| Biến | Ý nghĩa | Mặc định |
+| --- | --- | --- |
 | `NODE_ENV` | `development`, `production` hoặc `test` | `development` |
-| `PORT`     | Cổng của backend                        | `3000`        |
+| `PORT` | Cổng của backend | `3000` |
+| `DATABASE_URL` | Chuỗi kết nối PostgreSQL (bắt buộc khi chạy ứng dụng) | không có |
+| `DIRECT_URL` | Chuỗi kết nối dùng cho migration | `DATABASE_URL` |
+| `PGSSLMODE` | Chế độ SSL khi chạy migration (`disable` cho PostgreSQL cục bộ theo ví dụ trên, `require` cho Supabase) | theo cấu hình PostgreSQL |
+| `JWT_SECRET` | Khóa ký JWT. Production bắt buộc dùng khóa riêng dài ít nhất 32 ký tự | khóa tạm ngoài production |
+| `CORS_ORIGIN` | Origin được gọi API, cách nhau bằng dấu phẩy. Production yêu cầu origin cụ thể | `*` ngoài production |
+
+Danh sách đầy đủ (gồm giới hạn tần suất đăng nhập, đăng ký) xem [backend/README.md](backend/README.md) và `backend/.env.example`.
 
 Không commit file `.env`. Khi thêm biến mới, cập nhật `backend/.env.example` và bảng trên.
 
@@ -107,7 +134,7 @@ cp .env.example .env     # Windows PowerShell: Copy-Item .env.example .env
 npm run dev
 ```
 
-Mở http://localhost:5173, thấy giao diện StudySync với thanh điều hướng và trang Lịch cá nhân là chạy được.
+Mở http://localhost:5173, thấy trang giới thiệu StudySync (đã đăng nhập thì vào thẳng Lịch cá nhân) là chạy được.
 
 | Lệnh (chạy trong `frontend/`) | Tác dụng                                                      |
 | ----------------------------- | ------------------------------------------------------------- |

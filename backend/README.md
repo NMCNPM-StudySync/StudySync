@@ -44,26 +44,28 @@ Toàn bộ nhóm StudySync sử dụng chung một cơ sở dữ liệu PostgreS
        DATABASE_URL=postgresql://postgres.[project-ref]:[mật_khẩu]@aws-0-[region].pooler.supabase.com:6543/postgres?uselibpqcompat=true&sslmode=require
        ```
        *(Lưu ý: Khu vực Singapore dùng host `aws-1-ap-southeast-1.pooler.supabase.com`, user bắt buộc có dạng `postgres.[project-ref]` để pooler định tuyến đúng project; cổng 6543 là Transaction Mode, cổng 5432 là Session Mode).*
-     - `DIRECT_URL`: Chuỗi kết nối **Direct Connection (Cổng 5432)** dành riêng cho công cụ di trú CSDL `node-pg-migrate`:
+     - `DIRECT_URL`: Chuỗi kết nối **Session Pooler (cổng 5432)** dành cho công cụ migration `node-pg-migrate`. Mẫu này dùng IPv4:
        ```env
-       DIRECT_URL=postgresql://postgres:[mật_khẩu]@db.[project-ref].supabase.co:5432/postgres?uselibpqcompat=true&sslmode=require
+       DIRECT_URL=postgresql://postgres.[project-ref]:[mật_khẩu]@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres?uselibpqcompat=true&sslmode=require
        ```
      - `PGSSLMODE`: Bắt buộc giá trị `require` khi chạy migration trên môi trường cloud.
-     - `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `VITE_API_URL`, `APP_TIMEZONE`, `MAX_IMPORT_FILE_MB`.
+     - `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `APP_TIMEZONE`, `MAX_IMPORT_FILE_MB`, `REMINDER_POLL_SECONDS`. Đặt `VITE_API_URL` trong `frontend/.env`.
 
-Bảng danh mục các biến môi trường được quản lý tập trung qua `src/config/env.ts`:
+Các biến bên dưới được đọc từ `src/config/env.ts`, tập lệnh migration hoặc mô-đun nhắc việc.
 
 | Biến môi trường | Kiểu dữ liệu | Giá trị mặc định | Bắt buộc | Mô tả và quy ước nghiệp vụ |
 | :--- | :--- | :--- | :--- | :--- |
 | `PORT` | `number` | `3000` | Không | Cổng máy chủ Express lắng nghe. Bắt buộc là số nguyên dương. |
 | `NODE_ENV` | `string` | `development` | Không | Môi trường thực thi: `development`, `production`, hoặc `test`. |
 | `DATABASE_URL` | `string` | *(test fallback)* | **Có** | Chuỗi kết nối PostgreSQL chính thức cho backend runtime và migration. |
-| `DIRECT_URL` | `string` | *(fallback sang DATABASE_URL)* | Không | Chuỗi kết nối trực tiếp (Cổng 5432) dành riêng cho công cụ di trú CSDL `node-pg-migrate`. |
+| `DIRECT_URL` | `string` | `DATABASE_URL` | Không | Chuỗi kết nối dùng cho migration. Với Supabase, dùng Session Pooler cổng 5432. |
+| `PGSSLMODE` | `string` | Theo cấu hình PostgreSQL | Theo môi trường | Khi chạy migration, dùng `require` cho Supabase và `disable` cho PostgreSQL cục bộ nếu máy chủ chưa bật SSL. |
 | `JWT_SECRET` | `string` | *(dev fallback)* | **Có (Prod)** | Khóa ký JWT. Trong production bắt buộc tối thiểu 32 ký tự và không chứa ký tự mẫu `<>`. |
 | `JWT_EXPIRES_IN`| `string` | `7d` | Không | Thời hạn sống của token đăng nhập (mặc định 7 ngày). |
 | `CORS_ORIGIN` | `string` | `*` (dev) | **Có (Prod)** | Danh sách origin frontend được phép gọi API (trong production bắt buộc cấu hình cụ thể). |
 | `APP_TIMEZONE` | `string` | `Asia/Ho_Chi_Minh` | Không | Múi giờ hiển thị và nhập liệu (BR-07). Dữ liệu lưu trữ trong CSDL luôn ở chuẩn UTC. |
 | `MAX_IMPORT_FILE_MB` | `number` | `5` | Không | Giới hạn dung lượng tối đa cho tệp import `.ics`, `.csv` hoặc ảnh (BR-05: 5 MB). |
+| `REMINDER_POLL_SECONDS` | `number` | `60` | Không | Chu kỳ quét nhắc hạn việc, sự kiện và cuộc họp (giây). `meetings.module.ts` dùng giá trị mặc định khi cấu hình không phải số dương hữu hạn. |
 | `AUTH_RATE_LIMIT_REGISTER_MAX` | `number` | `5` | Không | Số lần `POST /api/auth/register` tối đa mỗi IP trong một cửa sổ. Nên tăng khi chạy E2E hoặc demo dùng chung mạng. |
 | `AUTH_RATE_LIMIT_REGISTER_WINDOW_MS` | `number` | `3600000` | Không | Độ dài cửa sổ đếm đăng ký (ms), mặc định 1 giờ. |
 | `AUTH_RATE_LIMIT_LOGIN_MAX` | `number` | `10` | Không | Số lần `POST /api/auth/login` tối đa mỗi IP trong một cửa sổ. |

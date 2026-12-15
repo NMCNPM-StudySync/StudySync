@@ -59,7 +59,9 @@ Mọi response của backend, gồm response lỗi, có các header `X-Content-T
 - `data`: nội dung chính của endpoint (đối tượng hoặc danh sách bọc trong đối tượng, ví dụ `data.slots`).
 - `warnings`: chỉ có khi có cảnh báo, không trả mảng rỗng. Mỗi phần tử có dạng `{ code, message }`, có thể kèm `details` (xem mục "Mã HTTP khi thành công").
 - Phản hồi lỗi (4xx, 5xx) dùng dạng riêng ở mục sau, không có `data`.
-- Ngoại lệ duy nhất: `GET /health` (kiểm tra máy chủ còn chạy, đường dẫn nằm ngoài tiền tố `/api`) giữ nguyên dạng `{ "status": "ok", "time": "2026-11-05T13:00:00.000Z" }`, không bọc `data`. `time` theo dòng Thời gian ở Quy ước chung. Đã chốt ở việc 3 (`#56`).
+- `GET /health` kiểm tra kết nối PostgreSQL, nằm ngoài tiền tố `/api` và không yêu cầu đăng nhập. Phản hồi không bọc `data` hoặc `error`:
+  - `200 OK` khi kết nối được: `{ "status": "ok", "database": "connected", "time": "2026-11-05T13:00:00.000Z" }`.
+  - `503 Service Unavailable` khi mất kết nối: `{ "status": "error", "database": "disconnected", "time": "2026-11-05T13:00:00.000Z" }`. Backend ghi chi tiết lỗi vào log máy chủ.
 
 Bảng mã cảnh báo dùng chung (đã chốt ở việc 3 – `#56`):
 
@@ -107,71 +109,71 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | 409 | CONFLICT | Khung giờ do hệ thống xếp trùng lịch cố định (BR-01) hoặc dữ liệu bị trùng; hai sự kiện cố định chồng nhau (nhập tay hoặc import) không trả lỗi này mà chỉ cảnh báo |
 | 413 | FILE_TOO_LARGE | File import (.ics, .csv, ảnh) vượt 5 MB, tính 1 MB = 1024 × 1024 byte (BR-05) |
 | 422 | FILE_INVALID | File import sai định dạng hoặc có dòng không hợp lệ (kể cả tên việc quá 200 ký tự, BR-08); trả kèm tối đa 20 dòng lỗi đầu tiên (BR-06); với .ics báo theo sự kiện kèm số dòng bắt đầu khối VEVENT; lỗi gồm thiếu tên hoặc giờ bắt đầu, giờ kết thúc không sau giờ bắt đầu, TZID không nhận ra được, tệp không có sự kiện nào; mỗi phần tử details có dạng `{line?, issue}`: `line` bỏ trống khi lỗi cấp tệp (tệp rỗng, không có sự kiện, sai định dạng, ảnh), còn lỗi trong một VEVENT vẫn có `line` là dòng bắt đầu khối |
-| 429 | RATE_LIMITED | Gửi yêu cầu đăng nhập, đăng ký hoặc đặt lại mật khẩu quá nhiều lần trong thời gian ngắn |
+| 429 | RATE_LIMITED | Gửi yêu cầu đăng nhập hoặc đăng ký quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ, không lộ chi tiết kỹ thuật cho người dùng |
 
-## Danh sách endpoint theo module (tổng quan, điền dần)
+## Danh sách endpoint theo module
 
 | Module | Phương thức và đường dẫn | Mô tả ngắn | Trạng thái |
 | --- | --- | --- | --- |
-| TV1 | POST /api/auth/register | Đăng ký tài khoản mới | Nháp |
-| TV1 | POST /api/auth/login | Đăng nhập hệ thống | Nháp |
-| TV1 | POST /api/auth/refresh | Làm mới token | Chưa hỗ trợ (v0.1) |
-| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Chưa hỗ trợ (v0.1) |
-| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Chưa hỗ trợ (v0.1) |
-| TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Nháp |
+| TV1 | POST /api/auth/register | Đăng ký tài khoản mới | Đã làm |
+| TV1 | POST /api/auth/login | Đăng nhập hệ thống | Đã làm |
+| TV1 | POST /api/auth/refresh | Làm mới token | Chưa hỗ trợ (v0.3) |
+| TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Chưa hỗ trợ (v0.3) |
+| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Chưa hỗ trợ (v0.3) |
+| TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Đã làm |
 | TV1 | PATCH /api/users/me | Cập nhật hồ sơ cá nhân | Đã làm |
 | TV1 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | Đã làm |
 | TV1 | POST /api/auth/change-password | Đổi mật khẩu và thu hồi toàn bộ phiên cũ | Đã làm |
 | TV1 | POST /api/auth/logout-all | Đăng xuất khỏi tất cả thiết bị | Đã làm |
-| TV1 | POST /api/groups | Tạo nhóm đồ án mới | Nháp |
-| TV1 | GET /api/groups | Danh sách nhóm của người dùng | Nháp |
-| TV1 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | Nháp |
-| TV1 | GET /api/groups/{groupId}/members | Danh sách thành viên nhóm (BR-02) | Nháp |
-| TV1 | DELETE /api/groups/{groupId}/members/{userId} | Xóa thành viên khỏi nhóm | Nháp |
-| TV1 | DELETE /api/groups/{groupId} | Giải tán nhóm | Nháp |
-| TV1 | POST /api/groups/{groupId}/invite-link | Lấy hoặc tạo liên kết mời | Nháp |
-| TV1 | POST /api/groups/{groupId}/invite-link/regenerate | Tạo lại liên kết mời mới | Nháp |
-| TV1 | GET /api/invitations/{token} | Xem thông tin lời mời tham gia nhóm | Nháp |
-| TV1 | POST /api/invitations/{token}/join | Tham gia nhóm bằng liên kết mời | Nháp |
-| TV1 | PUT /api/groups/{groupId}/leader | Chuyển quyền Trưởng nhóm | Nháp |
-| TV1 | POST /api/groups/{groupId}/leave | Rời nhóm đồ án | Nháp |
-| TV2 | GET /api/events | Lấy danh sách sự kiện cố định theo khoảng thời gian | Nháp |
-| TV2 | POST /api/events | Tạo mới sự kiện cố định thủ công | Nháp |
-| TV2 | GET /api/events/{eventId} | Lấy chi tiết một sự kiện cố định | Nháp |
-| TV2 | PATCH /api/events/{eventId} | Cập nhật thông tin sự kiện cố định | Nháp |
-| TV2 | DELETE /api/events/{eventId} | Xóa sự kiện cố định | Nháp |
-| TV2 | POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | Nháp |
-| TV2 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | Nháp |
-| TV2 | GET /api/tasks | Danh sách việc cần làm cá nhân | Nháp |
-| TV2 | POST /api/tasks | Tạo việc cần làm mới | Nháp |
-| TV2 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | Nháp |
-| TV2 | PATCH /api/tasks/{taskId} | Cập nhật việc cần làm hoặc đánh dấu hoàn thành | Nháp |
-| TV2 | DELETE /api/tasks/{taskId} | Xóa việc cần làm | Nháp |
-| TV2 | GET /api/schedule/week | Xem lịch tuần tổng hợp | Nháp |
-| TV3 | POST /api/scheduler/auto-plan | Đề xuất khung giờ học | Nháp |
-| TV3 | POST /api/scheduler/confirm | Chấp nhận hoặc từ chối đề xuất, chọn khung giờ bù | Nháp |
-| TV3 | POST /api/scheduler/missed-session | Báo lỡ khung giờ học và nhận khung giờ bù | Nháp |
-| TV3 | POST /api/scheduler/replan | Đề xuất tái xếp lịch khi có việc phát sinh | Nháp |
-| TV3 | POST /api/scheduler/completed-session | Đánh dấu khung giờ học đã học xong | Nháp |
-| TV4 | `POST /api/groups/{groupId}/meeting-slots/search` | Tìm giờ họp chung | Nháp |
-| TV4 | `POST /api/groups/{groupId}/meeting-proposals` | Tạo đề xuất buổi họp và gửi lời mời | Nháp |
-| TV4 | `GET /api/groups/{groupId}/meeting-proposals` | Danh sách đề xuất buổi họp của nhóm kèm trạng thái chung | Nháp |
-| TV4 | `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` | Xem chi tiết đề xuất buổi họp và trạng thái phản hồi của từng thành viên | Nháp |
-| TV4 | `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond` | Phản hồi lời mời tham dự buổi họp | Nháp |
-| TV4 | `GET /api/users/me/meeting-invitations` | Lấy danh sách lời mời họp của tôi | Nháp |
+| TV1 | POST /api/groups | Tạo nhóm đồ án mới | Đã làm |
+| TV1 | GET /api/groups | Danh sách nhóm của người dùng | Đã làm |
+| TV1 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | Đã làm |
+| TV1 | GET /api/groups/{groupId}/members | Danh sách thành viên nhóm (BR-02) | Đã làm |
+| TV1 | DELETE /api/groups/{groupId}/members/{userId} | Xóa thành viên khỏi nhóm | Đã làm |
+| TV1 | DELETE /api/groups/{groupId} | Giải tán nhóm | Đã làm |
+| TV1 | POST /api/groups/{groupId}/invite-link | Lấy hoặc tạo liên kết mời | Đã làm |
+| TV1 | POST /api/groups/{groupId}/invite-link/regenerate | Tạo lại liên kết mời mới | Đã làm |
+| TV1 | GET /api/invitations/{token} | Xem thông tin lời mời tham gia nhóm | Đã làm |
+| TV1 | POST /api/invitations/{token}/join | Tham gia nhóm bằng liên kết mời | Đã làm |
+| TV1 | PUT /api/groups/{groupId}/leader | Chuyển quyền Trưởng nhóm | Đã làm |
+| TV1 | POST /api/groups/{groupId}/leave | Rời nhóm đồ án | Đã làm |
+| TV2 | GET /api/events | Lấy danh sách sự kiện cố định theo khoảng thời gian | Đã làm |
+| TV2 | POST /api/events | Tạo mới sự kiện cố định thủ công | Đã làm |
+| TV2 | GET /api/events/{eventId} | Lấy chi tiết một sự kiện cố định | Đã làm |
+| TV2 | PATCH /api/events/{eventId} | Cập nhật thông tin sự kiện cố định | Đã làm |
+| TV2 | DELETE /api/events/{eventId} | Xóa sự kiện cố định | Đã làm |
+| TV2 | POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | Đã làm |
+| TV2 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | Đã làm |
+| TV2 | GET /api/tasks | Danh sách việc cần làm cá nhân | Đã làm |
+| TV2 | POST /api/tasks | Tạo việc cần làm mới | Đã làm |
+| TV2 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | Đã làm |
+| TV2 | PATCH /api/tasks/{taskId} | Cập nhật việc cần làm hoặc đánh dấu hoàn thành | Đã làm |
+| TV2 | DELETE /api/tasks/{taskId} | Xóa việc cần làm | Đã làm |
+| TV2 | GET /api/schedule/week | Xem lịch tuần tổng hợp | Đã làm |
+| TV3 | POST /api/scheduler/auto-plan | Đề xuất khung giờ học | Đã làm |
+| TV3 | POST /api/scheduler/confirm | Chấp nhận hoặc từ chối đề xuất, chọn khung giờ bù | Đã làm |
+| TV3 | POST /api/scheduler/missed-session | Báo lỡ khung giờ học và nhận khung giờ bù | Đã làm |
+| TV3 | POST /api/scheduler/replan | Đề xuất tái xếp lịch khi có việc phát sinh | Đã làm |
+| TV3 | POST /api/scheduler/completed-session | Đánh dấu khung giờ học đã học xong | Đã làm |
+| TV4 | `POST /api/groups/{groupId}/meeting-slots/search` | Tìm giờ họp chung | Đã làm |
+| TV4 | `POST /api/groups/{groupId}/meeting-proposals` | Tạo đề xuất buổi họp và gửi lời mời | Đã làm |
+| TV4 | `GET /api/groups/{groupId}/meeting-proposals` | Danh sách đề xuất buổi họp của nhóm kèm trạng thái chung | Đã làm |
+| TV4 | `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` | Xem chi tiết đề xuất buổi họp và trạng thái phản hồi của từng thành viên | Đã làm |
+| TV4 | `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond` | Phản hồi lời mời tham dự buổi họp | Đã làm |
+| TV4 | `GET /api/users/me/meeting-invitations` | Lấy danh sách lời mời họp của tôi | Đã làm |
 | TV4 | `GET /api/users/me/reminders` | Lấy danh sách nhắc việc sắp đến hạn và đã gửi | Đã làm |
 | TV4 | `GET /api/notifications` | Lấy danh sách thông báo nhắc việc và số thông báo chưa đọc | Đã làm |
 | TV4 | `PATCH /api/notifications/{id}/read` | Đánh dấu một thông báo là đã đọc | Đã làm |
 | TV4 | `PATCH /api/notifications/read-all` | Đánh dấu toàn bộ thông báo của người dùng hiện tại là đã đọc | Đã làm |
-| TV4 | `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission` | Bật hoặc tắt quyền tổ chức họp của một thành viên | Nháp |
-| TV5 | `GET /api/groups/{groupId}/cards` | Danh sách và lọc thẻ Kanban | Nháp |
-| TV5 | `POST /api/groups/{groupId}/cards` | Tạo thẻ Kanban mới | Nháp |
-| TV5 | `PATCH /api/groups/{groupId}/cards/{cardId}` | Sửa tên và hạn chót thẻ Kanban | Nháp |
-| TV5 | `DELETE /api/groups/{groupId}/cards/{cardId}` | Xóa thẻ Kanban | Nháp |
-| TV5 | `PATCH /api/groups/{groupId}/cards/{cardId}/status` | Chuyển cột trạng thái thẻ Kanban | Nháp |
-| TV5 | `PATCH /api/groups/{groupId}/cards/{cardId}/assignee` | Giao hoặc bỏ giao thẻ Kanban | Nháp |
-| TV5 | `GET /api/statistics/weekly` | Xem thống kê giờ học theo tuần | Nháp |
+| TV4 | `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission` | Bật hoặc tắt quyền tổ chức họp của một thành viên | Đã làm |
+| TV5 | `GET /api/groups/{groupId}/cards` | Danh sách và lọc thẻ Kanban | Đã làm |
+| TV5 | `POST /api/groups/{groupId}/cards` | Tạo thẻ Kanban mới | Đã làm |
+| TV5 | `PATCH /api/groups/{groupId}/cards/{cardId}` | Sửa tên và hạn chót thẻ Kanban | Đã làm |
+| TV5 | `DELETE /api/groups/{groupId}/cards/{cardId}` | Xóa thẻ Kanban | Đã làm |
+| TV5 | `PATCH /api/groups/{groupId}/cards/{cardId}/status` | Chuyển cột trạng thái thẻ Kanban | Đã làm |
+| TV5 | `PATCH /api/groups/{groupId}/cards/{cardId}/assignee` | Giao hoặc bỏ giao thẻ Kanban | Đã làm |
+| TV5 | `GET /api/statistics/weekly` | Xem thống kê giờ học theo tuần | Đã làm |
 
 ## Mẫu một endpoint (sao chép cho mỗi endpoint)
 
@@ -219,7 +221,7 @@ Ghi chú: <Quy định nghiệp vụ áp dụng, giới hạn, lưu ý cho front
 
 <!-- TV1:BEGIN -->
 
-Trạng thái: Nháp · Người viết: Thư H.A. · Người review: Nhi · Cập nhật: 10/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Thư H.A. · Người review: Nhi · Cập nhật: 10/11/2026
 
 Phạm vi: US-01 đến US-07. Use case: U001 đến U007. Mọi endpoint theo quy ước chung ở đầu file (REST, JSON UTF-8, tiền tố `/api`, camelCase, id là UUID, thời gian ISO 8601 hậu tố Z và luôn có mili giây khi API trả về, dạng phản hồi `data` hoặc `error`).
 
@@ -228,8 +230,8 @@ Phạm vi: US-01 đến US-07. Use case: U001 đến U007. Mọi endpoint theo q
 | Mục | Quy định |
 | --- | --- |
 | Mật khẩu | Từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số (US-01, yêu cầu 1.2; dùng thuật toán bcrypt qua thư viện bcryptjs cost 10, kiểm tra Buffer.byteLength(password, 'utf8') <= 72) |
-| Phiên đăng nhập | JWT trong header `Authorization: Bearer <token>`, hiệu lực 7 ngày (`JWT_EXPIRES_IN=7d`). Token gồm các claim `sub` (id người dùng), `iat`, `exp`. Hết hạn thì trả 401 UNAUTHORIZED và người dùng đăng nhập lại, hệ thống không có cơ chế làm mới token. Frontend kết thúc phiên (xóa token, chuyển về `/login`) khi token quá hạn theo `expiresAt`, kể cả lúc tab đang mở, hoặc khi API trả 401 cho token đang dùng; 403, lỗi mạng và 5xx không làm mất phiên |
-| Đăng xuất | Không có endpoint. Frontend xóa token đã lưu. Phiên chấm dứt về phía người dùng, còn token cũ hết hạn tự nhiên sau 7 ngày (yêu cầu 1.4, U002) |
+| Phiên đăng nhập | JWT trong header `Authorization: Bearer <token>`, hiệu lực 7 ngày (`JWT_EXPIRES_IN=7d`). Token gồm các claim `sub` (id người dùng), `iat`, `exp` và `tv` (phiên bản token). Đổi mật khẩu hoặc đăng xuất khỏi tất cả thiết bị sẽ tăng phiên bản token và làm mất hiệu lực các token cũ. Hết hạn thì trả 401 UNAUTHORIZED và người dùng đăng nhập lại, hệ thống không có cơ chế làm mới token. Frontend kết thúc phiên (xóa token, chuyển về `/login`) khi token quá hạn theo `expiresAt`, kể cả lúc tab đang mở, hoặc khi API trả 401 cho token đang dùng; 403, lỗi mạng và 5xx không làm mất phiên |
+| Đăng xuất | Đăng xuất thông thường xóa token đã lưu ở frontend. Đăng xuất khỏi tất cả thiết bị gọi `POST /api/auth/logout-all` để thu hồi toàn bộ token cũ của tài khoản |
 | Liên kết mời | Có hiệu lực 7 ngày. Mỗi nhóm chỉ có một liên kết còn hiệu lực. Tạo lại thì liên kết cũ vô hiệu ngay (U004, yêu cầu 1.6) |
 | Tên nhóm, tên hiển thị (BR-08) | Backend chuẩn hóa NFC, cắt khoảng trắng hai đầu rồi đếm theo code point. Tối đa 100 ký tự, tối thiểu 1 ký tự. Giá trị lưu và giá trị trả về là chuỗi đã chuẩn hóa. Không tự cắt tên quá dài, chỉ báo lỗi |
 | Email | Backend cắt khoảng trắng và đổi chữ thường trước khi kiểm tra trùng, lưu và đối chiếu. Giá trị `email` trả về luôn là dạng đã chuẩn hóa |
@@ -281,28 +283,28 @@ Member:
 
 | Phương thức và đường dẫn | Mô tả ngắn | Story | Quyền | Trạng thái |
 | --- | --- | --- | --- | --- |
-| POST /api/auth/register | Đăng ký | US-01 | Công khai | Nháp |
-| POST /api/auth/login | Đăng nhập | US-02 | Công khai | Nháp |
-| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
-| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.1) |
-| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Chưa hỗ trợ (v0.1) |
+| POST /api/auth/register | Đăng ký | US-01 | Công khai | Đã làm |
+| POST /api/auth/login | Đăng nhập | US-02 | Công khai | Đã làm |
+| POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.3) |
+| POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.3) |
+| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Chưa hỗ trợ (v0.3) |
 | GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Đã làm |
 | PATCH /api/users/me | Cập nhật hồ sơ cá nhân | US-06 | Đã đăng nhập | Đã làm |
 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | US-06 | Đã đăng nhập | Đã làm |
 | POST /api/auth/change-password | Đổi mật khẩu và thu hồi phiên cũ | US-06 | Đã đăng nhập | Đã làm |
 | POST /api/auth/logout-all | Đăng xuất khỏi tất cả thiết bị | US-02, US-06 | Đã đăng nhập | Đã làm |
-| POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Nháp |
-| GET /api/groups | Danh sách nhóm của tôi | US-03, US-07 | Đã đăng nhập | Nháp |
-| GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | US-04, US-07 | Thành viên nhóm | Nháp |
-| GET /api/groups/{groupId}/members | Danh sách thành viên nhóm | US-07 | Thành viên nhóm | Nháp |
-| DELETE /api/groups/{groupId}/members/{userId} | Xóa thành viên khỏi nhóm | US-07 | Trưởng nhóm | Nháp |
-| DELETE /api/groups/{groupId} | Giải tán nhóm | US-07 | Trưởng nhóm | Nháp |
-| POST /api/groups/{groupId}/invite-link | Lấy liên kết mời | US-04 | Trưởng nhóm | Nháp |
-| POST /api/groups/{groupId}/invite-link/regenerate | Tạo lại liên kết mời | US-04 | Trưởng nhóm | Nháp |
-| GET /api/invitations/{token} | Xem tên nhóm của lời mời | US-05 | Công khai | Nháp |
-| POST /api/invitations/{token}/join | Tham gia nhóm bằng liên kết mời | US-05 | Đã đăng nhập | Nháp |
-| PUT /api/groups/{groupId}/leader | Chuyển quyền Trưởng nhóm | US-07 | Trưởng nhóm | Nháp |
-| POST /api/groups/{groupId}/leave | Rời nhóm | US-07 | Thành viên nhóm | Nháp |
+| POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Đã làm |
+| GET /api/groups | Danh sách nhóm của tôi | US-03, US-07 | Đã đăng nhập | Đã làm |
+| GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | US-04, US-07 | Thành viên nhóm | Đã làm |
+| GET /api/groups/{groupId}/members | Danh sách thành viên nhóm | US-07 | Thành viên nhóm | Đã làm |
+| DELETE /api/groups/{groupId}/members/{userId} | Xóa thành viên khỏi nhóm | US-07 | Trưởng nhóm | Đã làm |
+| DELETE /api/groups/{groupId} | Giải tán nhóm | US-07 | Trưởng nhóm | Đã làm |
+| POST /api/groups/{groupId}/invite-link | Lấy liên kết mời | US-04 | Trưởng nhóm | Đã làm |
+| POST /api/groups/{groupId}/invite-link/regenerate | Tạo lại liên kết mời | US-04 | Trưởng nhóm | Đã làm |
+| GET /api/invitations/{token} | Xem tên nhóm của lời mời | US-05 | Công khai | Đã làm |
+| POST /api/invitations/{token}/join | Tham gia nhóm bằng liên kết mời | US-05 | Đã đăng nhập | Đã làm |
+| PUT /api/groups/{groupId}/leader | Chuyển quyền Trưởng nhóm | US-07 | Trưởng nhóm | Đã làm |
+| POST /api/groups/{groupId}/leave | Rời nhóm | US-07 | Thành viên nhóm | Đã làm |
 
 Ghi chú về phạm vi: endpoint bật hoặc tắt quyền ủy quyền tổ chức họp (U036, `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission`) thuộc TV4, ghi vào cột `group_members.can_organize_meetings` trong từ điển dữ liệu. Danh sách thành viên ở `GET /api/groups/{groupId}` đã trả cột này để giao diện U036 dùng.
 
@@ -310,7 +312,7 @@ Ghi chú về phạm vi: endpoint bật hoặc tắt quyền ủy quyền tổ c
 
 ### POST /api/auth/register
 
-Module: TV1 · Story: US-01 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-01 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: tạo tài khoản mới và đăng nhập luôn, trả token.  
 Quyền: công khai.
 
@@ -353,7 +355,7 @@ Quyền: công khai.
 
 `expiresAt` là thời điểm token hết hạn, bằng lúc cấp cộng 7 ngày. Ví dụ trên đã chuẩn hóa email về chữ thường.
 
-**Cookie:** v0.1 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
+**Cookie:** v0.3 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
 **Lỗi có thể gặp**
 
@@ -398,7 +400,7 @@ Ví dụ lỗi 409:
 
 ### POST /api/auth/login
 
-Module: TV1 · Story: US-02 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-02 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: đăng nhập bằng email và mật khẩu, trả token có hiệu lực 7 ngày.  
 Quyền: công khai.
 
@@ -435,7 +437,7 @@ Quyền: công khai.
 }
 ```
 
-**Cookie:** v0.1 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
+**Cookie:** v0.3 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
 **Lỗi có thể gặp**
 
@@ -463,9 +465,9 @@ Ví dụ lỗi 401:
 
 ### POST /api/auth/refresh
 
-> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Khi token hết hạn hoặc bị trả 401, frontend xóa phiên và chuyển về /login. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
+> **Chưa hỗ trợ ở v0.3 (xem Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Khi token hết hạn hoặc bị trả 401, frontend xóa phiên và chuyển về /login. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
 
-Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)  
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.3)  
 Mô tả: cấp token truy cập mới khi token cũ hết hạn hoặc bị trả 401.  
 Quyền: công khai, xác thực bằng refresh token.
 
@@ -488,9 +490,9 @@ Quyền: công khai, xác thực bằng refresh token.
 
 ### POST /api/auth/logout
 
-> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Đăng xuất hiện chỉ xóa token phía frontend như mục "Quy định áp dụng cho TV1". Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
+> **Chưa hỗ trợ ở v0.3 (xem Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Đăng xuất thông thường xóa token phía frontend. Thu hồi mọi phiên dùng `POST /api/auth/logout-all`. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu và được duyệt thay đổi phạm vi (xem `docs/tv1-detailed-design.md`, mục 4.1.4.5).
 
-Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.3)
 Mô tả: đăng xuất, thu hồi refresh token và xóa cookie `refresh_token` (`Set-Cookie` với `Max-Age=0`).
 Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi với `credentials: 'include'`.
 
@@ -504,9 +506,9 @@ Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi v
 
 ### POST /api/auth/forgot-password
 
-> **Chưa hỗ trợ ở v0.1 (Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Trang `/forgot-password` chỉ thông báo tính năng chưa được hỗ trợ vì hệ thống chưa có hạ tầng gửi email; khi triển khai cần thêm token đặt lại dùng một lần có hạn, giới hạn số yêu cầu và endpoint đặt mật khẩu mới. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu, cấu hình dịch vụ gửi email và được duyệt thay đổi phạm vi.
+> **Chưa hỗ trợ ở v0.3 (xem Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Trang `/forgot-password` chỉ thông báo tính năng chưa được hỗ trợ vì hệ thống chưa có hạ tầng gửi email; khi triển khai cần thêm token đặt lại dùng một lần có hạn, giới hạn số yêu cầu và endpoint đặt mật khẩu mới. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu, cấu hình dịch vụ gửi email và được duyệt thay đổi phạm vi.
 
-Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.1)  
+Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.3)  
 Mô tả: yêu cầu gửi email hướng dẫn đặt lại mật khẩu.  
 Quyền: công khai.
 
@@ -534,7 +536,7 @@ Quyền: công khai.
 
 ### GET /api/users/me
 
-Module: TV1 · Story: US-02, US-06 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-02, US-06 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: lấy thông tin tài khoản đang đăng nhập.  
 Quyền: chủ tài khoản (đã đăng nhập).
 
@@ -566,7 +568,7 @@ Quyền: chủ tài khoản (đã đăng nhập).
 
 ### PATCH /api/users/me
 
-Module: TV1 · Story: US-06 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-06 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: sửa tên hiển thị của tài khoản đang đăng nhập.  
 Quyền: chủ tài khoản.
 
@@ -709,7 +711,7 @@ Quyền: chủ tài khoản.
 
 ### POST /api/groups
 
-Module: TV1 · Story: US-03 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-03 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: tạo nhóm mới, người tạo trở thành Trưởng nhóm của nhóm đó.  
 Quyền: đã đăng nhập.
 
@@ -767,7 +769,7 @@ Ví dụ lỗi 400:
 
 ### GET /api/groups
 
-Module: TV1 · Story: US-03, US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-03, US-07 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: liệt kê các nhóm người dùng đang tham gia, mới tham gia sau cùng đứng trước.  
 Quyền: đã đăng nhập.
 
@@ -806,7 +808,7 @@ Chưa có nhóm nào thì `groups` là mảng rỗng, vẫn trả 200.
 
 ### GET /api/groups/{groupId}
 
-Module: TV1 · Story: US-04, US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-04, US-07 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: lấy thông tin nhóm kèm danh sách thành viên. Giao diện dùng để hiện mục Thành viên và để chọn người kế nhiệm khi Trưởng nhóm rời nhóm.  
 Quyền: thành viên của nhóm.
 
@@ -862,7 +864,7 @@ Danh sách `members` xếp Trưởng nhóm trước, sau đó theo `joinedAt` t�
 
 ### POST /api/groups/{groupId}/invite-link
 
-Module: TV1 · Story: US-04 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-04 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: lấy liên kết mời của nhóm. Còn hiệu lực thì trả lại đúng liên kết đó, chưa có hoặc đã hết hạn thì tạo liên kết mới có hiệu lực 7 ngày.  
 Quyền: Trưởng nhóm của nhóm.
 
@@ -897,13 +899,13 @@ Quyền: Trưởng nhóm của nhóm.
 | 404 | NOT_FOUND | Không có nhóm với mã này |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** dùng POST dù có lúc chỉ trả lại liên kết cũ, vì endpoint có thể tạo dữ liệu. Gọi lặp lại là an toàn: không bao giờ sinh ra hai liên kết còn hiệu lực cho một nhóm. Phần đầu của `inviteUrl` lấy từ biến môi trường địa chỉ frontend (`CORS_ORIGIN`, chỉ chứa một địa chỉ duy nhất). `token` và `inviteUrl` chỉ trả cho Trưởng nhóm.
+**Ghi chú:** dùng POST dù có lúc chỉ trả lại liên kết cũ, vì endpoint có thể tạo dữ liệu. Gọi lặp lại là an toàn: không bao giờ sinh ra hai liên kết còn hiệu lực cho một nhóm. Phần đầu của `inviteUrl` lấy từ `CORS_ORIGIN` theo thứ tự ưu tiên trong mục “Các điểm đã thống nhất sau review”. `token` và `inviteUrl` chỉ trả cho Trưởng nhóm.
 
 ---
 
 ### POST /api/groups/{groupId}/invite-link/regenerate
 
-Module: TV1 · Story: US-04 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-04 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: tạo liên kết mời mới, liên kết cũ vô hiệu ngay lập tức.  
 Quyền: Trưởng nhóm của nhóm.
 
@@ -942,7 +944,7 @@ Quyền: Trưởng nhóm của nhóm.
 
 ### GET /api/invitations/{token}
 
-Module: TV1 · Story: US-05 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-05 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: kiểm tra liên kết mời và lấy tên nhóm để hiện ở màn hình lời mời, trước cả khi người mở đăng nhập.  
 Quyền: công khai.
 
@@ -976,7 +978,7 @@ Quyền: công khai.
 
 ### POST /api/invitations/{token}/join
 
-Module: TV1 · Story: US-05 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-05 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: người dùng đã đăng nhập tham gia nhóm bằng liên kết mời còn hiệu lực và trở thành Thành viên nhóm.  
 Quyền: đã đăng nhập.
 
@@ -1023,7 +1025,7 @@ Khi đã là thành viên, `alreadyMember` là `true`, API không tạo thêm d�
 
 ### PUT /api/groups/{groupId}/leader
 
-Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: Trưởng nhóm chuyển quyền Trưởng nhóm cho một Thành viên nhóm khác và ở lại nhóm với vai trò Thành viên nhóm.  
 Quyền: Trưởng nhóm của nhóm.
 
@@ -1065,13 +1067,13 @@ Quyền: Trưởng nhóm của nhóm.
 | 404 | NOT_FOUND | Không có nhóm với mã này, hoặc người nhận không còn là thành viên của nhóm ("Thành viên không còn trong nhóm") |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** việc hạ Trưởng nhóm cũ và nâng người mới chạy trong một transaction (xem mục Transaction trong từ điển dữ liệu), nên nhóm không có lúc nào thiếu hoặc thừa Trưởng nhóm. Người nhận quyền bị đặt lại `canOrganizeMeetings` về `false` vì Trưởng nhóm mặc nhiên có quyền tổ chức họp. Nếu Trưởng nhóm muốn rời hẳn nhóm thì gọi `POST /api/groups/{groupId}/leave` kèm `successorId`, không cần gọi endpoint này trước. Chức năng mở rộng (thêm), chưa có trong tài liệu M2 và chưa có màn hình giao diện riêng trong v0.1 (M2 chỉ quy định chuyển Trưởng nhóm như một bước trong hộp thoại khi Trưởng nhóm rời nhóm ở US-07). Endpoint này được thiết kế để hỗ trợ quản trị phân quyền nhóm và sẵn sàng khi frontend bổ sung màn hình chuyển giao vai trò sau này.
+**Ghi chú:** việc hạ Trưởng nhóm cũ và nâng người mới chạy trong một transaction (xem mục Transaction trong từ điển dữ liệu), nên nhóm không có lúc nào thiếu hoặc thừa Trưởng nhóm. Người nhận quyền bị đặt lại `canOrganizeMeetings` về `false` vì Trưởng nhóm mặc nhiên có quyền tổ chức họp. Nếu Trưởng nhóm muốn rời hẳn nhóm thì gọi `POST /api/groups/{groupId}/leave` kèm `successorId`, không cần gọi endpoint này trước. Trên giao diện v0.3, Trưởng nhóm có thể chọn “Chuyển quyền Trưởng nhóm” từ danh sách thành viên của nhóm.
 
 ---
 
 ### POST /api/groups/{groupId}/leave
 
-Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: người đang đăng nhập rời nhóm. Trưởng nhóm rời khi nhóm còn thành viên khác thì phải chỉ định người kế nhiệm. Thành viên cuối cùng rời thì nhóm bị xóa.  
 Quyền: thành viên của nhóm.
 
@@ -1136,7 +1138,7 @@ Ví dụ lỗi 400:
 
 ### GET /api/groups/{groupId}/members
 
-Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: lấy danh sách thành viên hiện tại của nhóm (Trưởng nhóm đứng đầu, sau đó theo `joinedAt` tăng dần).  
 Quyền: thành viên của nhóm.
 
@@ -1187,7 +1189,7 @@ Quyền: thành viên của nhóm.
 
 ### DELETE /api/groups/{groupId}/members/{userId}
 
-Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: Trưởng nhóm xóa một thành viên khác khỏi nhóm. Thẻ Kanban đang giao cho thành viên bị xóa trở về chưa giao và lời mời họp nhóm của người đó bị xóa.  
 Quyền: Trưởng nhóm của nhóm.
 
@@ -1216,7 +1218,7 @@ Quyền: Trưởng nhóm của nhóm.
 
 ### DELETE /api/groups/{groupId}
 
-Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Nháp  
+Module: TV1 · Story: US-07 · Người viết: Thư H.A. · Trạng thái: Đã làm  
 Mô tả: Trưởng nhóm giải tán (xóa vĩnh viễn) nhóm cùng liên kết mời, danh sách thành viên, thẻ Kanban và lời mời họp của nhóm. Lịch và việc cần làm cá nhân của các thành viên giữ nguyên.  
 Quyền: Trưởng nhóm của nhóm.
 
@@ -1244,9 +1246,9 @@ Quyền: Trưởng nhóm của nhóm.
 
 ### Các điểm đã thống nhất sau review (Nhi)
 
-1. **Địa chỉ gốc dựng `inviteUrl`:** Giữ `CORS_ORIGIN` (khai báo trong `.env.example`), không thêm biến `CLIENT_URL` (đã thống nhất ở #56 và Template 5). Lưu ý biến này chỉ chứa đúng một địa chỉ origin duy nhất của frontend.
+1. **Địa chỉ gốc dựng `inviteUrl`:** Giữ `CORS_ORIGIN` (khai báo trong `.env.example`), không thêm biến `CLIENT_URL` (đã thống nhất ở #56 và Template 5). Backend bỏ mục rỗng và `*`. Trong production, backend ưu tiên origin đầu tiên không trỏ đến `localhost` hoặc `127.0.0.1`. Nếu không có origin ưu tiên, backend dùng mục hợp lệ đầu tiên, mặc định là `http://localhost:5173` khi danh sách không có mục phù hợp.
 2. **Quy định mật khẩu và thuật toán băm:** Sử dụng thuật toán `bcrypt` qua thư viện `bcryptjs` với cost factor 10 (thuần JS). Giới hạn độ dài mật khẩu từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số; backend kiểm tra thêm `Buffer.byteLength(password, 'utf8') <= 72` do giới hạn 72 byte của bcrypt. Vi phạm trả lỗi `400 VALIDATION_ERROR` với thông báo `"Mật khẩu từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số"`.
-3. **Cơ chế đăng xuất:** Đồng ý xử lý hoàn toàn ở frontend (xóa token khỏi storage của trình duyệt) cho phiên bản v0.1; không tạo bảng blacklist token ở backend để giữ phạm vi gọn và không phát sinh bảng mới cho migration #69.
+3. **Cơ chế đăng xuất:** Đăng xuất thông thường do frontend thực hiện. Đổi mật khẩu và `POST /api/auth/logout-all` thu hồi token cũ bằng phiên bản token của người dùng (PR #262, Issue #202).
 4. **Endpoint `GET /api/invitations/{token}`:** Đồng ý giữ công khai (public) để hiển thị tên nhóm và hạn dùng trên màn hình lời mời trước khi yêu cầu sinh viên đăng nhập, khớp luồng use case U005 (bước 2 kiểm tra mã, bước 3 kiểm tra đăng nhập) và yêu cầu 1.8.
 
 ---
@@ -1409,7 +1411,7 @@ sequenceDiagram
 
 <!-- TV2:BEGIN -->
 
-Trạng thái: Nháp · Người viết: Hưng · Người review: Thư H.A. · Cập nhật: 11/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Hưng · Người review: Thư H.A. · Cập nhật: 11/11/2026
 
 Phạm vi: US-08 đến US-15. Use case: U011 đến U015. Mọi endpoint tuân thủ quy ước chung ở đầu tài liệu (RESTful, JSON UTF-8, tiền tố `/api`, camelCase, định danh UUID, thời gian ISO 8601 UTC có hậu tố `Z` và luôn có mili giây khi API trả về, dạng phản hồi `data`, `warnings`, `error`).
 
@@ -1474,25 +1476,25 @@ Phạm vi: US-08 đến US-15. Use case: U011 đến U015. Mọi endpoint tuân 
 
 | Phương thức và đường dẫn | Mô tả ngắn | Story | Quyền | Trạng thái |
 | --- | --- | --- | --- | --- |
-| GET /api/events | Lấy danh sách sự kiện cố định theo khoảng thời gian | US-10, US-13 | Chủ tài khoản | Nháp |
-| POST /api/events | Tạo mới sự kiện cố định thủ công | US-08 | Chủ tài khoản | Nháp |
-| GET /api/events/{eventId} | Lấy chi tiết một sự kiện cố định | US-08 | Chủ tài khoản | Nháp |
-| PATCH /api/events/{eventId} | Cập nhật thông tin sự kiện cố định | US-13 | Chủ tài khoản | Nháp |
-| DELETE /api/events/{eventId} | Xóa sự kiện cố định | US-12 | Chủ tài khoản | Nháp |
-| POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | US-11 | Chủ tài khoản | Nháp |
-| POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | US-11, US-15 | Chủ tài khoản | Nháp |
-| GET /api/tasks | Danh sách việc cần làm cá nhân | US-09, US-13 | Chủ tài khoản | Nháp |
-| POST /api/tasks | Tạo việc cần làm mới | US-09 | Chủ tài khoản | Nháp |
-| GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | US-09 | Chủ tài khoản | Nháp |
-| PATCH /api/tasks/{taskId} | Cập nhật việc cần làm hoặc đánh dấu hoàn thành | US-13, US-14 | Chủ tài khoản | Nháp |
-| DELETE /api/tasks/{taskId} | Xóa việc cần làm | US-12 | Chủ tài khoản | Nháp |
-| GET /api/schedule/week | Xem lịch tuần tổng hợp | US-10, US-15 | Chủ tài khoản | Nháp |
+| GET /api/events | Lấy danh sách sự kiện cố định theo khoảng thời gian | US-10, US-13 | Chủ tài khoản | Đã làm |
+| POST /api/events | Tạo mới sự kiện cố định thủ công | US-08 | Chủ tài khoản | Đã làm |
+| GET /api/events/{eventId} | Lấy chi tiết một sự kiện cố định | US-08 | Chủ tài khoản | Đã làm |
+| PATCH /api/events/{eventId} | Cập nhật thông tin sự kiện cố định | US-13 | Chủ tài khoản | Đã làm |
+| DELETE /api/events/{eventId} | Xóa sự kiện cố định | US-12 | Chủ tài khoản | Đã làm |
+| POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | US-11 | Chủ tài khoản | Đã làm |
+| POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | US-11, US-15 | Chủ tài khoản | Đã làm |
+| GET /api/tasks | Danh sách việc cần làm cá nhân | US-09, US-13 | Chủ tài khoản | Đã làm |
+| POST /api/tasks | Tạo việc cần làm mới | US-09 | Chủ tài khoản | Đã làm |
+| GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | US-09 | Chủ tài khoản | Đã làm |
+| PATCH /api/tasks/{taskId} | Cập nhật việc cần làm hoặc đánh dấu hoàn thành | US-13, US-14 | Chủ tài khoản | Đã làm |
+| DELETE /api/tasks/{taskId} | Xóa việc cần làm | US-12 | Chủ tài khoản | Đã làm |
+| GET /api/schedule/week | Xem lịch tuần tổng hợp | US-10, US-15 | Chủ tài khoản | Đã làm |
 
 ---
 
 ### GET /api/events
 
-Module: TV2 · Story: US-10, US-13 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-10, US-13 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Lấy danh sách sự kiện cố định của sinh viên đang đăng nhập trong một khoảng thời gian nửa mở `[from, to)`.  
 Quyền: Chủ tài khoản (chỉ xem sự kiện của chính mình).
 
@@ -1546,7 +1548,7 @@ Ghi chú: Khoảng thời gian tính theo nửa mở `[from, to)`. Hệ thống 
 
 ### POST /api/events
 
-Module: TV2 · Story: US-08 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-08 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Thêm mới một sự kiện cố định thủ công vào lịch cá nhân.  
 Quyền: Chủ tài khoản.
 
@@ -1653,7 +1655,7 @@ Ghi chú: Hai sự kiện tiếp giáp giờ nhau ($endsAt_1 = startsAt_2$) khô
 
 ### GET /api/events/{eventId}
 
-Module: TV2 · Story: US-08 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-08 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Lấy thông tin chi tiết một sự kiện cố định theo mã định danh `eventId`.  
 Quyền: Chủ tài khoản sở hữu sự kiện.
 
@@ -1701,7 +1703,7 @@ Không có.
 
 ### PATCH /api/events/{eventId}
 
-Module: TV2 · Story: US-13 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-13 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Cập nhật thông tin sự kiện cố định (chỉ sửa đổi các trường được gửi lên trong body).  
 Quyền: Chủ tài khoản sở hữu sự kiện.
 
@@ -1770,7 +1772,7 @@ Quyền: Chủ tài khoản sở hữu sự kiện.
 
 ### DELETE /api/events/{eventId}
 
-Module: TV2 · Story: US-12 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-12 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Xóa một sự kiện cố định khỏi lịch cá nhân hoặc xóa toàn bộ chuỗi sự kiện lặp (thực hiện xóa thật khỏi CSDL).  
 Quyền: Chủ tài khoản sở hữu sự kiện.
 
@@ -1807,7 +1809,7 @@ Phản hồi mã HTTP 204 No Content, body rỗng.
 
 ### POST /api/events/import/ics
 
-Module: TV2 · Story: US-11 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-11 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Nạp lịch từ tệp iCalendar (`.ics`) chuẩn RFC 5545 vào lịch cá nhân của sinh viên.  
 Quyền: Chủ tài khoản.
 
@@ -1912,7 +1914,7 @@ Ghi chú: Toàn bộ quá trình nạp tệp thực thi trong một Database Tra
 
 ### POST /api/events/import/csv
 
-Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Nạp thời khóa biểu từ tệp bảng tính CSV vào lịch cá nhân của sinh viên.  
 Quyền: Chủ tài khoản.
 
@@ -1990,7 +1992,7 @@ Ghi chú: Đối với tệp CSV, nếu ô `Phòng học` để trống, hệ th
 
 ### GET /api/tasks
 
-Module: TV2 · Story: US-09, US-13 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-09, US-13 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Lấy danh sách việc cần làm cá nhân của sinh viên, hỗ trợ lọc theo trạng thái hoàn thành và sắp xếp theo hạn chót.  
 Quyền: Chủ tài khoản.
 
@@ -2042,7 +2044,7 @@ Ghi chú: Tiêu chuẩn sắp xếp áp dụng `ORDER BY due_at ASC, created_at 
 
 ### POST /api/tasks
 
-Module: TV2 · Story: US-09 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-09 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Tạo mới việc cần làm cá nhân có hạn chót bắt buộc, độ ưu tiên, độ khó và thời lượng ước tính.  
 Quyền: Chủ tài khoản.
 
@@ -2138,7 +2140,7 @@ Không có.
 
 ### GET /api/tasks/{taskId}
 
-Module: TV2 · Story: US-09 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-09 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Lấy chi tiết thông tin một việc cần làm theo `taskId`.  
 Quyền: Chủ tài khoản.
 
@@ -2183,7 +2185,7 @@ Không có.
 
 ### PATCH /api/tasks/{taskId}
 
-Module: TV2 · Story: US-13, US-14 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-13, US-14 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Cập nhật thông tin việc cần làm hoặc đánh dấu hoàn thành/chưa hoàn thành (`isDone`).  
 Quyền: Chủ tài khoản.
 
@@ -2247,7 +2249,7 @@ Quyền: Chủ tài khoản.
 
 ### DELETE /api/tasks/{taskId}
 
-Module: TV2 · Story: US-12 · Người viết: Hưng · Trạng thái: Nháp  
+Module: TV2 · Story: US-12 · Người viết: Hưng · Trạng thái: Đã làm  
 Mô tả: Xóa việc cần làm cá nhân khỏi CSDL (thực hiện xóa thật).  
 Quyền: Chủ tài khoản.
 
@@ -2280,7 +2282,7 @@ Ghi chú: Khi việc cần làm bị xóa, giao dịch xóa thực hiện đồn
 
 ### GET /api/schedule/week
 
-Module: TV2 · Story: US-10, US-15, US-25 · Người viết: Hưng (cập nhật tích hợp TV4: Thư Q.A.) · Trạng thái: Nháp  
+Module: TV2 · Story: US-10, US-15, US-25 · Người viết: Hưng (cập nhật tích hợp TV4: Thư Q.A.) · Trạng thái: Đã làm  
 Mô tả: Xem lịch tổng hợp trong một tuần (từ Thứ 2 đến Chủ nhật) gồm sự kiện cố định, việc cần làm có hạn trong tuần, các khung giờ học đề xuất đã xếp của TV3 và các buổi họp nhóm mà người dùng tổ chức hoặc đã xác nhận tham gia (TV4).  
 Quyền: Chủ tài khoản.
 
@@ -2556,7 +2558,7 @@ sequenceDiagram
 
 ## TV3 – Đề xuất khung giờ học
 
-Trạng thái: Nháp · Người viết: Nhi · Người review: Hưng · Cập nhật: 27/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Nhi · Người review: Hưng · Cập nhật: 27/11/2026
 
 Phạm vi: US-17 đến US-22. Use case: U021 đến U024. Mọi endpoint theo quy ước chung ở đầu file (REST, JSON UTF-8, tiền tố `/api`, camelCase, id là UUID, thời gian ISO 8601 hậu tố Z và luôn có mili giây khi API trả về, dạng phản hồi `data`, `warnings`, `error`). Bảng và cột liên quan xem vùng TV3 trong `docs/data-dictionary.md`.
 
@@ -2645,11 +2647,11 @@ Hai mã này đã có trong bảng mã cảnh báo dùng chung ở đầu file:
 
 | Phương thức và đường dẫn | Mô tả ngắn | Story | Quyền | Trạng thái |
 | --- | --- | --- | --- | --- |
-| POST /api/scheduler/auto-plan | Tính đề xuất khung giờ học | US-17 | Chủ tài khoản | Nháp |
-| POST /api/scheduler/confirm | Chấp nhận hoặc từ chối lượt đề xuất, chọn khung giờ bù | US-18, US-20, US-21 | Chủ tài khoản | Nháp |
-| POST /api/scheduler/missed-session | Báo lỡ khung giờ học, nhận khung giờ bù | US-19, US-20 | Chủ tài khoản | Nháp |
-| POST /api/scheduler/replan | Đề xuất tái xếp lịch khi có việc phát sinh | US-21 | Chủ tài khoản | Nháp |
-| POST /api/scheduler/completed-session | Đánh dấu khung đã học xong | US-22 | Chủ tài khoản | Nháp |
+| POST /api/scheduler/auto-plan | Tính đề xuất khung giờ học | US-17 | Chủ tài khoản | Đã làm |
+| POST /api/scheduler/confirm | Chấp nhận hoặc từ chối lượt đề xuất, chọn khung giờ bù | US-18, US-20, US-21 | Chủ tài khoản | Đã làm |
+| POST /api/scheduler/missed-session | Báo lỡ khung giờ học, nhận khung giờ bù | US-19, US-20 | Chủ tài khoản | Đã làm |
+| POST /api/scheduler/replan | Đề xuất tái xếp lịch khi có việc phát sinh | US-21 | Chủ tài khoản | Đã làm |
+| POST /api/scheduler/completed-session | Đánh dấu khung đã học xong | US-22 | Chủ tài khoản | Đã làm |
 
 Lịch tuần (khung "Đã xếp", "Đã học", "Bỏ lỡ" kèm `needsReschedule`) được trả ở `GET /api/schedule/week` của TV2, nên TV3 không có endpoint đọc lịch riêng.
 
@@ -2657,7 +2659,7 @@ Lịch tuần (khung "Đã xếp", "Đã học", "Bỏ lỡ" kèm `needsReschedu
 
 ### POST /api/scheduler/auto-plan
 
-Module: TV3 · Story: US-17 · Người viết: Nhi · Trạng thái: Nháp  
+Module: TV3 · Story: US-17 · Người viết: Nhi · Trạng thái: Đã làm  
 Mô tả: Tính khung giờ học đề xuất cho các việc cần làm chưa hoàn thành và lưu thành một lượt đề xuất đang chờ; lịch tuần chưa đổi (BR-03).  
 Quyền: Chủ tài khoản.
 
@@ -2754,7 +2756,7 @@ Ghi chú:
 
 ### POST /api/scheduler/confirm
 
-Module: TV3 · Story: US-18, US-20, US-21 · Người viết: Nhi · Trạng thái: Nháp  
+Module: TV3 · Story: US-18, US-20, US-21 · Người viết: Nhi · Trạng thái: Đã làm  
 Mô tả: Chấp nhận hoặc từ chối một lượt đề xuất; với lượt khung giờ bù thì chọn một khung. Đây là endpoint duy nhất làm lịch tuần thay đổi (BR-03).  
 Quyền: Chủ tài khoản (chủ của lượt đề xuất).
 
@@ -2819,7 +2821,7 @@ Ghi chú:
 
 ### POST /api/scheduler/missed-session
 
-Module: TV3 · Story: US-19, US-20 · Người viết: Nhi · Trạng thái: Nháp  
+Module: TV3 · Story: US-19, US-20 · Người viết: Nhi · Trạng thái: Đã làm  
 Mô tả: Ghi nhận một khung "Đã xếp" bị lỡ và trả ngay đề xuất 1 hoặc 2 khung giờ bù đang chờ. Cũng dùng cho nút "Tìm khung giờ bù" trên khung đã "Bỏ lỡ".  
 Quyền: Chủ tài khoản (chủ của khung giờ học).
 
@@ -2888,7 +2890,7 @@ Ghi chú:
 
 ### POST /api/scheduler/replan
 
-Module: TV3 · Story: US-21 · Người viết: Nhi · Trạng thái: Nháp  
+Module: TV3 · Story: US-21 · Người viết: Nhi · Trạng thái: Đã làm  
 Mô tả: Kiểm tra việc phát sinh và tạo lượt đề xuất tái xếp lịch đang chờ: dời các khung "Đã xếp" chưa bắt đầu đang giao sự kiện cố định, và xếp khung cho việc cần làm mới.  
 Quyền: Chủ tài khoản.
 
@@ -2927,7 +2929,7 @@ Ghi chú: Frontend gọi endpoint này ngay sau khi `POST /api/events`, `PATCH /
 
 ### POST /api/scheduler/completed-session
 
-Module: TV3 · Story: US-22 · Người viết: Nhi · Trạng thái: Nháp  
+Module: TV3 · Story: US-22 · Người viết: Nhi · Trạng thái: Đã làm  
 Mô tả: Đánh dấu một khung "Đã xếp" đã đến giờ bắt đầu là "Đã học".  
 Quyền: Chủ tài khoản (chủ của khung giờ học).
 
@@ -3222,7 +3224,7 @@ sequenceDiagram
 
 <!-- TV4:BEGIN -->
 
-Trạng thái: Nháp · Người viết: Thư Q.A. · Người review: Kiên · Cập nhật: 19/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Thư Q.A. · Người review: Kiên · Cập nhật: 19/11/2026
 
 Phạm vi: US-23 đến US-28. Use case: U031 đến U036. Mọi endpoint theo quy ước chung ở đầu file (REST, JSON UTF-8, tiền tố `/api`, camelCase, id là UUID, thời gian ISO 8601 hậu tố Z và luôn có mili giây khi API trả về, dạng phản hồi `data`, `warnings`, `error`). Bảng và cột liên quan xem vùng TV4 trong `docs/data-dictionary.md` (`meeting_proposals`, `meeting_invitations`, `reminders`, cột `group_members.can_organize_meetings`).
 
@@ -3236,8 +3238,8 @@ Phạm vi: US-23 đến US-28. Use case: U031 đến U036. Mọi endpoint theo q
 | Thời gian (BR-07) | Lưu và truyền UTC, hậu tố `Z`, có mili giây khi trả về. Khung tìm giờ họp xét `07:00–22:00` giờ Việt Nam (`Asia/Ho_Chi_Minh`). Giao diện tự đổi sang giờ Việt Nam |
 | Tên buổi họp (BR-08) | Chuẩn hóa NFC, cắt khoảng trắng hai đầu, đếm theo code point, tối thiểu 1, tối đa 200. Quá dài thì `400 VALIDATION_ERROR`, không tự cắt |
 | Một lời mời chưa chốt mỗi nhóm (US-24) | Gửi lời mời mới thì lời mời `pending` của đề xuất cũ trong nhóm chuyển `superseded`. Đề xuất đã "Đủ người" được giữ nguyên (U032 4b) |
-| Nhắc việc (US-28, BR-04) | Hai mốc nhắc là 24 giờ và 1 giờ trước `dueAt`. Mốc đã qua tại lúc lưu thì bỏ, không gửi bù. Bộ hẹn giờ (`ReminderJob`, chu kỳ mặc định 60 giây) gửi trong tối đa 5 phút kể từ mốc, mỗi mốc gửi tối đa một lần (U035) |
-| Thông báo trong ứng dụng | Không có bảng hay endpoint thông báo riêng. Mỗi thông báo lấy từ endpoint đọc dữ liệu gốc, xem bảng dưới. Phiên bản này không có đẩy (push), frontend gọi lại khi mở ứng dụng hoặc theo chu kỳ |
+| Nhắc việc (US-28, BR-04) | Hai mốc nhắc là 24 giờ và 1 giờ trước `dueAt`. Mốc đã qua tại lúc lưu thì bỏ, không gửi bù. Bộ hẹn giờ (`ReminderJob`) quét các mốc đã đến hạn, mặc định mỗi 60 giây (`REMINDER_POLL_SECONDS`). Nếu lượt quét chạy trễ, mốc vẫn được xử lý khi việc chưa quá hạn. Mỗi mốc được đánh dấu đã gửi một lần (U035) |
+| Thông báo trong ứng dụng | Chuông thông báo đọc các nhắc hạn việc, lịch cố định và cuộc họp từ bảng `notifications` qua `GET /api/notifications`. Frontend gọi API theo chu kỳ. Thông tin lời mời và phản hồi họp vẫn lấy từ API cuộc họp |
 
 ### Thông báo trong ứng dụng và endpoint cung cấp dữ liệu
 
@@ -3246,26 +3248,30 @@ Phạm vi: US-23 đến US-28. Use case: U031 đến U036. Mọi endpoint theo q
 | Lời mời họp mới (U032 bước 5) | Thành viên được mời | `GET /api/users/me/meeting-invitations`, `status = "pending"` |
 | "Lời mời đã được thay bằng giờ mới" (U032 4a) | Thành viên đã nhận lời mời cũ | `GET /api/users/me/meeting-invitations`, `status = "superseded"` |
 | "<Tên> đã từ chối" (U033 3a, 3c) | Người gửi lời mời và Trưởng nhóm | `GET /api/groups/{groupId}/meeting-proposals`, mảng `declinedMembers` |
-| Nhắc việc sắp đến hạn (U035) | Chủ việc | `GET /api/users/me/reminders` với `isSent=true` |
+| Nhắc hạn việc, sự kiện cố định và cuộc họp trên chuông thông báo | Người dùng có liên quan | `GET /api/notifications` |
+| Lịch sử mốc nhắc của việc cần làm (U035) | Chủ việc | `GET /api/users/me/reminders` với `isSent=true` |
 
 ### Danh sách endpoint TV4
 
 | Phương thức và đường dẫn | Mô tả ngắn | Story | Quyền | Trạng thái |
 | --- | --- | --- | --- | --- |
-| `POST /api/groups/{groupId}/meeting-slots/search` | Tìm giờ họp chung | US-23 | Người tổ chức họp | Nháp |
-| `POST /api/groups/{groupId}/meeting-proposals` | Tạo đề xuất buổi họp và gửi lời mời | US-24 | Người tổ chức họp | Nháp |
-| `GET /api/groups/{groupId}/meeting-proposals` | Danh sách đề xuất buổi họp của nhóm kèm trạng thái chung | US-27 | Thành viên nhóm (phạm vi theo vai trò) | Nháp |
-| `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` | Chi tiết đề xuất và trạng thái phản hồi từng thành viên | US-27 | Thành viên nhóm (phạm vi theo vai trò) | Nháp |
-| `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond` | Chấp nhận hoặc từ chối lời mời | US-25, US-26 | Người được mời | Nháp |
-| `GET /api/users/me/meeting-invitations` | Lời mời họp của tôi | US-25, US-26 | Đã đăng nhập | Nháp |
-| `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission` | Bật hoặc tắt quyền tổ chức họp của một thành viên | US-23, US-24 (U036) | Trưởng nhóm | Nháp |
-| `GET /api/users/me/reminders` | Nhắc việc sắp đến hạn và đã gửi | US-28 | Đã đăng nhập | Nháp |
+| `POST /api/groups/{groupId}/meeting-slots/search` | Tìm giờ họp chung | US-23 | Người tổ chức họp | Đã làm |
+| `POST /api/groups/{groupId}/meeting-proposals` | Tạo đề xuất buổi họp và gửi lời mời | US-24 | Người tổ chức họp | Đã làm |
+| `GET /api/groups/{groupId}/meeting-proposals` | Danh sách đề xuất buổi họp của nhóm kèm trạng thái chung | US-27 | Thành viên nhóm (phạm vi theo vai trò) | Đã làm |
+| `GET /api/groups/{groupId}/meeting-proposals/{proposalId}` | Chi tiết đề xuất và trạng thái phản hồi từng thành viên | US-27 | Thành viên nhóm (phạm vi theo vai trò) | Đã làm |
+| `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond` | Chấp nhận hoặc từ chối lời mời | US-25, US-26 | Người được mời | Đã làm |
+| `GET /api/users/me/meeting-invitations` | Lời mời họp của tôi | US-25, US-26 | Đã đăng nhập | Đã làm |
+| `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission` | Bật hoặc tắt quyền tổ chức họp của một thành viên | US-23, US-24 (U036) | Trưởng nhóm | Đã làm |
+| `GET /api/users/me/reminders` | Nhắc việc sắp đến hạn và đã gửi | US-28 | Đã đăng nhập | Đã làm |
+| `GET /api/notifications` | Danh sách thông báo và số chưa đọc | US-28 | Đã đăng nhập | Đã làm |
+| `PATCH /api/notifications/{id}/read` | Đánh dấu một thông báo đã đọc | US-28 | Chủ sở hữu thông báo | Đã làm |
+| `PATCH /api/notifications/read-all` | Đánh dấu toàn bộ thông báo đã đọc | US-28 | Đã đăng nhập | Đã làm |
 
 ---
 
 ### `POST /api/groups/{groupId}/meeting-slots/search`
 
-Module: TV4 · Story: US-23 · Người viết: Thư Q.A. · Trạng thái: Nháp  
+Module: TV4 · Story: US-23 · Người viết: Thư Q.A. · Trạng thái: Đã làm  
 Mô tả: Tìm các khung giờ họp chung của nhóm dài đúng `durationMinutes` trong khoảng thời gian được chọn, dựa trên khoảng bận (`starts_at`, `ends_at`) từ sự kiện cố định của các thành viên; trả danh sách khung cả nhóm cùng rảnh (`allFreeSlots`) hoặc tối đa 10 khung có nhiều người rảnh nhất (`partialSlots`) kèm điểm thuận tiện `score` và thứ hạng `rank` (US-23, U031).  
 Quyền: Người tổ chức họp của nhóm – gồm **Trưởng nhóm** hoặc **Thành viên nhóm được Trưởng nhóm ủy quyền** (kiểm tra động theo CSDL của nhóm, U036); không phải quyền tĩnh chỉ theo vai trò.
 
@@ -3382,7 +3388,7 @@ Ghi chú:
 
 ### `POST /api/groups/{groupId}/meeting-proposals`
 
-Module: TV4 · Story: US-24 · Người viết: Thư Q.A. · Trạng thái: Nháp  
+Module: TV4 · Story: US-24 · Người viết: Thư Q.A. · Trạng thái: Đã làm  
 Mô tả: Người tổ chức họp tạo một đề xuất buổi họp cho nhóm (chốt một khung giờ từ kết quả tìm kiếm hoặc tự nhập) và gửi lời mời đến toàn bộ thành viên nhóm (U032).  
 Quyền: Người tổ chức họp của nhóm (Trưởng nhóm hoặc Thành viên được ủy quyền, U036); kiểm tra động theo CSDL.
 
@@ -3457,7 +3463,7 @@ Ghi chú:
 
 ### `GET /api/groups/{groupId}/meeting-proposals`
 
-Module: TV4 · Story: US-27 · Người viết: Thư Q.A. · Trạng thái: Nháp  
+Module: TV4 · Story: US-27 · Người viết: Thư Q.A. · Trạng thái: Đã làm  
 Mô tả: Liệt kê các đề xuất buổi họp của nhóm, mới nhất trước, kèm trạng thái chung, để người gửi lời mời và Trưởng nhóm tìm `proposalId` mở màn hình xem phản hồi (U034) kể cả sau khi đã đóng màn hình gửi lời mời hoặc khi Trưởng nhóm không phải người gửi.  
 Quyền: Thành viên hiện tại của nhóm, danh sách giới hạn theo vai trò (cùng quy tắc U034 2b với endpoint chi tiết):
 - Trưởng nhóm hiện tại: mọi đề xuất của nhóm, `viewScope = "all"`.
@@ -3553,7 +3559,7 @@ Ghi chú:
 
 ### `GET /api/groups/{groupId}/meeting-proposals/{proposalId}`
 
-Module: TV4 · Story: US-27 · Người viết: Thư Q.A. · Trạng thái: Nháp  
+Module: TV4 · Story: US-27 · Người viết: Thư Q.A. · Trạng thái: Đã làm  
 Mô tả: Xem chi tiết một đề xuất buổi họp (`proposalId` lấy từ `GET /api/groups/{groupId}/meeting-proposals`) kèm danh sách thành viên nhóm và trạng thái phản hồi của từng người (`pending`, `accepted`, `declined`, `superseded`), số người đã xác nhận trên tổng số và trạng thái chung của buổi họp (U034).  
 Quyền: Thành viên hiện tại của nhóm, nhưng phạm vi dữ liệu theo vai trò (U034 2b):
 - **Toàn bộ phản hồi** (`viewScope = "all"`): Trưởng nhóm hiện tại của nhóm, hoặc người gửi lời mời (`meeting_proposals.organizer_user_id`) khi người đó vẫn là thành viên nhóm. Quyền của người gửi không phụ thuộc việc cờ ủy quyền tổ chức họp (U036) còn bật hay không.
@@ -3717,7 +3723,7 @@ Ghi chú:
 
 ### `POST /api/groups/{groupId}/meeting-proposals/{proposalId}/invitations/{invitationId}/respond`
 
-Module: TV4 · Story: US-25, US-26 · Người viết: Thư Q.A. · Trạng thái: Nháp  
+Module: TV4 · Story: US-25, US-26 · Người viết: Thư Q.A. · Trạng thái: Đã làm  
 Mô tả: Thành viên nhóm phản hồi (chấp nhận hoặc từ chối) lời mời tham dự một buổi họp đã được đề xuất (U033).  
 Quyền: Thành viên nhóm được mời (chủ sở hữu `invitationId`); chỉ người có `user_id` khớp với `meeting_invitations.user_id`, vẫn là thành viên hiện tại và đã vào nhóm trước khi đề xuất được tạo mới được phản hồi.
 
@@ -3774,7 +3780,7 @@ Ghi chú:
 
 ### `GET /api/users/me/meeting-invitations`
 
-Module: TV4 · Story: US-25, US-26 · Người viết: Thư Q.A. · Trạng thái: Nháp  
+Module: TV4 · Story: US-25, US-26 · Người viết: Thư Q.A. · Trạng thái: Đã làm  
 Mô tả: Lấy các lời mời họp của người dùng đang đăng nhập: đang chờ phản hồi (`pending`), đã bị thay bằng đề xuất mới (`superseded`), và lời mời đã phản hồi (`accepted`, `declined`) của đề xuất còn `open` mà giờ bắt đầu chưa qua, để thành viên mở lời mời, phản hồi hoặc đổi phản hồi (U033 3b, 3c, U032 4a).  
 Quyền: Người dùng đang đăng nhập (chỉ trả lời mời của chính `user_id` trong token; chỉ trả lời mời thuộc các nhóm mà người dùng hiện đang là thành viên hoạt động).
 
@@ -3826,7 +3832,7 @@ Ghi chú:
 
 ### `GET /api/users/me/reminders`
 
-Module: TV4 · Story: US-28 · Người viết: Thư Q.A. · Trạng thái: Nháp  
+Module: TV4 · Story: US-28 · Người viết: Thư Q.A. · Trạng thái: Đã làm  
 Mô tả: Lấy danh sách nhắc việc sắp đến hạn của người dùng đang đăng nhập, sắp theo thời điểm nhắc gần nhất trước, tức `remindAt ASC, id ASC` (U035).  
 Quyền: Người dùng đang đăng nhập (chỉ trả nhắc việc của chính `user_id` trong token; không trả của người khác).
 
@@ -3881,7 +3887,7 @@ Quyền: Người dùng đang đăng nhập (chỉ trả nhắc việc của ch�
 
 Ghi chú:
 - Chỉ trả nhắc việc của việc chưa hoàn thành (`tasks.is_done = false`, U035 2a, US-14); việc được bỏ đánh dấu hoàn thành thì nhắc việc của mốc chưa qua được khôi phục (U035 2b). Mốc nhắc do `ReminderService.syncForTask` (TV4) tạo, hủy và tính lại bên trong transaction của `POST`, `PATCH`, `DELETE /api/tasks` (TV2).
-- Frontend lấy nhắc việc sắp đến bằng cách bỏ trống `isSent` hoặc `isSent=false`, và hiển thị thông báo đã gửi bằng `isSent=true` (mặc định 7 ngày gần nhất, hoặc đặt `from`, `to`). Nội dung nhắc hiển thị tên việc và hạn chót theo giờ Việt Nam (U035 bước 3).
+- Client có thể lọc mốc chưa gửi bằng `isSent=false` hoặc mốc đã gửi bằng `isSent=true` (mặc định 7 ngày gần nhất, hoặc đặt `from`, `to`). Chuông thông báo của frontend dùng `GET /api/notifications`.
 - Nhắc việc chỉ trả cho chính người dùng đang đăng nhập; không có endpoint trả nhắc việc của người khác (BR-02).
 - Danh sách `reminders` luôn sắp theo `remindAt ASC, id ASC`: hai nhắc việc cùng `remindAt` (ví dụ hai việc cùng hạn, cùng nhắc trước 1 giờ) thì sắp theo khóa chính `id` tăng dần, nên thứ tự luôn xác định. `limit` áp dụng sau khi sắp xếp theo đúng thứ tự này, vì vậy kết quả cắt ở `limit` cũng xác định.
 - Nhắc việc gắn với việc đã xóa sẽ bị xóa CASCADE từ `tasks` → không bao giờ trả `taskId` của việc đã xóa (mục 1.5, U035); `taskId` luôn hợp lệ, không có trường hợp `null` ở endpoint này (khác với `study_slots.task_id` có thể `null` theo quy ước từ `#57`).
@@ -4012,7 +4018,7 @@ Quyền: Người dùng đang đăng nhập.
 
 ### `PATCH /api/groups/{groupId}/members/{userId}/meeting-permission`
 
-Module: TV4 · Story: US-23, US-24 (U036) · Người viết: Thư Q.A. · Trạng thái: Nháp  
+Module: TV4 · Story: US-23, US-24 (U036) · Người viết: Thư Q.A. · Trạng thái: Đã làm  
 Mô tả: Trưởng nhóm bật hoặc tắt quyền tổ chức họp (tìm giờ họp chung và gửi lời mời) của một Thành viên nhóm. Ghi vào cột `group_members.can_organize_meetings`.  
 Quyền: Trưởng nhóm hiện tại của nhóm. Thành viên được ủy quyền không ủy quyền lại cho người khác.
 
@@ -4458,7 +4464,7 @@ sequenceDiagram
 
 <!-- TV5:BEGIN -->
 
-Trạng thái: Nháp · Người viết: Kiên · Người review: Hưng · Cập nhật: 10/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Kiên · Người review: Hưng · Cập nhật: 10/11/2026
 
 Phạm vi: US-29 đến US-34 (Use Case U041 đến U046, mục 3.2.1 Bảng 3.6 yêu cầu 5.1 đến 5.6 của Báo cáo Yêu cầu M2). Toàn bộ endpoint tuân theo Quy ước chung ở đầu tài liệu (REST, JSON UTF-8, tiền tố `/api`, `camelCase`, `id` kiểu UUID, thời gian ISO 8601 theo UTC hậu tố `Z` và luôn có mili giây khi trả về, phản hồi `{ data }`, `{ data, warnings }` hoặc `{ error }`, HTTP `204` không có nội dung).
 
@@ -4522,18 +4528,18 @@ Phạm vi: US-29 đến US-34 (Use Case U041 đến U046, mục 3.2.1 Bảng 3.6
 
 | Phương thức và đường dẫn | Mô tả ngắn | Story | Quyền | Trạng thái |
 | --- | --- | --- | --- | --- |
-| GET /api/groups/{groupId}/cards | Danh sách và lọc thẻ Kanban | US-29, US-32 | Thành viên nhóm | Nháp |
-| POST /api/groups/{groupId}/cards | Tạo thẻ Kanban mới | US-29 | Thành viên nhóm | Nháp |
-| PATCH /api/groups/{groupId}/cards/{cardId} | Sửa tên và hạn chót thẻ Kanban | US-34 | Người tạo thẻ hoặc Trưởng nhóm | Nháp |
-| DELETE /api/groups/{groupId}/cards/{cardId} | Xóa thẻ Kanban | US-34 | Người tạo thẻ hoặc Trưởng nhóm | Nháp |
-| PATCH /api/groups/{groupId}/cards/{cardId}/status | Chuyển cột trạng thái thẻ Kanban | US-30 | Thành viên nhóm | Nháp |
-| PATCH /api/groups/{groupId}/cards/{cardId}/assignee | Giao hoặc bỏ giao thẻ Kanban | US-31 | Trưởng nhóm | Nháp |
-| GET /api/statistics/weekly | Xem thống kê giờ học theo tuần | US-33 | Chủ tài khoản | Nháp |
+| GET /api/groups/{groupId}/cards | Danh sách và lọc thẻ Kanban | US-29, US-32 | Thành viên nhóm | Đã làm |
+| POST /api/groups/{groupId}/cards | Tạo thẻ Kanban mới | US-29 | Thành viên nhóm | Đã làm |
+| PATCH /api/groups/{groupId}/cards/{cardId} | Sửa tên và hạn chót thẻ Kanban | US-34 | Người tạo thẻ hoặc Trưởng nhóm | Đã làm |
+| DELETE /api/groups/{groupId}/cards/{cardId} | Xóa thẻ Kanban | US-34 | Người tạo thẻ hoặc Trưởng nhóm | Đã làm |
+| PATCH /api/groups/{groupId}/cards/{cardId}/status | Chuyển cột trạng thái thẻ Kanban | US-30 | Thành viên nhóm | Đã làm |
+| PATCH /api/groups/{groupId}/cards/{cardId}/assignee | Giao hoặc bỏ giao thẻ Kanban | US-31 | Trưởng nhóm | Đã làm |
+| GET /api/statistics/weekly | Xem thống kê giờ học theo tuần | US-33 | Chủ tài khoản | Đã làm |
 
 ---
 
 ### GET /api/groups/{groupId}/cards
-Module: TV5 · Story: US-29, US-32 · Người viết: Kiên · Trạng thái: Nháp  
+Module: TV5 · Story: US-29, US-32 · Người viết: Kiên · Trạng thái: Đã làm  
 Mô tả: Lấy toàn bộ thẻ Kanban của nhóm, hoặc lọc theo thành viên được giao / thẻ chưa giao, sắp theo hạn chót tăng dần.  
 Quyền: Thành viên hiện tại của nhóm (kể cả Trưởng nhóm).
 
@@ -4611,7 +4617,7 @@ Ghi chú: Danh sách `cards` luôn sắp theo `dueAt ASC, createdAt ASC, id ASC`
 ---
 
 ### POST /api/groups/{groupId}/cards
-Module: TV5 · Story: US-29 · Người viết: Kiên · Trạng thái: Nháp  
+Module: TV5 · Story: US-29 · Người viết: Kiên · Trạng thái: Đã làm  
 Mô tả: Tạo một thẻ Kanban mới vào cột `Cần làm` ở trạng thái chưa giao.  
 Quyền: Thành viên hiện tại của nhóm (kể cả Trưởng nhóm).
 
@@ -4705,7 +4711,7 @@ Ghi chú: Thẻ mới luôn nhận `status = "todo"` (`Cần làm`) và `assigne
 ---
 
 ### PATCH /api/groups/{groupId}/cards/{cardId}
-Module: TV5 · Story: US-34 · Người viết: Kiên · Trạng thái: Nháp  
+Module: TV5 · Story: US-34 · Người viết: Kiên · Trạng thái: Đã làm  
 Mô tả: Cập nhật tên và/hoặc hạn chót của một thẻ Kanban hiện có, giữ nguyên cột và người được giao.  
 Quyền: Chỉ người tạo thẻ (`createdByUserId`) hoặc Trưởng nhóm hiện tại của nhóm (`role = 'leader'`).
 
@@ -4798,7 +4804,7 @@ Ghi chú: Chỉ sửa được tên và hạn chót (`U046`); đổi cột dùng
 ---
 
 ### DELETE /api/groups/{groupId}/cards/{cardId}
-Module: TV5 · Story: US-34 · Người viết: Kiên · Trạng thái: Nháp  
+Module: TV5 · Story: US-34 · Người viết: Kiên · Trạng thái: Đã làm  
 Mô tả: Xóa vĩnh viễn một thẻ Kanban khỏi nhóm.  
 Quyền: Chỉ người tạo thẻ (`createdByUserId`) hoặc Trưởng nhóm hiện tại của nhóm (`role = 'leader'`).
 
@@ -4830,7 +4836,7 @@ Ghi chú: Thao tác xóa là xóa thật khỏi CSDL (không có cột `deleted_
 ---
 
 ### PATCH /api/groups/{groupId}/cards/{cardId}/status
-Module: TV5 · Story: US-30 · Người viết: Kiên · Trạng thái: Nháp  
+Module: TV5 · Story: US-30 · Người viết: Kiên · Trạng thái: Đã làm  
 Mô tả: Chuyển một thẻ Kanban sang một trong ba cột trạng thái cố định (`Cần làm`, `Đang làm`, `Đã xong`).  
 Quyền: Thành viên hiện tại của nhóm (kể cả Trưởng nhóm).
 
@@ -4888,7 +4894,7 @@ Ghi chú: Cho phép chuyển theo mọi hướng, kể cả từ `"done"` sang `
 ---
 
 ### PATCH /api/groups/{groupId}/cards/{cardId}/assignee
-Module: TV5 · Story: US-31 · Người viết: Kiên · Trạng thái: Nháp  
+Module: TV5 · Story: US-31 · Người viết: Kiên · Trạng thái: Đã làm  
 Mô tả: Giao thẻ Kanban cho một thành viên hiện tại trong nhóm hoặc bỏ giao thẻ về trạng thái chưa giao.  
 Quyền: Chỉ Trưởng nhóm hiện tại của nhóm (`role = 'leader'`).
 
@@ -4948,7 +4954,7 @@ Ghi chú: Chỉ giao cho tối đa 1 thành viên; giao lại cho người khác
 ---
 
 ### GET /api/statistics/weekly
-Module: TV5 · Story: US-33 · Người viết: Kiên · Trạng thái: Nháp  
+Module: TV5 · Story: US-33 · Người viết: Kiên · Trạng thái: Đã làm  
 Mô tả: Thống kê số phút dự kiến, số phút đã học và phân bổ theo đề tài của sinh viên đang đăng nhập. Truyền `groupId` để lấy thêm tiến độ Kanban trong nhóm.  
 Quyền: Chủ tài khoản (Sinh viên đã đăng nhập; chỉ xem dữ liệu cá nhân).
 
