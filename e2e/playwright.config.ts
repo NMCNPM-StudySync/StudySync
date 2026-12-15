@@ -53,6 +53,7 @@ export default defineConfig({
         JWT_SECRET: 'e2e-test-secret-khong-dung-o-production-0123456789',
         AUTH_RATE_LIMIT_REGISTER_MAX: '1000',
         AUTH_RATE_LIMIT_LOGIN_MAX: '1000',
+        REMINDER_POLL_SECONDS: process.env.E2E_REMINDER_POLL_SECONDS ?? '2',
       },
     },
     {
@@ -62,6 +63,7 @@ export default defineConfig({
       timeout: 120_000,
       reuseExistingServer: false,
       env: {
+        NODE_ENV: 'production',
         VITE_API_URL: `${API_BASE}/api`,
         VITE_USE_MOCK: 'false',
       },

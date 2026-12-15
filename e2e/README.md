@@ -1,10 +1,11 @@
 # Kiểm thử End-to-End (Playwright) — StudySync
 
-Thư mục này chứa 2 kịch bản End-to-End Demo và 1 kịch bản hồi quy theo `docs/testing/strategy.md` (Bảng 3.4 & Mục 11):
+Thư mục này chứa 2 kịch bản End-to-End Demo và 2 bộ kịch bản hồi quy / kiểm thử hệ thống theo `docs/testing/strategy.md` (Bảng 3.4 & Mục 11) và Issue `#279`:
 
-- **`E2E-01` (`TC-159`)** — `tests/e2e-01-group-meeting.spec.ts`: 5 thành viên nạp tệp `.ics`, Trưởng nhóm tìm giờ họp chung bảo vệ `BR-02`, gửi lời mời, thành viên xác nhận 1 chạm và Trưởng nhóm thấy số phản hồi cập nhật tức thì.
+- **`E2E-01` (`TC-159`)** — `tests/e2e-01-group-meeting.spec.ts`: 5 thành viên nạp tệp `.ics`, Trưởng nhóm tìm giờ họp chung bảo vệ `BR-02`, gửi lời mời, thành viên xác nhận 1 chạm, đối chiếu buổi họp hiển thị trên `/calendar` sau khi tải lại và Trưởng nhóm thấy số phản hồi cập nhật tức thì.
 - **`E2E-02` (`TC-160`)** — `tests/e2e-02-missed-session.spec.ts`: Sinh viên báo lỡ buổi ôn thi đã đến giờ, nhận 1–2 khung giờ bù không đè lịch cố định (`BR-01`), lịch tuần chỉ đổi sau khi chạm chọn xác nhận (`BR-03`).
 - **`E2E-03` (US-22)** — `tests/e2e-03-mark-studied.spec.ts`: Sinh viên đánh dấu đã học một khung giờ học trên Lịch tuần, trang Thống kê cộng đúng thời lượng một lần.
+- **`E2E-04` (Issue `#279`, US-23–28)** — `tests/e2e-04-meetings-notifications.spec.ts`: 4 kịch bản đa phiên trình duyệt độc lập cho nhóm 5 tài khoản giả với lịch biết trước: (1) quyền tổ chức họp (Trưởng nhóm / thành viên được ủy quyền / thành viên thường), khung 5/5, 2 thời lượng, tuần không có giờ chung đủ dài và biên hết phương án; (2) gửi lời mời, nhận/từ chối/để chờ, đối chiếu Trưởng nhóm và `/calendar` sau tải lại, thao tác lặp và lời mời bị thay thế (`409`); (3) bảo mật `BR-02` bằng chuỗi canary và hành vi tài khoản đã rời nhóm; (4) nhắc việc `US-28` theo cửa sổ 1 giờ / 24 giờ, việc đã xong, việc xa hạn, ghi giờ chạy/múi giờ và trạng thái sau khi mở lại.
 
 ## Yêu cầu môi trường
 
@@ -29,4 +30,4 @@ cd e2e
 npm test
 ```
 
-Playwright sẽ tự build bản production-like của `backend` (cổng `3100`, gắn `TEST_DATABASE_URL`) và `frontend` (`vite preview`, cổng `4173`), chạy 3 kịch bản E2E tuần tự và dọn sạch toàn bộ dữ liệu giả (`e2e-%@e2e.studysync-test.example.com`) trước và sau khi chạy.
+Playwright sẽ tự build bản production-like của `backend` (cổng `3100`, gắn `TEST_DATABASE_URL`, `REMINDER_POLL_SECONDS=2`) và `frontend` (`NODE_ENV=production`, `vite preview`, cổng `4173`), chạy 7 ca E2E tuần tự và dọn sạch toàn bộ dữ liệu giả (`e2e-%@e2e.studysync-test.example.com`) trước và sau khi chạy.

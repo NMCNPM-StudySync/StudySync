@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationBell } from '../../src/components/NotificationBell';
@@ -418,6 +419,16 @@ describe('NotificationBell Component (TV4 - Issue #206)', () => {
         await Promise.resolve();
       });
       expect(mockedApi.listNotifications).toHaveBeenCalledTimes(1);
+    });
+
+    it('không bỏ sót thông báo đầu tiên khi mount trong React.StrictMode (hồi quy Issue #279)', async () => {
+      render(
+        <StrictMode>
+          <NotificationBell pollIntervalMs={0} />
+        </StrictMode>,
+      );
+
+      expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
     });
   });
 });
