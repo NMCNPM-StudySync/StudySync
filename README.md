@@ -23,6 +23,13 @@ StudySync là ứng dụng web tự động xếp lịch học cá nhân và qu�
 - **BR7:** Nhập và hiển thị theo giờ Việt Nam (`Asia/Ho_Chi_Minh`, UTC+7); thời gian lưu ở cơ sở dữ liệu theo UTC dạng `timestamptz`; API trao đổi chuỗi ISO 8601 có hậu tố `Z`; không có thiết lập múi giờ riêng cho từng người dùng.
 - **BR8:** Tên nhóm tối đa 100 ký tự; tên việc (việc cần làm, sự kiện cố định, thẻ Kanban) tối đa 200 ký tự; đếm theo ký tự Unicode sau khi cắt khoảng trắng đầu và cuối, vượt giới hạn thì không lưu và báo lỗi tại trường nhập.
 
+## Bản chạy thử (Staging)
+
+- Giao diện: https://studysync-frontend-zeta.vercel.app
+- Health check backend: https://studysync-backend-staging.onrender.com/health (gói Free có thể mất khoảng 1 phút ở request đầu tiên)
+
+Cách triển khai: [docs/deployment.md](docs/deployment.md).
+
 ## Công nghệ
 
 - Ngôn ngữ: TypeScript (chế độ `strict`)
@@ -72,6 +79,8 @@ git clone https://github.com/NMCNPM-StudySync/StudySync.git
 cd StudySync/backend
 npm install
 cp .env.example .env     # Windows PowerShell: Copy-Item .env.example .env
+# Sửa .env: DATABASE_URL, DIRECT_URL (PostgreSQL), PGSSLMODE (disable nếu CSDL cục bộ), JWT_SECRET
+npm run migrate:up       # Tạo bảng; đọc kỹ backend/README.md trước khi chạy trên CSDL dùng chung
 npm run dev
 ```
 
@@ -89,10 +98,15 @@ Mở http://localhost:3000/health, thấy `{"status":"ok",...}` là chạy đư�
 
 ### Biến môi trường
 
-| Biến       | Ý nghĩa                                 | Mặc định      |
-| ---------- | --------------------------------------- | ------------- |
+| Biến | Ý nghĩa | Mặc định |
+| --- | --- | --- |
 | `NODE_ENV` | `development`, `production` hoặc `test` | `development` |
-| `PORT`     | Cổng của backend                        | `3000`        |
+| `PORT` | Cổng của backend | `3000` |
+| `DATABASE_URL` | Chuỗi kết nối PostgreSQL (bắt buộc) | không có |
+| `JWT_SECRET` | Khóa ký JWT, tối thiểu 32 ký tự (bắt buộc ở production) | khóa tạm chỉ dùng khi phát triển |
+| `CORS_ORIGIN` | Origin frontend được gọi API, cách nhau dấu phẩy (bắt buộc ở production) | `*` |
+
+Danh sách đầy đủ (gồm giới hạn tần suất đăng nhập, đăng ký) xem [backend/README.md](backend/README.md) và `backend/.env.example`.
 
 Không commit file `.env`. Khi thêm biến mới, cập nhật `backend/.env.example` và bảng trên.
 
@@ -107,7 +121,7 @@ cp .env.example .env     # Windows PowerShell: Copy-Item .env.example .env
 npm run dev
 ```
 
-Mở http://localhost:5173, thấy giao diện StudySync với thanh điều hướng và trang Lịch cá nhân là chạy được.
+Mở http://localhost:5173, thấy trang giới thiệu StudySync (đã đăng nhập thì vào thẳng Lịch cá nhân) là chạy được.
 
 | Lệnh (chạy trong `frontend/`) | Tác dụng                                                      |
 | ----------------------------- | ------------------------------------------------------------- |
