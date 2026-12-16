@@ -457,7 +457,25 @@ test.describe('E2E-06 (Issue #278): Xếp lịch và tái xếp', () => {
     const preview = page.getByRole('dialog');
     await expect(preview.getByText('Xem trước thay đổi')).toBeVisible();
     await shot(page, '7-xem-truoc');
-    expect((await an.slots()).map((s) => s.id)).toEqual([old.id]);
+    const before = await an.slots();
+    an.record('dangXemTruocChuaXacNhan', before);
+    expect(before.map(({ id, startsAt, endsAt, status }) => ({ id, startsAt, endsAt, status }))).toEqual([
+      { id: old.id, startsAt: old.startsAt, endsAt: old.endsAt, status: 'scheduled' },
+    ]);
+    // Mở Lịch tuần ở tab khác trong lúc hộp thoại còn mở: buổi vẫn ở giờ cũ (BR-03)
+    const calendarTab = await page.context().newPage();
+    await calendarTab.goto('/calendar');
+    if (Date.parse(old.startsAt) >= currentVnMondayUtc().getTime() + 7 * DAY_MS) {
+      await calendarTab.getByRole('button', { name: 'Tuần sau' }).click();
+    }
+    const slotTitle = calendarTab.getByTitle(/^Viết báo cáo \(\d{2}:\d{2}\D+\d{2}:\d{2}\)$/);
+    await expect(slotTitle).toHaveCount(1);
+    await expect(slotTitle).toHaveAttribute(
+      'title',
+      new RegExp(`${vn(old.startsAt).slice(11, 16)}\\D+${vn(old.endsAt).slice(11, 16)}`),
+    );
+    await shot(calendarTab, '7b-lich-tuan-truoc-xac-nhan');
+    await calendarTab.close();
 
     await preview.getByRole('button', { name: 'Chấp nhận thay đổi' }).click();
     await expect(page).toHaveURL(/\/calendar/);
