@@ -23,10 +23,14 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/studysync_test
       PGSSLMODE: disable
       TZ: Asia/Ho_Chi_Minh
     steps:
+      - name: Set the isolated test database URL
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          echo "TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:$POSTGRES_PORT/studysync_test" >> "$GITHUB_ENV"
       - name: Check out the reviewed commit
         uses: actions/checkout@v4
         with:
