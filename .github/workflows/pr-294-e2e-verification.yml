@@ -1,0 +1,69 @@
+name: PR 294 E2E verification
+on:
+  push:
+    branches: [codex/pr-294-e2e-verification]
+permissions:
+  contents: read
+jobs:
+  tv2-e2e:
+    name: TC-217 to TC-220
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: studysync_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/studysync_test
+      PGSSLMODE: disable
+      TZ: Asia/Ho_Chi_Minh
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@v4
+        with:
+          ref: cb3670b8b3670ea1e4da6e5d181395ee51b54fff
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            e2e/package-lock.json
+      - name: Install backend dependencies and migrate the test database
+        working-directory: backend
+        run: |
+          npm ci
+          DIRECT_URL="$TEST_DATABASE_URL" npm run migrate:up
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install E2E dependencies and Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Check E2E TypeScript
+        working-directory: e2e
+        run: npm run typecheck
+      - name: Run the four personal calendar import tests
+        working-directory: e2e
+        run: npm test -- tests/e2e-05-personal-calendar-import.spec.ts
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-294-playwright-report
+          path: e2e/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
