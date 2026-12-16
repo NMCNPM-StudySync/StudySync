@@ -19,6 +19,9 @@ import {
 } from '../helpers/api';
 import { cleanupE2eData, closeE2ePool, moveStudySlotToStarted } from '../helpers/db';
 
+/** Lệnh đọc (GET) tự gửi lại khi kết nối bị ngắt (ECONNRESET); lệnh ghi thì không, tránh ghi hai lần. */
+const READ_RETRIES = 2;
+
 interface Slot extends Range {
   id: string;
   taskId: string | null;
@@ -103,7 +106,7 @@ class Student {
       const weekStart = new Date(monday + week * 7 * DAY_MS).toISOString();
       const res = await this.request.get(
         `${E2E_API_URL}/schedule/week?weekStart=${encodeURIComponent(weekStart)}`,
-        { headers: this.headers },
+        { headers: this.headers, maxRetries: READ_RETRIES },
       );
       expect(res.status(), await res.text()).toBe(200);
       all.push(...((await res.json()).data.studySlots as Slot[]));
@@ -116,7 +119,7 @@ class Student {
     const to = new Date(from.getTime() + 7 * DAY_MS);
     const res = await this.request.get(
       `${E2E_API_URL}/statistics/weekly?from=${from.toISOString()}&to=${to.toISOString()}`,
-      { headers: this.headers },
+      { headers: this.headers, maxRetries: READ_RETRIES },
     );
     expect(res.status(), await res.text()).toBe(200);
     return (await res.json()).data.totalMinutes as number;
@@ -148,14 +151,18 @@ class Student {
     return saved[0]!;
   }
 
-  /** Dời khung về 90 phút trước (không trước 00:00 Thứ Hai) để thành buổi đã đến giờ. */
-  async makeStarted(slot: Slot): Promise<void> {
+  /**
+   * Dời khung về 90 phút trước (không trước 00:00 Thứ Hai) để thành buổi đã đến giờ.
+   * Trả giờ mới của khung: rạng sáng Thứ Hai, khung đã bắt đầu nhưng có thể chưa kết thúc.
+   */
+  async makeStarted(slot: Slot): Promise<Range> {
     const start = Math.max(currentVnMondayUtc().getTime(), Date.now() - 90 * 60_000);
-    await moveStudySlotToStarted(
-      slot.id,
-      new Date(start).toISOString(),
-      new Date(start + minutesOf(slot) * 60_000).toISOString(),
-    );
+    const moved: Range = {
+      startsAt: new Date(start).toISOString(),
+      endsAt: new Date(start + minutesOf(slot) * 60_000).toISOString(),
+    };
+    await moveStudySlotToStarted(slot.id, moved.startsAt, moved.endsAt);
+    return moved;
   }
 
   record(step: string, ranges: Array<Range & { id?: string; status?: string; taskTitle?: string | null }>) {
@@ -410,9 +417,11 @@ test.describe('E2E-06 (Issue #278): Xếp lịch và tái xếp', () => {
     const an = await Student.create(request, 'e2e06-3b', 'An hết giờ bù');
     await an.addTask({ title: 'Ôn thi Xác suất', dueAt: vnDay(3, 17) });
     const slot = await an.planFromTomorrow();
-    await an.makeStarted(slot);
-    // Chỉ kín từ bây giờ để buổi đã đến giờ không bị coi là "Cần xếp lại"
-    await an.addEvent('Kín lịch', 'other', new Date().toISOString(), vnDay(4, 0));
+    const started = await an.makeStarted(slot);
+    // Kín từ bây giờ, hoặc từ lúc buổi kết thúc nếu buổi còn đang diễn ra: giao với buổi thì
+    // buổi thành "Cần xếp lại" và không báo lỡ được
+    const busyFrom = new Date(Math.max(Date.now(), Date.parse(started.endsAt))).toISOString();
+    await an.addEvent('Kín lịch', 'other', busyFrom, vnDay(4, 0));
 
     await loginViaUi(page, an.actor);
     await page.goto('/scheduler');
