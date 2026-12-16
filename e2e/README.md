@@ -6,6 +6,7 @@ Thư mục này chứa 2 kịch bản End-to-End Demo và 1 kịch bản hồi q
 - **`E2E-02` (`TC-160`)** — `tests/e2e-02-missed-session.spec.ts`: Sinh viên báo lỡ buổi ôn thi đã đến giờ, nhận 1–2 khung giờ bù không đè lịch cố định (`BR-01`), lịch tuần chỉ đổi sau khi chạm chọn xác nhận (`BR-03`).
 - **`E2E-03` (US-22)** — `tests/e2e-03-mark-studied.spec.ts`: Sinh viên đánh dấu đã học một khung giờ học trên Lịch tuần, trang Thống kê cộng đúng thời lượng một lần.
 - **`E2E-05` (`TC-217`–`TC-220`, Issue `#277`)** — `tests/e2e-05-personal-calendar-import.spec.ts`: Kiểm thử E2E lịch cá nhân (`US-08`–`US-15`): CRUD sự kiện cố định & việc cần làm (`BR-01`, `BR-04`, `BR-08`) và phân biệt 4 loại mục trên Lịch tuần; nhập `.ics` (`RRULE`, `EXDATE`, `DURATION`, `VALUE=DATE`) và `.csv` hợp lệ + nhập lại bản trùng; biên dung lượng `5 MB` (`413 BR-05`), từ chối nguyên tệp lỗi và cắt `20` lỗi (`422 BR-06`); ranh giới `00:00` giờ Việt Nam qua tuần mới (`BR-07`).
+- **`E2E-06` (Issue #278, US-17 đến US-22)** — `tests/e2e-06-scheduling-replan.spec.ts`: Đề xuất nằm trọn khoảng rảnh và lịch kín (`BR-01`), từ chối rồi nhận đề xuất khác, báo lỡ và chọn đúng một giờ bù, không còn giờ bù, tái xếp khi có lịch phát sinh (`BR-03`), đánh dấu đã học và đối chiếu thống kê.
 
 ## Yêu cầu môi trường
 
