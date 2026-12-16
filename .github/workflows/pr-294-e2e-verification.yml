@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   tv2-e2e:
-    name: TC-217 to TC-220
+    name: TC-217 to TC-220 (539dbbe)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -34,7 +34,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@v4
         with:
-          ref: cb3670b8b3670ea1e4da6e5d181395ee51b54fff
+          ref: 539dbbeb2d9cd522026f2042199f566d450bf1fe
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -60,14 +60,25 @@ jobs:
       - name: Check E2E TypeScript
         working-directory: e2e
         run: npm run typecheck
-      - name: Run the four personal calendar import tests
+      - name: Run the four personal calendar import tests (e2e-05)
         working-directory: e2e
         run: npm test -- tests/e2e-05-personal-calendar-import.spec.ts
+      - name: Run regression E2E tests (e2e-01, e2e-02, e2e-03)
+        working-directory: e2e
+        run: npm test -- tests/e2e-01-group-meeting.spec.ts tests/e2e-02-missed-session.spec.ts tests/e2e-03-mark-studied.spec.ts
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: pr-294-playwright-report
+          name: pr-294-playwright-report-539dbbe
           path: e2e/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload E2E screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-294-screenshots-539dbbe
+          path: e2e/test-results/tv2-e2e-screenshots/
           if-no-files-found: ignore
           retention-days: 7
