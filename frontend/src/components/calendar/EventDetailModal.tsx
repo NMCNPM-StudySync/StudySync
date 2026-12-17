@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ApiError, calendarApi, schedulerApi } from '../../services';
+import { calendarApi, schedulerApi } from '../../services';
 import type {
   CalendarGridItem,
   CalendarItemCategory,
@@ -25,6 +25,7 @@ import {
 } from '../../utils/vietnam-time';
 import { formatVnTime } from '../../utils/calendar-layout';
 import { Button } from '../ui';
+import { toUserErrorMessage } from '../../utils/api-error-message';
 import { isSafeHttpUrl } from '../../utils/meetings-helpers';
 import { shortenNoticeEntityTitle } from '../../utils/name-validation';
 
@@ -94,16 +95,12 @@ function resolveRawId(item: CalendarGridItem): string {
 }
 
 function extractErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    if (err.code === 'NETWORK_ERROR' || err.status === 0) {
-      return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.';
-    }
-    return stripInternalRuleCodes(err.message || fallback);
-  }
-  if (err instanceof Error && err.message) {
-    return stripInternalRuleCodes(err.message);
-  }
-  return fallback;
+  return stripInternalRuleCodes(
+    toUserErrorMessage(err, fallback, {
+      networkMessage: 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.',
+      includePlainErrorMessage: true,
+    }),
+  );
 }
 
 function formatDayKeyToDdMmYyyy(dayKey?: string): string {

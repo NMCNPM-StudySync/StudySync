@@ -2139,4 +2139,46 @@ describe('CalendarPage', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByDisplayValue('Việc cần thử lại khi lỗi mạng')).toBeInTheDocument();
   });
+
+  it('hiển thị thông báo lỗi tiếng Việt khi trình duyệt ném TypeError Failed to fetch lúc lưu việc (A1)', async () => {
+    const sampleData = createSampleSchedule(getVietnamWeekStartIso());
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/tasks') && init?.method === 'POST') {
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: sampleData }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/calendar']}>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('LỊCH CỦA TÔI');
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm việc' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Tên việc/i), {
+      target: { value: 'Kiểm thử mất mạng khi lưu việc' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Hạn chót/i), {
+      target: { value: '20/12/2026 · 18:00' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm việc' }));
+
+    expect(
+      await within(dialog).findByText(
+        'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Failed to fetch/i)).not.toBeInTheDocument();
+  });
 });
