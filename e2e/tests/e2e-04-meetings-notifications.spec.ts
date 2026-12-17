@@ -324,6 +324,48 @@ test.describe('E2E-04 (Issue #279): Giờ họp nhóm và thông báo nhắc vi�
       await expect(binhRow.getByText('Được ủy quyền')).toBeVisible();
       await permDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
+      // C2 (#284): Xác minh quyền trên cả màn Nhóm (/groups) lẫn API thông thường (GET /groups/:id, PATCH 403)
+      await regularPage.goto('/groups');
+      const binhGroupItem = regularPage.locator('li', { hasText: delegated.displayName });
+      await expect(binhGroupItem.getByText('Được tổ chức họp')).toBeVisible();
+      const chiGroupItem = regularPage.locator('li', { hasText: regular.displayName });
+      await expect(chiGroupItem.getByText('Được tổ chức họp')).toHaveCount(0);
+
+      const groupDetailApiRes = await request.get(`${E2E_API_URL}/groups/${group.id}`, {
+        headers: { Authorization: `Bearer ${regular.token}` },
+      });
+      expect(groupDetailApiRes.status()).toBe(200);
+      const groupMembersAfterGrant = (await groupDetailApiRes.json()).data.members as Array<{
+        userId: string;
+        canOrganizeMeetings: boolean;
+      }>;
+      expect(
+        groupMembersAfterGrant.find((m) => m.userId === delegated.id)?.canOrganizeMeetings,
+      ).toBe(true);
+      expect(
+        groupMembersAfterGrant.find((m) => m.userId === regular.id)?.canOrganizeMeetings,
+      ).toBe(false);
+
+      // Chỉ Trưởng nhóm mới được ủy quyền: cả thành viên thường lẫn thành viên được ủy quyền gọi PATCH đều 403
+      const [regPatchPerm, delPatchPerm] = await Promise.all([
+        request.patch(
+          `${E2E_API_URL}/groups/${group.id}/members/${m4.id}/meeting-permission`,
+          {
+            headers: { Authorization: `Bearer ${regular.token}` },
+            data: { canOrganizeMeetings: true },
+          },
+        ),
+        request.patch(
+          `${E2E_API_URL}/groups/${group.id}/members/${m4.id}/meeting-permission`,
+          {
+            headers: { Authorization: `Bearer ${delegated.token}` },
+            data: { canOrganizeMeetings: true },
+          },
+        ),
+      ]);
+      expect(regPatchPerm.status()).toBe(403);
+      expect(delPatchPerm.status()).toBe(403);
+
       // D. Thành viên Bình (được ủy quyền) tải lại trang -> có đầy đủ quyền tìm giờ họp & đối chiếu 2 thời lượng
       await delegatedPage.reload();
       await expect(delegatedPage.getByRole('button', { name: 'Tìm giờ họp' })).toBeVisible();
@@ -442,6 +484,12 @@ test.describe('E2E-04 (Issue #279): Giờ họp nhóm và thông báo nhắc vi�
         },
       );
       expect(postRevokeApi.status()).toBe(403);
+
+      // Xác minh trên màn Nhóm (/groups) badge "Được tổ chức họp" đã bị gỡ sau khi thu hồi
+      await regularPage.reload();
+      await expect(
+        regularPage.locator('li', { hasText: delegated.displayName }).getByText('Được tổ chức họp'),
+      ).toHaveCount(0);
     } finally {
       await Promise.all([leaderCtx.close(), delegatedCtx.close(), regularCtx.close()]);
     }
@@ -665,30 +713,40 @@ test.describe('E2E-04 (Issue #279): Giờ họp nhóm và thông báo nhắc vi�
       );
       await checkCalendarMeetingPresence(waitPage, waiter, false);
 
-      // 5. Thử thao tác lặp (idempotency): gửi lặp cùng phản hồi nhiều lần -> không nhân bản lịch hay lệch bộ đếm
-      const repeatAccept1 = await request.post(
-        `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${acceptInvitationId}/respond`,
-        {
-          headers: { Authorization: `Bearer ${accepter.token}` },
-          data: { response: 'accepted' },
-        },
-      );
-      const repeatAccept2 = await request.post(
-        `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${acceptInvitationId}/respond`,
-        {
-          headers: { Authorization: `Bearer ${accepter.token}` },
-          data: { response: 'accepted' },
-        },
-      );
-      const repeatDecline = await request.post(
-        `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${declineInvitationId}/respond`,
-        {
-          headers: { Authorization: `Bearer ${decliner.token}` },
-          data: { response: 'declined' },
-        },
-      );
+      // 5. Thử thao tác lặp đồng thời & tuần tự (idempotency) và đổi phản hồi (declined -> accepted -> declined)
+      const [repeatAccept1, repeatAccept2, repeatAccept3, repeatDecline] = await Promise.all([
+        request.post(
+          `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${acceptInvitationId}/respond`,
+          {
+            headers: { Authorization: `Bearer ${accepter.token}` },
+            data: { response: 'accepted' },
+          },
+        ),
+        request.post(
+          `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${acceptInvitationId}/respond`,
+          {
+            headers: { Authorization: `Bearer ${accepter.token}` },
+            data: { response: 'accepted' },
+          },
+        ),
+        request.post(
+          `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${acceptInvitationId}/respond`,
+          {
+            headers: { Authorization: `Bearer ${accepter.token}` },
+            data: { response: 'accepted' },
+          },
+        ),
+        request.post(
+          `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${declineInvitationId}/respond`,
+          {
+            headers: { Authorization: `Bearer ${decliner.token}` },
+            data: { response: 'declined' },
+          },
+        ),
+      ]);
       expect(repeatAccept1.status()).toBe(200);
       expect(repeatAccept2.status()).toBe(200);
+      expect(repeatAccept3.status()).toBe(200);
       expect(repeatDecline.status()).toBe(200);
 
       // Đối chiếu lại bộ đếm ở Trưởng nhóm và không nhân bản ở Lịch tuần người nhận
@@ -706,6 +764,38 @@ test.describe('E2E-04 (Issue #279): Giờ họp nhóm và thông báo nhắc vi�
         state: 'insufficient',
       });
       await checkCalendarMeetingPresence(acceptPage, accepter, true);
+
+      // 5b (#284): Người từ chối đổi ý sang Chấp nhận -> hiện trên /calendar & tăng confirmedCount (2->3),
+      // rồi đổi lại Từ chối -> biến mất khỏi /calendar & giảm lại (3->2)
+      const flipToAccept = await request.post(
+        `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${declineInvitationId}/respond`,
+        {
+          headers: { Authorization: `Bearer ${decliner.token}` },
+          data: { response: 'accepted' },
+        },
+      );
+      expect(flipToAccept.status()).toBe(200);
+      const summaryAfterFlipAccept = await request.get(
+        `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}`,
+        { headers: { Authorization: `Bearer ${leader.token}` } },
+      );
+      expect((await summaryAfterFlipAccept.json()).data.summary).toMatchObject({
+        confirmedCount: 3,
+        declinedCount: 0,
+        pendingCount: 2,
+        state: 'waiting',
+      });
+      await checkCalendarMeetingPresence(declinePage, decliner, true);
+
+      const flipBackDecline = await request.post(
+        `${E2E_API_URL}/groups/${group.id}/meeting-proposals/${proposalId}/invitations/${declineInvitationId}/respond`,
+        {
+          headers: { Authorization: `Bearer ${decliner.token}` },
+          data: { response: 'declined' },
+        },
+      );
+      expect(flipBackDecline.status()).toBe(200);
+      await checkCalendarMeetingPresence(declinePage, decliner, false);
 
       // Thử gửi đề xuất mới thay thế đề xuất chưa đủ người -> lời mời pending của người để chờ bị superseded -> 409 CONFLICT
       const replaceRes = await request.post(`${E2E_API_URL}/groups/${group.id}/meeting-proposals`, {
@@ -1294,14 +1384,59 @@ test.describe('E2E-04 (Issue #279): Giờ họp nhóm và thông báo nhắc vi�
       const popover3 = ownerPage2.getByRole('dialog', { name: 'Danh sách thông báo' });
       await expect(popover3.getByRole('button', { name: 'Tất cả (2)' })).toBeVisible();
       await expect(popover3.getByRole('button', { name: 'Chưa đọc (0)' })).toBeVisible();
+
+      // #284 (BUG-284-01): Việc sắp đến hạn đã sinh thông báo chưa đọc -> khi đánh dấu hoàn thành phải dọn sạch thông báo chưa đọc
+      const titleDoneAfterNotify = 'Việc hoàn tất sau khi đã nhắc (còn 30 phút)';
+      const doneAfterNotifyRes = await request.post(`${E2E_API_URL}/tasks`, {
+        headers: ownerHeaders,
+        data: {
+          title: titleDoneAfterNotify,
+          dueAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+          durationMinutes: 60,
+          priority: 'high',
+        },
+      });
+      expect(doneAfterNotifyRes.status()).toBe(201);
+      const doneAfterNotifyTaskId = (await doneAfterNotifyRes.json()).data.id as string;
+
+      await expect
+        .poll(
+          async () => {
+            const res = await request.get(`${E2E_API_URL}/notifications?limit=50`, {
+              headers: ownerHeaders,
+            });
+            return (await res.json()).data.unreadCount as number;
+          },
+          { timeout: 15_000, intervals: [500, 1000, 1000] },
+        )
+        .toBe(1);
+
+      // Đánh dấu việc hoàn thành -> thông báo chưa đọc được dọn ngay lập tức (1 -> 0) và giữ 2 thông báo đã đọc lịch sử
+      const finishTaskRes = await request.patch(`${E2E_API_URL}/tasks/${doneAfterNotifyTaskId}`, {
+        headers: ownerHeaders,
+        data: { isDone: true },
+      });
+      expect(finishTaskRes.status()).toBe(200);
+
+      const afterFinishNotifRes = await request.get(`${E2E_API_URL}/notifications?limit=50`, {
+        headers: ownerHeaders,
+      });
+      const afterFinishJson = await afterFinishNotifRes.json();
+      expect(afterFinishJson.data.unreadCount).toBe(0);
+      expect(afterFinishJson.data.notifications).toHaveLength(2);
+
+      // Chờ thêm 1 chu kỳ quét để bảo đảm không sinh lại thông báo cho việc đã hoàn thành
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await ownerPage2.reload();
+      await expect(ownerPage2.locator('[data-testid="notification-badge"]:visible')).toHaveCount(0);
     } finally {
       await ownerCtx2.close();
     }
 
     // Ghi biên bản giờ chạy, múi giờ, số thông báo và trạng thái sau khi mở lại
     const runEvidence = {
-      issue: '#279',
-      scenario: 'US-28 Nhắc việc theo cửa sổ quy định',
+      issue: '#279 & #284',
+      scenario: 'US-28 Nhắc việc theo cửa sổ quy định & dọn thông báo khi hoàn thành',
       runStartedAtUtc: runStartedAt.toISOString(),
       runStartedAtVn: formatVnTimestamp(runStartedAt),
       reopenedAtUtc: reopenedAt.toISOString(),
@@ -1316,6 +1451,7 @@ test.describe('E2E-04 (Issue #279): Giờ họp nhóm và thông báo nhắc vi�
       notificationsBeforeRead: { total: 2, unread: 2 },
       notificationsAfterMarkOneAndReopen: { total: 2, unread: 1 },
       notificationsAfterMarkAllAndReload: { total: 2, unread: 0 },
+      notificationsAfterCompleteNotifiedTask: { total: 2, unread: 0 },
     };
     fs.writeFileSync(
       path.join(EVIDENCE_DIR, 'reminder-run-log.json'),

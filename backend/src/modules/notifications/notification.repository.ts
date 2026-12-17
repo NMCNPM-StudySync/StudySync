@@ -219,6 +219,39 @@ export class NotificationRepository extends BaseRepository<Notification> {
     return res.rowCount ?? 0;
   }
 
+  /**
+   * Dọn thông báo nhắc việc chưa đọc khi việc đã hoàn thành, bị xóa hoặc đổi hạn chót (`target_at` cũ).
+   * Thông báo đã đọc (`is_read = true`) được giữ nguyên làm lịch sử.
+   */
+  public async deleteUnreadTaskNotifications(
+    userId: string,
+    taskId: string,
+    db: Queryable,
+    keepTargetAt?: Date,
+  ): Promise<number> {
+    if (keepTargetAt) {
+      const res = await db.query(
+        `DELETE FROM notifications
+          WHERE user_id = $1
+            AND source_type = 'task'
+            AND source_id = $2
+            AND is_read = false
+            AND (target_at IS NULL OR target_at <> $3)`,
+        [userId, taskId, keepTargetAt],
+      );
+      return res.rowCount ?? 0;
+    }
+    const res = await db.query(
+      `DELETE FROM notifications
+        WHERE user_id = $1
+          AND source_type = 'task'
+          AND source_id = $2
+          AND is_read = false`,
+      [userId, taskId],
+    );
+    return res.rowCount ?? 0;
+  }
+
   public async findUpcomingMeetingCandidates(
     now: Date,
     windowEnd: Date,

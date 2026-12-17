@@ -42,14 +42,26 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
   const membership = new MembershipService(groupRepo, memberRepo);
   const busy = new PgBusyIntervalGateway();
 
+  const notificationRepo = new NotificationRepository();
   const reminders = new ReminderService({
     reminders: new ReminderRepository(),
     db,
     runTransaction,
     clock,
+    onTaskSynced: async (task, client) => {
+      await notificationRepo.deleteUnreadTaskNotifications(
+        task.userId,
+        task.id,
+        client,
+        task.isDone ? undefined : task.dueAt,
+      );
+    },
+    onTaskDeleted: async (userId, taskId, client) => {
+      await notificationRepo.deleteUnreadTaskNotifications(userId, taskId, client);
+    },
   });
   const notifications = new NotificationService({
-    notifications: new NotificationRepository(),
+    notifications: notificationRepo,
     db,
     clock,
     taskReminderService: reminders,
