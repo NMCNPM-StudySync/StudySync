@@ -472,4 +472,42 @@ describe('StatsPage — Giao diện Thống kê học tập tuần TV5 (Issue #1
     expect(screen.queryByText('Chưa có số liệu Kanban cho nhóm này.')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Tiến độ Kanban' })).not.toBeInTheDocument();
   });
+
+  it('TC-212: hiển thị thông báo tiếng Việt khi mất mạng (NETWORK_ERROR) và phục hồi khi bấm Thử lại', async () => {
+    vi.mocked(groupService.list)
+      .mockRejectedValueOnce(new ApiError('Failed to fetch', 0, 'NETWORK_ERROR'))
+      .mockResolvedValueOnce(groups);
+
+    const getSpy = vi
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: mockWeeklyStatsSuccess, warnings: [] })
+      .mockRejectedValueOnce(new ApiError('Failed to fetch', 0, 'NETWORK_ERROR'))
+      .mockResolvedValueOnce({ data: mockWeeklyStatsEmpty, warnings: [] });
+
+    render(
+      <MemoryRouter>
+        <StatsPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('12 giờ 30 phút')).toBeInTheDocument();
+
+    // Mất mạng khi chuyển sang Tuần trước -> phải báo tiếng Việt, không lộ "Failed to fetch"
+    fireEvent.click(screen.getByRole('button', { name: 'Xem tuần trước' }));
+
+    const alertText = await screen.findByText(
+      'Không thể tải thống kê. Vui lòng kiểm tra kết nối mạng và thử lại.',
+    );
+    expect(alertText.closest('[role="alert"]')).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch/i)).not.toBeInTheDocument();
+
+    // Bật mạng và bấm Thử lại -> tải tuần trước thành công và phục hồi cả danh sách nhóm
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledTimes(3);
+      expect(screen.getByText('Chưa có dữ liệu học tập cho tuần này')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Nhóm thống kê' })).toBeInTheDocument();
+    });
+  });
 });
