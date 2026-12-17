@@ -206,6 +206,14 @@ test.describe('E2E-01 (TC-159): Tìm giờ họp nhóm 5 người, bảo mật B
       ).toBeVisible();
       await expect(page.getByRole('tab', { name: /Lời mời chờ phản hồi \(0\)/i })).toBeVisible();
 
+      // 5b. Kiểm tra buổi họp đã đồng bộ lên Lịch tuần cá nhân (/calendar) của Thành viên A sau khi tải lại
+      await page.goto('/calendar');
+      await page.getByRole('button', { name: 'Tuần sau' }).click();
+      await expect(page.getByText(meetingTitle).first()).toBeVisible();
+      await page.reload();
+      await page.getByRole('button', { name: 'Tuần sau' }).click();
+      await expect(page.getByText(meetingTitle).first()).toBeVisible();
+
       // 6. Trưởng nhóm mở lại trang họp nhóm -> thấy trạng thái phản hồi cập nhật tức thì (2/5), không lộ email/sự kiện riêng
       await logoutViaStorage(page);
       await loginViaUi(page, leader);
