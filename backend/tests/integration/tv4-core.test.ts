@@ -10,6 +10,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { closePool } from '../../src/config/db';
 import { createMeetingsModule } from '../../src/modules/meetings/meetings.module';
+import { NotificationRepository } from '../../src/modules/notifications/notification.repository';
 import { cleanupTestData, closeTestPool, countFixedEventsOfUser, getTestPool } from './helpers/db';
 import {
   RUN_ID,
@@ -349,5 +350,163 @@ describe('TC-169: hai lượt quét ReminderJob chạy đồng thời chỉ gử
     );
     expect(Number(notifications.rows[0]?.n)).toBe(1);
     expect((await remindersOf(u.id)).sent).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// BUG-284-01 (Issue #284): dọn thông báo nhắc việc chưa đọc qua API thật + chống race lúc quét
+// ---------------------------------------------------------------------------------------------
+describe('BUG-284-01: dọn thông báo nhắc việc chưa đọc qua API thật (PATCH isDone, PATCH dueAt, DELETE /api/tasks/:id)', () => {
+  const CREATED_AT = '2030-06-01T00:00:00.000Z';
+  const DUE_AT = '2030-06-05T10:00:00.000Z';
+  const SCAN_24H = new Date('2030-06-04T15:00:00.000Z'); // còn 19 giờ -> mốc 24h
+  const SCAN_1H = new Date('2030-06-05T09:30:00.000Z'); // còn 30 phút -> mốc 1h
+  const DUE_FAR = '2030-06-08T10:00:00.000Z';
+
+  /**
+   * Tạo 1 việc kèm 2 thông báo của chính việc đó trong PostgreSQL thật:
+   * - 1 thông báo mốc 24h đã đánh dấu đã đọc (`is_read = true`) qua PATCH /api/notifications/:id/read
+   * - 1 thông báo mốc 1h đang chưa đọc (`is_read = false`)
+   */
+  async function seedTaskWithReadAndUnreadNotifications(label: string) {
+    freezeAt(CREATED_AT);
+    const u = await registerActor(label);
+    const task = await createTask(u, {
+      title: `Việc kiểm dọn thông báo ${label}`,
+      dueAt: DUE_AT,
+      durationMinutes: 60,
+    });
+    unfreeze();
+
+    const mod24h = createMeetingsModule(() => SCAN_24H);
+    await mod24h.notifications.scanUpcomingReminders(SCAN_24H);
+
+    const list1 = await as(u).get('/api/notifications?limit=50');
+    expectStatus(list1, 200);
+    expect(list1.body.data.unreadCount).toBe(1);
+    const readNotifId = list1.body.data.notifications[0].id as string;
+    const markRead = await as(u).patch(`/api/notifications/${readNotifId}/read`);
+    expectStatus(markRead, 200);
+
+    const mod1h = createMeetingsModule(() => SCAN_1H);
+    await mod1h.notifications.scanUpcomingReminders(SCAN_1H);
+
+    const list2 = await as(u).get('/api/notifications?limit=50');
+    expectStatus(list2, 200);
+    expect(list2.body.data.unreadCount).toBe(1);
+    expect(list2.body.data.notifications).toHaveLength(2);
+    return { u, taskId: task.id as string, readNotifId };
+  }
+
+  it('PATCH /api/tasks/:id (isDone = true) dọn thông báo chưa đọc và giữ thông báo đã đọc của chính việc đó', async () => {
+    const { u, taskId, readNotifId } = await seedTaskWithReadAndUnreadNotifications('bug284-done');
+
+    const patchRes = await as(u).patch(`/api/tasks/${taskId}`, { isDone: true });
+    expectStatus(patchRes, 200);
+
+    const after = await as(u).get('/api/notifications?limit=50');
+    expectStatus(after, 200);
+    expect(after.body.data.unreadCount).toBe(0);
+    expect(after.body.data.notifications).toHaveLength(1);
+    expect(after.body.data.notifications[0]).toMatchObject({
+      id: readNotifId,
+      isRead: true,
+      sourceId: taskId,
+    });
+  });
+
+  it('PATCH /api/tasks/:id (đổi dueAt) dọn thông báo chưa đọc theo hạn cũ, giữ bản đã đọc; sửa riêng title vẫn giữ bản chưa đọc', async () => {
+    const { u, taskId, readNotifId } = await seedTaskWithReadAndUnreadNotifications('bug284-dueat');
+
+    // Chỉ sửa tiêu đề (không đổi dueAt, không đổi isDone) -> giữ nguyên thông báo chưa đọc
+    const titleOnly = await as(u).patch(`/api/tasks/${taskId}`, { title: 'Đổi tên không đổi hạn' });
+    expectStatus(titleOnly, 200);
+    const afterTitle = await as(u).get('/api/notifications?limit=50');
+    expectStatus(afterTitle, 200);
+    expect(afterTitle.body.data.unreadCount).toBe(1);
+
+    // Đổi dueAt sang mốc xa hơn -> dọn thông báo chưa đọc của target_at cũ, giữ nguyên thông báo đã đọc
+    const moveDue = await as(u).patch(`/api/tasks/${taskId}`, { dueAt: DUE_FAR });
+    expectStatus(moveDue, 200);
+
+    const afterDue = await as(u).get('/api/notifications?limit=50');
+    expectStatus(afterDue, 200);
+    expect(afterDue.body.data.unreadCount).toBe(0);
+    expect(afterDue.body.data.notifications).toHaveLength(1);
+    expect(afterDue.body.data.notifications[0]).toMatchObject({
+      id: readNotifId,
+      isRead: true,
+      sourceId: taskId,
+    });
+  });
+
+  it('DELETE /api/tasks/:id dọn thông báo chưa đọc và giữ thông báo đã đọc của chính việc đó', async () => {
+    const { u, taskId, readNotifId } =
+      await seedTaskWithReadAndUnreadNotifications('bug284-delete');
+
+    const delRes = await as(u).del(`/api/tasks/${taskId}`);
+    expectStatus(delRes, 204);
+
+    const after = await as(u).get('/api/notifications?limit=50');
+    expectStatus(after, 200);
+    expect(after.body.data.unreadCount).toBe(0);
+    expect(after.body.data.notifications).toHaveLength(1);
+    expect(after.body.data.notifications[0]).toMatchObject({
+      id: readNotifId,
+      isRead: true,
+      sourceId: taskId,
+    });
+  });
+
+  it('chống trùng lúc quét: insertIfNotExists không chèn thông báo khi việc vừa hoàn thành, đổi hạn hoặc bị xóa', async () => {
+    freezeAt(CREATED_AT);
+    const u = await registerActor('bug284-race');
+    const taskDone = await createTask(u, {
+      title: 'Việc hoàn thành giữa lúc quét',
+      dueAt: DUE_AT,
+      durationMinutes: 60,
+    });
+    const taskMoved = await createTask(u, {
+      title: 'Việc đổi hạn giữa lúc quét',
+      dueAt: DUE_AT,
+      durationMinutes: 60,
+    });
+    const taskDeleted = await createTask(u, {
+      title: 'Việc bị xóa giữa lúc quét',
+      dueAt: DUE_AT,
+      durationMinutes: 60,
+    });
+    unfreeze();
+
+    // Mô phỏng trạng thái việc đổi giữa bước đọc danh sách ứng viên và bước INSERT của ReminderJob
+    expectStatus(await as(u).patch(`/api/tasks/${taskDone.id}`, { isDone: true }), 200);
+    expectStatus(await as(u).patch(`/api/tasks/${taskMoved.id}`, { dueAt: DUE_FAR }), 200);
+    expectStatus(await as(u).del(`/api/tasks/${taskDeleted.id}`), 204);
+
+    const repo = new NotificationRepository();
+    const staleTarget = new Date(DUE_AT);
+    const pool = getTestPool();
+
+    for (const staleTaskId of [taskDone.id, taskMoved.id, taskDeleted.id] as string[]) {
+      const inserted = await repo.insertIfNotExists(
+        {
+          userId: u.id,
+          title: 'Nhắc việc (1 giờ): Thông báo trùng lúc quét',
+          message: 'Không được chèn khi việc đã hoàn thành/đổi hạn/bị xóa.',
+          type: 'task_due',
+          sourceType: 'task',
+          sourceId: staleTaskId,
+          reminderOffsetMinutes: 60,
+          targetAt: staleTarget,
+        },
+        pool,
+      );
+      expect(inserted).toBeNull();
+    }
+
+    const finalNotifs = await as(u).get('/api/notifications?limit=50');
+    expectStatus(finalNotifs, 200);
+    expect(finalNotifs.body.data.unreadCount).toBe(0);
+    expect(finalNotifs.body.data.notifications).toHaveLength(0);
   });
 });

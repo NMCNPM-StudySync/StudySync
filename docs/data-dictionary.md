@@ -718,6 +718,10 @@ Ghi chú:
 - Chỉ mục `idx_notifications_user_id_created_at` trên `(user_id, created_at DESC, id DESC)` tối ưu truy vấn danh sách mới nhất.
 - Chỉ mục một phần `idx_notifications_user_id_unread` trên `(user_id, is_read) WHERE is_read = false` tối ưu đếm badge số chưa đọc.
 - Chỉ mục duy nhất một phần `uq_notifications_dedupe` trên `(user_id, source_type, source_id, reminder_offset_minutes, target_at)` kết hợp `INSERT ... ON CONFLICT DO NOTHING` bảo đảm mỗi công việc/sự kiện/cuộc họp chỉ sinh tối đa 1 thông báo cho mỗi mốc 24 giờ và 1 giờ ngay cả khi quét lặp nhiều lần hoặc chạy đa tiến trình.
+- Quy tắc dọn thông báo chưa đọc (`is_read = false`) và giữ lịch sử đã đọc (`is_read = true`):
+  - **Cuộc họp nhóm (`source_type = 'meeting'`):** khi thành viên phản hồi từ chối lời mời (`U033`), hệ thống xóa các thông báo chưa đọc của cuộc họp đó cho thành viên trong cùng transaction (`NotificationService.clearUnreadMeetingReminders`).
+  - **Việc cần làm (`source_type = 'task'`, Issue #284):** khi đánh dấu hoàn thành (`is_done = true`) hoặc xóa việc (`DELETE /api/tasks/:id`), hệ thống xóa toàn bộ thông báo chưa đọc của việc đó trong cùng transaction qua `ReminderService.syncForTask` / `ReminderService.deleteForTask` → `NotificationService.clearUnreadTaskReminders`; khi sửa hạn chót (`due_at`), chỉ xóa các thông báo chưa đọc có `target_at` khác hạn chót mới. Mọi thông báo đã đọc (`is_read = true`) được giữ nguyên làm lịch sử.
+  - **Chống ghi thông báo rác khi trùng lúc quét:** lệnh chèn `NotificationRepository.insertIfNotExists` cho `source_type = 'task'` kiểm lại nguyên tử trong cùng câu `INSERT ... SELECT ... WHERE EXISTS` rằng bản ghi `tasks` vẫn tồn tại, `is_done = false` và `due_at = target_at`.
 
 ---
 

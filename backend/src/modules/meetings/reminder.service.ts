@@ -25,6 +25,8 @@ export interface ReminderServiceDeps {
   db: Queryable;
   runTransaction: TransactionRunner;
   clock: Clock;
+  onTaskSynced?: (task: TaskForReminder, db: Queryable) => Promise<void>;
+  onTaskDeleted?: (userId: string, taskId: string, db: Queryable) => Promise<void>;
 }
 
 export class ReminderService {
@@ -35,11 +37,21 @@ export class ReminderService {
    * Việc đã hoàn thành chỉ bị xóa mốc chưa gửi, không lập mới. Mốc đã gửi giữ làm lịch sử.
    */
   public async syncForTask(task: TaskForReminder, now: Date, db: Queryable): Promise<void> {
-    const { reminders } = this.deps;
+    const { reminders, onTaskSynced } = this.deps;
     await reminders.deleteUnsentByTask(task.id, db);
+    if (onTaskSynced) {
+      await onTaskSynced(task, db);
+    }
     if (task.isDone) return;
     const times = Reminder.computeRemindTimes(task.dueAt, now);
     await reminders.insertMany(task.id, task.userId, times, db);
+  }
+
+  /** TV2 gọi trong transaction của DELETE /tasks để dọn thông báo chưa đọc của việc đã xóa. */
+  public async deleteForTask(userId: string, taskId: string, db: Queryable): Promise<void> {
+    if (this.deps.onTaskDeleted) {
+      await this.deps.onTaskDeleted(userId, taskId, db);
+    }
   }
 
   /** Gửi (đánh dấu `is_sent`) mọi mốc đến hạn; trả tổng số mốc đã gửi. Mỗi lô một transaction. */
