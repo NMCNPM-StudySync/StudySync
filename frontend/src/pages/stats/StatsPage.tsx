@@ -13,6 +13,7 @@ import { StatsSkeleton } from './components/StatsSkeleton';
 import { StudyTopicDonutChart } from './components/StudyTopicDonutChart';
 import { WeeklyStudyBarChart } from './components/WeeklyStudyBarChart';
 import { formatWeekDateRange, getWeekBoundsWithOffset } from './stats-utils';
+import { toUserErrorMessage } from '../../utils/api-error-message';
 
 interface StatsResult {
   key: string;
@@ -91,10 +92,14 @@ export function StatsPage() {
         }
       } catch (error: unknown) {
         if (!signal.aborted) {
-          const message =
-            error instanceof Error && error.message
-              ? error.message
-              : 'Không thể tải thống kê. Vui lòng kiểm tra kết nối và thử lại.';
+          const message = toUserErrorMessage(
+            error,
+            'Không thể tải thống kê. Vui lòng kiểm tra kết nối và thử lại.',
+            {
+              networkMessage: 'Không thể tải thống kê. Vui lòng kiểm tra kết nối mạng và thử lại.',
+              includePlainErrorMessage: true,
+            },
+          );
           setResult({ key: requestKey, error: message });
         }
       }
@@ -121,7 +126,17 @@ export function StatsPage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-alertText/30 bg-brand-alert px-4 py-3 sm:px-5 sm:py-4 text-sm text-brand-alertText"
         >
           <span className="font-medium">{current.error}</span>
-          <Button variant="secondary" size="sm" onClick={() => setRetry((value) => value + 1)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              if (groupListError) {
+                setGroups(null);
+                setGroupListRetry((value) => value + 1);
+              }
+              setRetry((value) => value + 1);
+            }}
+          >
             Thử lại
           </Button>
         </div>
@@ -157,6 +172,7 @@ export function StatsPage() {
           groupListError={groupListError}
           groupUnavailable={current?.groupUnavailable ?? false}
           onRetryGroups={() => {
+            setGroups(null);
             setGroupListRetry((value) => value + 1);
             setRetry((value) => value + 1);
           }}
