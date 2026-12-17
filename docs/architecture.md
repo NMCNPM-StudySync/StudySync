@@ -69,7 +69,8 @@ Bảng 2: Các phụ thuộc chéo module được phép
 | --- | --- | --- | --- |
 | `GroupService` (TV1) | `KanbanCardRepository.unassignMember` (TV5) | Rời nhóm thì thẻ đang giao cho người rời về chưa giao, cùng transaction | U007, U043, Giao dịch TV1 |
 | `TaskService` (TV2) | `StudySlotRepository.deleteOpenSlotsOfTask` (TV3) | Xóa hoặc hoàn thành việc thì xóa khung `proposed` và khung `scheduled` chưa bắt đầu, cùng transaction | Yêu cầu 3.19, Giao dịch TV2, TV3 |
-| `TaskService` (TV2) | `ReminderService.syncForTask` (TV4) | Lưu, sửa, hoàn thành việc thì tạo hoặc hủy mốc nhắc 24 giờ và 1 giờ trước hạn | U035, sơ đồ tuần tự TV4 số 5 |
+| `TaskService` (TV2) | `ReminderService.syncForTask` (TV4) | Lưu, sửa, hoàn thành việc thì tạo hoặc hủy mốc nhắc 24 giờ và 1 giờ trước hạn, đồng thời dọn thông báo chưa đọc không còn khớp hạn/đã hoàn thành, cùng transaction | U035, sơ đồ tuần tự TV4 số 5 |
+| `TaskService` (TV2) | `ReminderService.deleteForTask` (TV4) | Xóa việc thì dọn thông báo nhắc việc chưa đọc (`notifications.is_read = false`) của việc đó trong cùng transaction (giữ bản đã đọc làm lịch sử) | U012, U035, Issue #284 |
 | `WeekScheduleService` (TV2) | `StudySlotRepository.listForWeek` (TV3) | Lịch tuần lấy khung `scheduled`, `studied`, `missed`, không lấy `proposed` | BR-03, `GET /api/schedule/week` |
 | `SchedulerService` (TV3) | `TaskRepository`, `FixedEventRepository` (TV2) | Đọc việc chưa hoàn thành và khoảng bận của chính sinh viên | Vùng TV3 từ điển dữ liệu |
 | `MeetingSlotService` (TV4) | `FixedEventRepository.findBusyIntervals` (TV2) | Chỉ đọc `starts_at`, `ends_at` của thành viên nhóm | BR-02, yêu cầu 4.1 |
@@ -918,6 +919,7 @@ classDiagram
     }
     class ReminderService {
         +syncForTask(task: Task, now: Date, db: Queryable) void
+        +deleteForTask(userId: string, taskId: string, db: Queryable) void
         +listMine(userId: string, filter: ReminderFilter) Reminder[]
         +dispatchDue(now: Date) number
     }
@@ -1043,7 +1045,7 @@ Bảng 9: Phương thức chính của tầng Service
 | TV4 | `MeetingSlotFinder` | `findCommonFreeSlots(members, input)` | Hàm thuần: trả khung cả nhóm cùng rảnh hoặc tối đa 10 khung nhiều người rảnh nhất kèm `score` và `rank` |
 | TV4 | `MeetingProposalService` | `createProposal(userId, groupId, input)`, `listProposals(userId, groupId)`, `getProposalDetail(userId, groupId, proposalId)`, `respond(userId, groupId, proposalId, invitationId, response)`, `listMyInvitations(userId)` | U032–U034 |
 | TV4 | `MeetingPermissionService` | `setPermission(leaderId, groupId, memberId, enabled)` | `PATCH .../meeting-permission`, U036 |
-| TV4 | `ReminderService` | `syncForTask(task, now, db)`, `listMine(userId, filter)`, `dispatchDue(now)` | U035, `GET /api/users/me/reminders` |
+| TV4 | `ReminderService` | `syncForTask(task, now, db)`, `deleteForTask(userId, taskId, db)`, `listMine(userId, filter)`, `dispatchDue(now)` | U035, `GET /api/users/me/reminders` |
 | TV4 | `ReminderJob` | `start()`, `runOnce()` | Bộ hẹn giờ quét định kỳ (mặc định 60 giây), gọi `ReminderService.dispatchDue` |
 | TV5 | `KanbanService` | `listCards(userId, groupId, filter)`, `createCard(userId, groupId, input)`, `updateCard(...)`, `deleteCard(...)`, `changeStatus(...)`, `assignCard(...)` | 6 endpoint `/api/groups/{groupId}/cards`, U041–U044, U046 |
 | TV5 | `StatisticsService` | `getWeeklyStatistics(userId, from, to)` | `GET /api/statistics/weekly`, U045 |

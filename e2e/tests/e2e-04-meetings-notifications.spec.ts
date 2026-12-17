@@ -487,9 +487,9 @@ test.describe('E2E-04 (Issue #279): Giờ họp nhóm và thông báo nhắc vi�
 
       // Xác minh trên màn Nhóm (/groups) badge "Được tổ chức họp" đã bị gỡ sau khi thu hồi
       await regularPage.reload();
-      await expect(
-        regularPage.locator('li', { hasText: delegated.displayName }).getByText('Được tổ chức họp'),
-      ).toHaveCount(0);
+      const revokedBinhItem = regularPage.locator('li', { hasText: delegated.displayName });
+      await expect(revokedBinhItem).toBeVisible();
+      await expect(revokedBinhItem.getByText('Được tổ chức họp')).toHaveCount(0);
     } finally {
       await Promise.all([leaderCtx.close(), delegatedCtx.close(), regularCtx.close()]);
     }

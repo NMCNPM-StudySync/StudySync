@@ -117,6 +117,9 @@ export class NotificationRepository extends BaseRepository<Notification> {
   /**
    * Chèn bản ghi thông báo nếu chưa tồn tại cặp chống trùng
    * (user_id, source_type, source_id, reminder_offset_minutes, target_at).
+   * Với `source_type = 'task'`, kiểm lại nguyên tử trong câu INSERT rằng việc vẫn tồn tại,
+   * chưa hoàn thành (`is_done = false`) và còn khớp đúng `due_at = target_at` để tránh
+   * sinh thông báo rác nếu việc vừa hoàn thành/đổi hạn/bị xóa giữa lúc quét và lúc ghi.
    */
   public async insertIfNotExists(
     input: CreateNotificationInput,
@@ -127,7 +130,19 @@ export class NotificationRepository extends BaseRepository<Notification> {
          user_id, title, message, type, source_type, source_id,
          reminder_offset_minutes, target_at, is_read
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)
+       SELECT $1::uuid, $2::varchar(200), $3::text, $4::varchar(30), $5::varchar(30), $6::uuid,
+              $7::integer, $8::timestamptz, false
+        WHERE (
+          $5::varchar(30) IS DISTINCT FROM 'task'
+          OR EXISTS (
+            SELECT 1
+              FROM tasks t
+             WHERE t.id = $6::uuid
+               AND t.user_id = $1::uuid
+               AND t.is_done = false
+               AND t.due_at = $8::timestamptz
+          )
+        )
        ON CONFLICT (user_id, source_type, source_id, reminder_offset_minutes, target_at)
          WHERE source_type IS NOT NULL
            AND source_id IS NOT NULL

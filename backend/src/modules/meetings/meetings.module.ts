@@ -43,13 +43,21 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
   const busy = new PgBusyIntervalGateway();
 
   const notificationRepo = new NotificationRepository();
+  const notifications = new NotificationService({
+    notifications: notificationRepo,
+    db,
+    clock,
+    taskReminderService: {
+      dispatchDue: (now) => reminders.dispatchDue(now),
+    },
+  });
   const reminders = new ReminderService({
     reminders: new ReminderRepository(),
     db,
     runTransaction,
     clock,
     onTaskSynced: async (task, client) => {
-      await notificationRepo.deleteUnreadTaskNotifications(
+      await notifications.clearUnreadTaskReminders(
         task.userId,
         task.id,
         client,
@@ -57,14 +65,8 @@ export function createMeetingsModule(clock: Clock = systemClock): MeetingsModule
       );
     },
     onTaskDeleted: async (userId, taskId, client) => {
-      await notificationRepo.deleteUnreadTaskNotifications(userId, taskId, client);
+      await notifications.clearUnreadTaskReminders(userId, taskId, client);
     },
-  });
-  const notifications = new NotificationService({
-    notifications: notificationRepo,
-    db,
-    clock,
-    taskReminderService: reminders,
   });
   const seconds = Number(process.env.REMINDER_POLL_SECONDS ?? 60);
   const intervalMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 60_000;
