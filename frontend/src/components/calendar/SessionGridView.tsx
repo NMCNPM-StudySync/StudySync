@@ -189,7 +189,9 @@ export function SessionGridView({
                               >
                                 {entry.item.title}
                               </span>
-                              {(entry.item.hasOverlap || entry.item.needsReschedule) && (
+                              {(entry.item.hasOverlap ||
+                                entry.item.needsReschedule ||
+                                entry.item.studyStatus === 'missed') && (
                                 <div className="flex max-w-full flex-wrap items-center gap-1">
                                   {entry.item.hasOverlap && (
                                     <span className={`max-w-full truncate ${OVERLAP_BADGE_CLASS}`}>
@@ -199,6 +201,11 @@ export function SessionGridView({
                                   {entry.item.needsReschedule && (
                                     <span className={`max-w-full truncate ${OVERLAP_BADGE_CLASS}`}>
                                       Cần xếp lại
+                                    </span>
+                                  )}
+                                  {entry.item.studyStatus === 'missed' && (
+                                    <span className={`max-w-full truncate ${OVERLAP_BADGE_CLASS}`}>
+                                      Bỏ lỡ
                                     </span>
                                   )}
                                 </div>

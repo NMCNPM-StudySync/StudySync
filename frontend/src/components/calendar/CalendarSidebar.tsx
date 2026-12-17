@@ -71,7 +71,10 @@ export function CalendarSidebar({
   const dayAgenda = selectedDay ? (positionedByDay[selectedDay.dayKey] ?? []) : [];
 
   const totalClassHours = sumHoursInWeek(schedule.fixedEvents.filter((ev) => ev.kind === 'class'));
-  const totalStudyHours = sumHoursInWeek(schedule.studySlots);
+  // Buổi bỏ lỡ không tính là giờ đã xếp, cùng cách tính với trang Xếp lịch
+  const totalStudyHours = sumHoursInWeek(
+    schedule.studySlots.filter((slot) => slot.status !== 'missed'),
+  );
   const weekRangeShort = formatShortWeekRangeLabel(days);
 
   const deadlineSections: Array<{
@@ -234,6 +237,7 @@ export function CalendarSidebar({
                           <div className="mt-0.5 truncate text-xs text-brand-muted">
                             {style.label}
                             {entry.item.needsReschedule ? ' · Cần xếp lại' : ''}
+                            {entry.item.studyStatus === 'missed' ? ' · Bỏ lỡ' : ''}
                             {entry.item.location ? ` · ${entry.item.location}` : ''}
                             {` · ${durationLabel}`}
                           </div>
