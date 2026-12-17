@@ -18,6 +18,7 @@ import type {
   CalendarViewMode,
   WeekScheduleData,
 } from '../../types/calendar';
+import { toUserErrorMessage } from '../../utils/api-error-message';
 import { stripInternalRuleCodes } from '../../utils/calendar-import';
 import {
   buildPositionedItemsByDay,
@@ -184,19 +185,14 @@ export function CalendarPage() {
         commitSchedule(res.data);
       } catch (err: unknown) {
         if (reqSeq !== requestSeqRef.current) return;
-        if (err instanceof ApiError) {
-          if (err.code === 'NETWORK_ERROR' || err.status === 0) {
-            setErrorMessage(
-              'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.',
-            );
-          } else {
-            setErrorMessage(
-              stripInternalRuleCodes(err.message || 'Không thể tải dữ liệu lịch tuần.'),
-            );
-          }
-        } else {
-          setErrorMessage('Không thể kết nối đến máy chủ. Vui lòng thử lại.');
-        }
+        setErrorMessage(
+          stripInternalRuleCodes(
+            toUserErrorMessage(err, 'Không thể tải dữ liệu lịch tuần.', {
+              networkMessage:
+                'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng và thử lại.',
+            }),
+          ),
+        );
       } finally {
         if (reqSeq === requestSeqRef.current) {
           setIsLoading(false);

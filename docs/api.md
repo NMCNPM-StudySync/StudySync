@@ -2381,7 +2381,7 @@ Ghi chú: Lịch tuần được tính theo khoảng nửa mở 7 ngày `[weekSt
 3. **Cấu trúc cảnh báo khi import tệp có sự kiện trùng lịch (BR-01):**
    - Khi nạp tệp `.ics` hoặc `.csv` chứa nhiều sự kiện mà có các sự kiện bị trùng với lịch cá nhân đã tồn tại, hệ thống vẫn lưu toàn bộ tệp thành công và trả về mã cảnh báo `FIXED_EVENT_OVERLAP` kèm danh sách chi tiết các sự kiện trùng trong mảng `warnings[0].details`.
 4. **Chính sách xử lý sự kiện cả ngày trong RFC 5545 (`VALUE=DATE`):**
-   - Thực hiện theo Phương án A đã được phê duyệt tại Issue #41 và #66: Hệ thống tiếp nhận sự kiện cả ngày (`VALUE=DATE`), tự động quy đổi thành khoảng thời gian `[00:00:00.000, 23:59:59.999]` theo giờ địa phương Việt Nam (`Asia/Ho_Chi_Minh`), chuyển đổi sang UTC dạng `timestamptz`, gán phân loại `kind = 'other'` và cho phép người dùng chủ động bỏ chọn tại màn hình xem trước trước khi lưu.
+   - Thực hiện theo Phương án A đã được phê duyệt tại Issue #41 và #66, kết hợp quy trình nạp trực tiếp đã chốt ở #145: Hệ thống tiếp nhận sự kiện cả ngày (`VALUE=DATE`), tự động quy đổi thành khoảng thời gian `[00:00:00.000, 23:59:59.999]` theo giờ địa phương Việt Nam (`Asia/Ho_Chi_Minh`), chuyển đổi sang UTC dạng `timestamptz`, gán phân loại `kind = 'other'` và nạp trực tiếp vào lịch cá nhân (không có màn hình chọn lọc từng sự kiện; nếu trùng lịch vẫn lưu kèm cảnh báo `BR-01`, người dùng có thể chỉnh sửa hoặc xóa lại trên Lịch tuần).
 5. **Kế hoạch mở rộng nạp nhiều tệp đồng thời:**
    - Hiện tại hai endpoint `/api/events/import/ics` và `/api/events/import/csv` chỉ tiếp nhận 1 tệp duy nhất cho mỗi lượt gọi (`file`). Nếu người dùng có nhu cầu kéo thả hàng loạt nhiều tệp cùng lúc tại giao diện, đề xuất bổ sung endpoint batch ở giai đoạn Sprint 2.
 
@@ -2491,7 +2491,7 @@ sequenceDiagram
 | **Giới hạn dung lượng (BR-05)** | Tối đa 5 MB ($5.242.880\text{ byte}$). | Chặn tại Frontend; API Gateway kiểm tra header `Content-Length` trả `413 FILE_TOO_LARGE`. |
 | **Tính nguyên tử (BR-06)** | Dừng ngắt toàn khối (Atomic Rejection). | Đọc và kiểm tra toàn bộ tệp trên bộ nhớ trước; nếu có bất kỳ lỗi nào sẽ dừng ngắt và trả `422 FILE_INVALID` kèm tối đa 20 dòng lỗi đầu tiên mà không mở Database Transaction. Chỉ mở Transaction khi toàn bộ tệp hợp lệ. |
 | **Xử lý thiếu `DTEND`** | Chuẩn RFC 5545. | Có `DURATION`: tính $DTEND = DTSTART + DURATION$. Thiếu cả hai hoặc $DTEND \le DTSTART$: trả `422 FILE_INVALID`, tuyệt đối không tự ý gán 1 giờ theo BR-04. |
-| **Sự kiện cả ngày (`VALUE=DATE`)** | Quyết định Phương án A (#41, #66). | Tự động mở rộng thành khoảng `[00:00:00.000, 23:59:59.999]` giờ Việt Nam rồi chuyển UTC (`timestamptz`), gán `kind = 'other'`, cho phép bỏ chọn ở bước xem trước. |
+| **Sự kiện cả ngày (`VALUE=DATE`)** | Quyết định Phương án A (#41, #66) và luồng nạp trực tiếp (#145). | Tự động mở rộng thành khoảng `[00:00:00.000, 23:59:59.999]` giờ Việt Nam rồi chuyển UTC (`timestamptz`), gán `kind = 'other'` và nạp trực tiếp vào lịch cá nhân (không qua bước chọn lọc từng dòng; người dùng có thể sửa hoặc xóa trên Lịch tuần). |
 | **Bung lặp quy tắc `RRULE`** | Chống DoS / tràn bộ nhớ. | Áp trần an toàn tối đa 150 buổi / 24 tuần, bóc tách `EXDATE` loại trừ ngày nghỉ, bung phẳng (flatten) thành các bản ghi `fixed_events` độc lập (`source = 'ics'`, `recurring_rule_id = NULL`). |
 | **Cảnh báo trùng lịch (BR-01)** | Cho phép lưu sự kiện cố định trùng nhau. | Vẫn lưu thành công vào CSDL trong cùng transaction, phản hồi `200 OK` kèm mảng `warnings` (`FIXED_EVENT_OVERLAP`). |
 
