@@ -102,7 +102,7 @@ async function fetchNotificationList(
       callbacks.setError('Không thể tải danh sách thông báo. Vui lòng thử lại.');
     }
   } finally {
-    if (silent) {
+    if (silent && fetchSeq === refs.fetchSeqRef.current) {
       refs.inFlightSilentRef.current = false;
     }
     if (refs.isMountedRef.current && fetchSeq === refs.fetchSeqRef.current) {
@@ -252,6 +252,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
 
     return () => {
       cancelled = true;
+      inFlightSilentRef.current = false;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnline);
       unsubscribeScheduleSync();
