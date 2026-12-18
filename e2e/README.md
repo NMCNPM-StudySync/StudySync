@@ -33,4 +33,4 @@ cd e2e
 npm test
 ```
 
-Playwright sẽ tự build bản production-like của `backend` (cổng `3100`, gắn `TEST_DATABASE_URL`, `REMINDER_POLL_SECONDS=2`) và `frontend` (`NODE_ENV=production`, `vite preview`, cổng `4173`), chạy 11 ca E2E tuần tự và dọn sạch toàn bộ dữ liệu giả (`e2e-%@e2e.studysync-test.example.com`) trước và sau khi chạy.
+Playwright sẽ tự build bản production-like của `backend` (cổng `3100`, gắn `TEST_DATABASE_URL`, `REMINDER_POLL_SECONDS=2`) và `frontend` (`NODE_ENV=production`, `vite preview`, cổng `4173`), chạy 19 ca E2E tuần tự và dọn sạch toàn bộ dữ liệu giả (`e2e-%@e2e.studysync-test.example.com`) trước và sau khi chạy.

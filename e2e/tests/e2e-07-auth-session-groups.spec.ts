@@ -2,11 +2,11 @@
  * E2E-07 (Issue #276, US-01–07, BR-02, BR-08): Kiểm thử E2E tài khoản, phiên, nhóm (3 phiên) và bảo vệ tần suất (#273)
  *
  * Kịch bản chạy trên ứng dụng thật nối API & PostgreSQL thật (0 mock):
- * 1. Vòng đời tài khoản & phiên (US-01, US-02, US-03, BR-08):
+ * 1. Vòng đời tài khoản & phiên (US-01, US-02, US-06, BR-08):
  *    - Đăng ký tài khoản giả trên UI, thử đăng ký lại email đã dùng (bị từ chối), đăng xuất.
  *    - Đăng nhập sai mật khẩu (bị từ chối), đăng nhập đúng mật khẩu, sửa tên hiển thị rồi tải lại trang.
  *    - Kiểm tra phiên còn hạn, phiên hết hạn (client expiry & server 401 fixture) và nơi UI yêu cầu đăng nhập lại.
- * 2. Vòng đời nhóm với 3 phiên trình duyệt độc lập (Trưởng nhóm, Thành viên, Người ngoài — US-04–07, BR-08):
+ * 2. Vòng đời nhóm với 3 phiên trình duyệt độc lập (Trưởng nhóm, Thành viên, Người ngoài — US-03, US-04, US-05, US-07, BR-02, BR-08):
  *    - Tạo nhóm với tên vượt 100 ký tự (bị chặn) và đúng 100 ký tự Unicode sau khi trim (thành công).
  *    - Tạo lại liên kết mời: mở liên kết cũ (bị từ chối), mở liên kết mới (tham gia thành công),
  *      thử tham gia lại (báo đã là thành viên, số lượng thành viên không tăng trùng).
@@ -34,7 +34,7 @@ import { resolveTestDatabase } from '../helpers/safety';
 
 function makeExact100UnicodeNameWithSpaces(): { raw: string; trimmed: string } {
   // 100 ký tự Unicode tiếng Việt (NFC) sau khi trim
-  const base = 'Nhóm Đồ Án ÁÀẢÃẠ '; // 18 ký tự
+  const base = 'Nhóm Đồ Án ÁÀẢÃẠ '; // 17 ký tự
   const trimmed = (base.repeat(6)).slice(0, 100);
   expect(trimmed.length).toBe(100);
   return {
@@ -87,6 +87,8 @@ test.describe('E2E-07 (Issue #276): Tài khoản, phiên, nhóm (3 phiên) và r
     await expect(page.getByRole('heading', { name: 'Hồ sơ cá nhân' })).toBeVisible();
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
     await page.waitForURL((url) => url.pathname === '/login');
+    const storageLenAfterLogout = await page.evaluate(() => window.localStorage.length);
+    expect(storageLenAfterLogout).toBe(0);
 
     // 1.3 Thử đăng ký lại bằng email đã dùng -> bị từ chối
     await page.goto('/register');
@@ -257,13 +259,13 @@ test.describe('E2E-07 (Issue #276): Tài khoản, phiên, nhóm (3 phiên) và r
       await memberPage.waitForURL((url) => url.pathname === '/groups');
       await expect(memberPage.getByText('Thành viên (2)')).toBeVisible();
 
-      // Phiên người ngoài không thấy nhóm và gọi API chi tiết nhóm bị chặn (403/404)
+      // Phiên người ngoài không thấy nhóm và gọi API chi tiết nhóm bị chặn (403)
       await outsiderPage.goto('/groups');
       await expect(outsiderPage.getByText('Bạn chưa tham gia nhóm nào')).toBeVisible();
       const outsiderProbe = await request.get(`${E2E_API_URL}/groups/${createdGroup.id}`, {
         headers: { Authorization: `Bearer ${outsider.token}` },
       });
-      expect([403, 404]).toContain(outsiderProbe.status());
+      expect(outsiderProbe.status()).toBe(403);
 
       // 2.3 Chuyển trưởng nhóm -> kiểm tra 2 phiên trước & sau reload -> người cũ mất quyền, người mới có quyền
       await leaderPage.reload({ waitUntil: 'networkidle' });
@@ -279,11 +281,27 @@ test.describe('E2E-07 (Issue #276): Tài khoản, phiên, nhóm (3 phiên) và r
       await leaderPage.reload({ waitUntil: 'networkidle' });
       await expect(leaderPage.getByRole('button', { name: 'Tạo lại liên kết' })).toHaveCount(0);
       await expect(leaderPage.getByRole('button', { name: 'Giải tán nhóm' })).toHaveCount(0);
+      const oldLeaderAdminAfterTransfer = await request.post(
+        `${E2E_API_URL}/groups/${createdGroup.id}/invite-link/regenerate`,
+        { headers: { Authorization: `Bearer ${leader.token}` } },
+      );
+      expect(oldLeaderAdminAfterTransfer.status()).toBe(403);
 
-      // Người mới (memberPage) có quyền quản lý sau reload
+      // Người mới (memberPage) có quyền quản lý sau reload và bấm thử quyền quản trị
       await memberPage.reload({ waitUntil: 'networkidle' });
       await expect(memberPage.getByRole('button', { name: 'Giải tán nhóm' })).toBeVisible();
       await expect(memberPage.getByText('Liên kết mời').first()).toBeVisible();
+      await memberPage.getByRole('button', { name: 'Lấy liên kết mời' }).click();
+      await expect(memberPage.getByLabel('Liên kết mời')).toBeVisible();
+      const newLeaderRegenPromise = memberPage.waitForResponse(
+        (res) =>
+          res.url().includes(`/api/groups/${createdGroup.id}/invite-link/regenerate`) &&
+          res.request().method() === 'POST',
+      );
+      memberPage.once('dialog', (dialog) => dialog.accept());
+      await memberPage.getByRole('button', { name: 'Tạo lại liên kết' }).click();
+      const newLeaderRegenRes = await newLeaderRegenPromise;
+      expect(newLeaderRegenRes.status()).toBe(201);
 
       // 2.4 Người cũ rời nhóm
       await leaderPage.getByRole('button', { name: 'Rời nhóm' }).click();
@@ -291,6 +309,10 @@ test.describe('E2E-07 (Issue #276): Tài khoản, phiên, nhóm (3 phiên) và r
       await expect(leaderPage.getByText('Bạn chưa tham gia nhóm nào')).toBeVisible();
       await leaderPage.reload({ waitUntil: 'networkidle' });
       await expect(leaderPage.getByText('Bạn chưa tham gia nhóm nào')).toBeVisible();
+      const oldLeaderAfterLeave = await request.get(`${E2E_API_URL}/groups/${createdGroup.id}`, {
+        headers: { Authorization: `Bearer ${leader.token}` },
+      });
+      expect(oldLeaderAfterLeave.status()).toBe(403);
 
       // Người mới thấy còn 1 thành viên
       await memberPage.reload({ waitUntil: 'networkidle' });
@@ -369,6 +391,7 @@ test.describe('E2E-07 (Issue #276): Tài khoản, phiên, nhóm (3 phiên) và r
 
       // Gọi login sai 2 lần -> 401; lần thứ 3 vượt AUTH_RATE_LIMIT_LOGIN_MAX=2 -> 429 RATE_LIMITED
       const statuses: number[] = [];
+      let rateLimitedCode: string | undefined;
       for (let i = 0; i < 3; i += 1) {
         const res = await fetch(`${probeBase}/api/auth/login`, {
           method: 'POST',
@@ -376,8 +399,13 @@ test.describe('E2E-07 (Issue #276): Tài khoản, phiên, nhóm (3 phiên) và r
           body: JSON.stringify({ email, password: 'WrongPassword1' }),
         });
         statuses.push(res.status);
+        if (res.status === 429) {
+          const body = (await res.json()) as { error?: { code?: string } };
+          rateLimitedCode = body.error?.code;
+        }
       }
       expect(statuses).toEqual([401, 401, 429]);
+      expect(rateLimitedCode).toBe('RATE_LIMITED');
     } finally {
       child.kill();
     }
