@@ -1,4 +1,6 @@
 * text=auto eol=lf
 samples/import/** -text -whitespace
 samples/import/README.md text eol=lf
+samples/demo-m4/**/*.ics -text -whitespace
+samples/demo-m4/**/*.csv -text -whitespace
 frontend/public/samples/** -text -whitespace
