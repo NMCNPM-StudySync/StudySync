@@ -466,6 +466,9 @@ export function WeekGridView({
                       const horizontalInset = isOverlappingCluster ? 2 : 3;
                       const isCompact = entry.heightPercent < 6;
                       const isSingleHourOrLess = entry.heightPercent <= 7;
+                      const isMissed = entry.item.studyStatus === 'missed';
+                      // Khối thấp chỉ đủ một dòng: giữ nhãn "Bỏ lỡ" cùng dòng với tên để không bị cắt mất
+                      const keepBadgeInline = isMissed && isCompact;
 
                       const buttonPositionStyle = {
                         top: `${entry.topPercent}%`,
@@ -515,10 +518,23 @@ export function WeekGridView({
                               Cần xếp lại
                             </span>
                           )}
-                          <div className="flex min-w-0 w-full flex-wrap items-start gap-x-1 gap-y-0.5">
+                          {isMissed && entry.totalColumns > 1 && (
+                            <span
+                              className={`mb-0.5 inline-block self-start ${OVERLAP_BADGE_CLASS}`}
+                            >
+                              Bỏ lỡ
+                            </span>
+                          )}
+                          <div
+                            className={[
+                              'flex min-w-0 w-full items-start gap-x-1 gap-y-0.5',
+                              keepBadgeInline ? 'flex-nowrap' : 'flex-wrap',
+                            ].join(' ')}
+                          >
                             <span
                               className={[
-                                'min-w-0 flex-1 basis-full sm:basis-auto pt-[1px] text-xs font-bold leading-tight',
+                                'min-w-0 flex-1 pt-[1px] text-xs font-bold leading-tight',
+                                keepBadgeInline ? 'basis-0' : 'basis-full sm:basis-auto',
                                 isCompact || isSingleHourOrLess ? 'truncate' : 'line-clamp-2',
                                 entry.item.isDone ? 'line-through' : '',
                               ]
@@ -542,6 +558,9 @@ export function WeekGridView({
                               >
                                 Cần xếp lại
                               </span>
+                            )}
+                            {isMissed && entry.totalColumns === 1 && (
+                              <span className={`shrink-0 ${OVERLAP_BADGE_CLASS}`}>Bỏ lỡ</span>
                             )}
                           </div>
                           {(!isCompact || entry.isOutsideGridHours) && (

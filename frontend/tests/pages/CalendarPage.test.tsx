@@ -834,6 +834,47 @@ describe('CalendarPage', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('buổi bỏ lỡ: có nhãn "Bỏ lỡ" ở lưới Theo giờ, Theo buổi và danh sách trong ngày', async () => {
+      setNow(slotStartMs() + 3600_000);
+      renderWithSlot({ status: 'missed' });
+      const slotButtons = () =>
+        screen.findAllByRole('button', { name: /Ôn tập React & Tailwind/i });
+
+      // Nút trên lưới và mục trong danh sách của ngày đang chọn (Thứ Sáu)
+      const inHourView = await slotButtons();
+      expect(inHourView).toHaveLength(2);
+      for (const button of inHourView) expect(button).toHaveTextContent('Bỏ lỡ');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Theo buổi' }));
+      const inSessionView = await slotButtons();
+      expect(inSessionView).toHaveLength(2);
+      for (const button of inSessionView) expect(button).toHaveTextContent('Bỏ lỡ');
+    });
+
+    it.each(['scheduled', 'studied'] as const)(
+      'buổi %s: không có nhãn "Bỏ lỡ" trên lịch',
+      async (status) => {
+        setNow(slotStartMs() + 3600_000);
+        renderWithSlot({ status });
+        await screen.findAllByRole('button', { name: /Ôn tập React & Tailwind/i });
+        expect(screen.queryByText(/Bỏ lỡ/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Theo buổi' }));
+        expect(screen.queryByText(/Bỏ lỡ/)).not.toBeInTheDocument();
+      },
+    );
+
+    it.each([
+      ['scheduled', '2 giờ', '1 khung giờ'],
+      ['studied', '2 giờ', '1 khung giờ'],
+      ['missed', '0 giờ', '0 khung giờ'],
+    ] as const)('buổi %s dài 2 giờ: tổng trong tuần là %s, %s', async (status, hours, count) => {
+      setNow(slotStartMs() + 3600_000);
+      renderWithSlot({ status });
+      const label = await screen.findByText('Giờ tự học đã xếp');
+      expect(label.nextElementSibling).toHaveTextContent(hours);
+      expect(screen.getByText(count)).toBeInTheDocument();
+    });
+
     it('backend từ chối: giữ hộp thoại, hiện lỗi và cho thử lại', async () => {
       setNow(slotStartMs() + 3600_000);
       renderWithSlot({}, () =>

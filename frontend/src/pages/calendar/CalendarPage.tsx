@@ -512,7 +512,7 @@ export function CalendarPage() {
                 THỜI GIAN HỌC
               </div>
               <div className="font-heading text-[17px] font-bold text-brand-hover">
-                {schedule.studySlots.length} khung giờ
+                {schedule.studySlots.filter((slot) => slot.status !== 'missed').length} khung giờ
               </div>
               <div className="text-xs text-brand-slate">đã lên lịch</div>
             </div>

@@ -152,11 +152,11 @@ class Student {
   }
 
   /**
-   * Dời khung về 90 phút trước (không trước 00:00 Thứ Hai) để thành buổi đã đến giờ.
+   * Dời khung về minutesAgo phút trước (không trước 00:00 Thứ Hai) để thành buổi đã đến giờ.
    * Trả giờ mới của khung: rạng sáng Thứ Hai, khung đã bắt đầu nhưng có thể chưa kết thúc.
    */
-  async makeStarted(slot: Slot): Promise<Range> {
-    const start = Math.max(currentVnMondayUtc().getTime(), Date.now() - 90 * 60_000);
+  async makeStarted(slot: Slot, minutesAgo = 90): Promise<Range> {
+    const start = Math.max(currentVnMondayUtc().getTime(), Date.now() - minutesAgo * 60_000);
     const moved: Range = {
       startsAt: new Date(start).toISOString(),
       endsAt: new Date(start + minutesOf(slot) * 60_000).toISOString(),
@@ -406,7 +406,47 @@ test.describe('E2E-06 (Issue #278): Xếp lịch và tái xếp', () => {
       ].sort(),
     );
     expectNoOverlap([chosen], an.fixed);
+
+    // #283: buổi đã lỡ có nhãn "Bỏ lỡ" ở cả hai chế độ xem và không cộng vào "Giờ tự học đã xếp"
+    const missedBlock = page
+      .getByRole('button', { name: /Ôn thi CSDL.*\d{2}:\d{2}/ })
+      .filter({ has: page.getByText('Bỏ lỡ', { exact: true }) });
+    await expect(missedBlock).toBeVisible();
+    const plannedHours = page.locator('dt', { hasText: 'Giờ tự học đã xếp' }).locator('+ dd');
+    const chosenThisWeek =
+      Date.parse(chosen.startsAt) < currentVnMondayUtc().getTime() + 7 * DAY_MS;
+    await expect(plannedHours).toHaveText(chosenThisWeek ? '1 giờ' : '0 giờ');
     await shot(page, '5-lich-sau-bu');
+    await page.getByRole('button', { name: 'Theo buổi' }).click();
+    await expect(missedBlock).toBeVisible();
+    await shot(page, '5b-lich-sau-bu-theo-buoi');
+
+    // Buổi bù đến giờ: đánh dấu đã học, thống kê chỉ cộng buổi bù, buổi cũ vẫn "Bỏ lỡ"
+    // Bắt đầu 25 phút trước, sau khi buổi cũ (60 phút, từ 90 phút trước) đã kết thúc
+    await an.makeStarted(chosen, 25);
+    expect(await an.weeklyMinutes()).toBe(0);
+    await page.reload();
+    await expect(plannedHours).toHaveText('1 giờ');
+    await page
+      .getByTitle(/^Ôn thi CSDL \(\d{2}:\d{2}\D+\d{2}:\d{2}\)$/)
+      .filter({ hasNotText: 'Bỏ lỡ' })
+      .press('Enter'); // rạng sáng Thứ Hai hai khối có thể đè nhau nên không bấm chuột
+    await page.getByRole('dialog').getByRole('button', { name: 'Đánh dấu đã học' }).click();
+    await expect(page.getByText('Đã đánh dấu đã học "Ôn thi CSDL".')).toBeVisible();
+    const done = await an.slots();
+    an.record('sauDanhDauDaHoc', done);
+    expect(done.map((s) => [s.id, s.status]).sort()).toEqual(
+      [
+        [slot.id, 'missed'],
+        [chosen.id, 'studied'],
+      ].sort(),
+    );
+    expect(await an.weeklyMinutes()).toBe(minutesOf(chosen));
+    await shot(page, '5c-da-hoc-buoi-bu');
+    await page.goto('/stats');
+    await expect(page.getByText(`Tổng thời lượng: ${minutesOf(chosen)} phút`)).toBeVisible();
+    await shot(page, '5d-thong-ke');
+    an.log.doiChungThongKe = { maBuoi: chosen.id, tongPhut: minutesOf(chosen) };
     an.saveLog();
   });
 
