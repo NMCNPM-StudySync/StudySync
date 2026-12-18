@@ -1043,4 +1043,42 @@ describe('KanbanPage Integration Tests', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('TC-KB-24 (A1): hiển thị thông báo tiếng Việt thay vì Failed to fetch khi mất kết nối mạng', async () => {
+    vi.mocked(kanbanService.getCards)
+      .mockRejectedValueOnce(new ApiError('Failed to fetch', 0, 'NETWORK_ERROR'))
+      .mockResolvedValueOnce({ data: { cards: mockCards } });
+    vi.mocked(kanbanService.updateStatus).mockRejectedValueOnce(
+      new ApiError('Failed to fetch', 0, 'NETWORK_ERROR'),
+    );
+
+    renderKanbanPage();
+
+    const errorState = await screen.findByTestId('kanban-error-state');
+    expect(errorState).toHaveTextContent(
+      'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.',
+    );
+    expect(errorState).not.toHaveTextContent(/Failed to fetch/i);
+
+    // Thử lại khi có mạng -> tải được bảng bình thường
+    fireEvent.click(within(errorState).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Viết tài liệu kiến trúc')).toBeInTheDocument();
+
+    // Mất mạng khi chuyển cột thẻ -> toast tiếng Việt, không lộ "Failed to fetch"
+    fireEvent.click(screen.getByText('Viết tài liệu kiến trúc'));
+    const dialog = screen.getByRole('dialog');
+    await act(async () => {
+      fireEvent.change(within(dialog).getByLabelText('Cột trạng thái'), {
+        target: { value: 'in_progress' },
+      });
+    });
+
+    await waitFor(() => {
+      const alertToast = screen.getByRole('alert');
+      expect(alertToast).toHaveTextContent(
+        'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.',
+      );
+      expect(alertToast).not.toHaveTextContent(/Failed to fetch/i);
+    });
+  });
 });

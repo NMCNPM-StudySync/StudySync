@@ -22,6 +22,7 @@ import type {
   UpdateCardPayload,
 } from '../../types/kanban';
 import { normalizeName, shortenNoticeEntityTitle } from '../../utils/name-validation';
+import { toUserErrorMessage } from '../../utils/api-error-message';
 import { Button } from '../../components/ui/Button';
 import { KanbanHeader } from './components/KanbanHeader';
 import { KanbanFilterBar } from './components/KanbanFilterBar';
@@ -179,9 +180,7 @@ export function KanbanPage() {
           }
         } catch (err: unknown) {
           if (!ignore) {
-            const message =
-              err instanceof ApiError ? err.message : 'Không thể tải danh sách nhóm học tập';
-            setErrorMessage(message);
+            setErrorMessage(toUserErrorMessage(err, 'Không thể tải danh sách nhóm học tập'));
             setIsLoading(false);
           }
           return;
@@ -223,13 +222,11 @@ export function KanbanPage() {
         }
       } catch (err: unknown) {
         if (!ignore) {
-          const message =
-            err instanceof ApiError
-              ? err.message
-              : err instanceof Error
-                ? err.message
-                : 'Không thể tải danh sách thẻ việc của nhóm';
-          setErrorMessage(message);
+          setErrorMessage(
+            toUserErrorMessage(err, 'Không thể tải danh sách thẻ việc của nhóm', {
+              includePlainErrorMessage: true,
+            }),
+          );
         }
       } finally {
         if (!ignore) {
@@ -336,8 +333,7 @@ export function KanbanPage() {
       }
     } catch (err: unknown) {
       if (reqId === filterReqIdRef.current) {
-        const message = err instanceof ApiError ? err.message : 'Không thể tải danh sách thẻ việc';
-        showToast(message, 'error');
+        showToast(toUserErrorMessage(err, 'Không thể tải danh sách thẻ việc'), 'error');
       }
     }
   };
@@ -514,8 +510,7 @@ export function KanbanPage() {
         showToast('Đã tạo thẻ công việc mới thành công', 'success');
       }
     } catch (err: unknown) {
-      const message = err instanceof ApiError ? err.message : 'Không thể tạo thẻ mới';
-      showToast(message, 'error');
+      showToast(toUserErrorMessage(err, 'Không thể tạo thẻ mới'), 'error');
       throw err;
     }
   };
@@ -553,8 +548,7 @@ export function KanbanPage() {
       if (err instanceof ApiError && err.isNotFound) {
         await handleNotFoundCard();
       } else {
-        const message = err instanceof ApiError ? err.message : 'Không thể cập nhật thông tin thẻ';
-        showToast(message, 'error');
+        showToast(toUserErrorMessage(err, 'Không thể cập nhật thông tin thẻ'), 'error');
       }
       throw err;
     }
@@ -585,11 +579,10 @@ export function KanbanPage() {
       if (err instanceof ApiError && err.isNotFound) {
         await handleNotFoundCard();
       } else {
-        const message =
-          err instanceof ApiError
-            ? err.message
-            : 'Không thể chuyển trạng thái thẻ. Vui lòng thử lại';
-        showToast(message, 'error');
+        showToast(
+          toUserErrorMessage(err, 'Không thể chuyển trạng thái thẻ. Vui lòng thử lại'),
+          'error',
+        );
       }
       throw err;
     }
@@ -627,8 +620,7 @@ export function KanbanPage() {
       if (err instanceof ApiError && err.isNotFound) {
         await handleNotFoundCard();
       } else {
-        const message = err instanceof ApiError ? err.message : 'Không thể phân công thẻ';
-        showToast(message, 'error');
+        showToast(toUserErrorMessage(err, 'Không thể phân công thẻ'), 'error');
       }
       throw err;
     }
@@ -654,8 +646,7 @@ export function KanbanPage() {
       } else {
         // Khôi phục thẻ đúng với bộ lọc hiện tại nếu API xóa thất bại
         syncCardAcrossLists(targetCard);
-        const message = err instanceof ApiError ? err.message : 'Không thể xóa thẻ';
-        showToast(message, 'error');
+        showToast(toUserErrorMessage(err, 'Không thể xóa thẻ'), 'error');
       }
     }
   };
