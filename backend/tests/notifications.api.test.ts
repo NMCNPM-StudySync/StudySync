@@ -165,6 +165,30 @@ function createInMemoryNotificationHarness(
       }
       return deleted;
     }),
+
+    deleteUnreadTaskNotifications: vi.fn(
+      async (userId: string, taskId: string, _db: Queryable, keepTargetAt?: Date) => {
+        let deleted = 0;
+        for (let i = items.length - 1; i >= 0; i -= 1) {
+          const item = items[i]!;
+          const sameTarget =
+            keepTargetAt !== undefined &&
+            item.targetAt !== null &&
+            item.targetAt.getTime() === keepTargetAt.getTime();
+          if (
+            item.userId === userId &&
+            item.sourceType === 'task' &&
+            item.sourceId === taskId &&
+            !item.isRead &&
+            !sameTarget
+          ) {
+            items.splice(i, 1);
+            deleted += 1;
+          }
+        }
+        return deleted;
+      },
+    ),
   } as unknown as NotificationRepository;
 
   return { repo, items, tasks, events, meetings };
@@ -595,6 +619,83 @@ describe('TV4 Reminder & Notification Service (Issue #206)', () => {
       expect(capturedSql).toContain('mp.created_at >= gm.joined_at');
       expect(capturedSql).toContain('mp_newer.created_at > mp.created_at');
       expect(capturedSql).toContain("mi_check.status <> 'accepted'");
+    });
+
+    it('dọn thông báo nhắc việc chưa đọc khi việc hoàn thành, đổi hạn ra ngoài cửa sổ hoặc bị xóa (Issue #284)', async () => {
+      const fixedNow = new Date('2026-12-17T08:00:00.000Z');
+      const dueSoon = new Date('2026-12-17T08:45:00.000Z'); // còn 45 phút (mốc 1h)
+      const dueFar = new Date('2026-12-19T08:00:00.000Z'); // ngoài cửa sổ 48h
+      const harness = createInMemoryNotificationHarness([], () => fixedNow);
+      const service = new NotificationService({
+        notifications: harness.repo,
+        db: { query: vi.fn() },
+        clock: () => fixedNow,
+      });
+
+      harness.tasks.push({
+        sourceType: 'task',
+        sourceId: TASK_1,
+        userId: USER_A,
+        itemTitle: 'Nộp báo cáo kiểm thử #284',
+        targetAt: dueSoon,
+      });
+
+      const scan = await service.scanUpcomingReminders(fixedNow);
+      expect(scan.createdCount).toBe(1);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(1);
+
+      // Khi hạn chót không đổi -> giữ nguyên thông báo chưa đọc
+      expect(await service.clearUnreadTaskReminders(USER_A, TASK_1, undefined, dueSoon)).toBe(0);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(1);
+
+      // Khi dời hạn chót ra ngoài cửa sổ 48h -> xóa thông báo chưa đọc của hạn cũ
+      expect(await service.clearUnreadTaskReminders(USER_A, TASK_1, undefined, dueFar)).toBe(1);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(0);
+
+      // Sinh lại rồi hoàn thành việc -> xóa thông báo chưa đọc, giữ lại thông báo đã đọc làm lịch sử
+      await service.scanUpcomingReminders(fixedNow);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(1);
+      expect(await service.clearUnreadTaskReminders(USER_A, TASK_1)).toBe(1);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(0);
+
+      // Xác minh SQL thật của NotificationRepository.deleteUnreadTaskNotifications
+      const { NotificationRepository: RealNotificationRepository } =
+        await import('../src/modules/notifications/notification.repository');
+      const executedSqls: string[] = [];
+      const mockDb: Queryable = {
+        query: vi.fn(async (sql: string) => {
+          executedSqls.push(sql);
+          return { rows: [], rowCount: 1 };
+        }),
+      };
+      const realRepo = new RealNotificationRepository();
+      await realRepo.deleteUnreadTaskNotifications(USER_A, TASK_1, mockDb);
+      await realRepo.deleteUnreadTaskNotifications(USER_A, TASK_1, mockDb, dueFar);
+      expect(executedSqls[0]).toContain("source_type = 'task'");
+      expect(executedSqls[0]).toContain('is_read = false');
+      expect(executedSqls[1]).toContain('target_at <> $3');
+
+      // Xác minh TaskService.deleteTask gọi deleteForTask trong transaction
+      const taskRepo = new TaskRepository();
+      const txClient = {
+        query: vi.fn(async () => ({ rows: [], rowCount: 0 })),
+      } as unknown as PoolClient;
+      const runTransaction = vi.fn(async <T>(work: (c: PoolClient) => Promise<T>) =>
+        work(txClient),
+      );
+      const deleteForTask = vi.fn(async () => undefined);
+      const taskService = new TaskService(taskRepo, { query: vi.fn() }, runTransaction, {
+        syncForTask: vi.fn(async () => undefined),
+        deleteForTask,
+      });
+      vi.spyOn(taskRepo, 'findByIdAndUserId').mockResolvedValueOnce({
+        id: TASK_1,
+        userId: USER_A,
+      } as never);
+      vi.spyOn(taskRepo, 'deleteById').mockResolvedValueOnce(true);
+
+      await taskService.deleteTask(USER_A, TASK_1);
+      expect(deleteForTask).toHaveBeenCalledWith(USER_A, TASK_1, txClient);
     });
   });
 });

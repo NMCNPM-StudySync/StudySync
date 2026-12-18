@@ -143,10 +143,10 @@ Bảng 4.4d: Sự kiện của việc cần làm và tác động lên nhắc vi
 | Lưu việc mới, hạn chót còn 30 giờ | Tạo cả hai mốc | U035 1 |
 | Lưu việc, còn 5 giờ | Chỉ giữ mốc 1 giờ | U035 1b |
 | Lưu việc, còn 30 phút hoặc đã quá hạn | Không tạo mốc nào (việc quá hạn vẫn lưu được, kèm cảnh báo của BR-04) | U035 1a, 1b |
-| Sửa hạn chót | Hủy mốc chưa gửi, tính lại theo hạn mới. Không bao giờ gửi theo hạn cũ | U035 1c |
-| Đánh dấu hoàn thành | Hủy mốc chưa gửi, không tạo mốc mới | U035 2a |
+| Sửa hạn chót | Hủy mốc chưa gửi, tính lại theo hạn mới; đồng thời xóa thông báo chưa đọc (`notifications.is_read = false`) gắn với `target_at` cũ (giữ bản đã đọc làm lịch sử). Không bao giờ gửi theo hạn cũ | U035 1c, Issue #284 |
+| Đánh dấu hoàn thành | Hủy mốc chưa gửi, xóa thông báo chưa đọc của việc đó (giữ bản đã đọc làm lịch sử), không tạo mốc mới | U035 2a, Issue #284 |
 | Bỏ đánh dấu hoàn thành, hạn chưa qua | Tính lại, chỉ khôi phục mốc chưa qua, không gửi bù mốc đã qua | U035 2b |
-| Xóa việc | Mốc bị xóa theo `ON DELETE CASCADE` | U035 2a |
+| Xóa việc | Mốc `reminders` bị xóa theo `ON DELETE CASCADE`; `ReminderService.deleteForTask` xóa thông báo chưa đọc của việc đó trong cùng transaction (giữ bản đã đọc làm lịch sử) | U035 2a, Issue #284 |
 
 **Phần 2. Kích hoạt (`ReminderJob` và `ReminderService.dispatchDue`).** Bộ hẹn giờ chạy trong tiến trình backend, không đi qua HTTP (Hình 4.7b).
 
