@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button, InputField } from '../../components/ui';
 import { useAuth } from '../../contexts';
 import { ApiError } from '../../services/apiClient';
+import { DISPLAY_NAME_MAX_LENGTH, validateName } from '../../utils/name-validation';
 import { AuthSplitLayout } from './AuthSplitLayout';
 
 export function RegisterPage() {
@@ -33,14 +34,12 @@ export function RegisterPage() {
     setGeneralError(null);
     setFieldErrors({});
 
-    const trimmedName = displayName.trim();
+    const nameResult = validateName(displayName, 'Họ và tên', DISPLAY_NAME_MAX_LENGTH);
     const trimmedEmail = email.trim();
     const errors: typeof fieldErrors = {};
 
-    if (!trimmedName) {
-      errors.displayName = 'Vui lòng nhập họ và tên';
-    } else if (trimmedName.length > 100) {
-      errors.displayName = 'Họ và tên không được vượt quá 100 ký tự';
+    if (nameResult.error) {
+      errors.displayName = nameResult.error;
     }
 
     if (!trimmedEmail) {
@@ -70,7 +69,7 @@ export function RegisterPage() {
     setIsLoading(true);
     try {
       await register({
-        displayName: trimmedName,
+        displayName: nameResult.value,
         email: trimmedEmail,
         password,
       });
@@ -120,7 +119,7 @@ export function RegisterPage() {
           autoComplete="name"
           required
           placeholder="Nguyễn Văn An"
-          maxLength={100}
+          countLimit={DISPLAY_NAME_MAX_LENGTH}
           showCount
           value={displayName}
           error={fieldErrors.displayName}
