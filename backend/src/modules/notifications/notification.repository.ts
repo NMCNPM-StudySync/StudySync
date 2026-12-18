@@ -117,9 +117,10 @@ export class NotificationRepository extends BaseRepository<Notification> {
   /**
    * Chèn bản ghi thông báo nếu chưa tồn tại cặp chống trùng
    * (user_id, source_type, source_id, reminder_offset_minutes, target_at).
-   * Với `source_type = 'task'`, kiểm lại nguyên tử trong câu INSERT rằng việc vẫn tồn tại,
-   * chưa hoàn thành (`is_done = false`) và còn khớp đúng `due_at = target_at` để tránh
-   * sinh thông báo rác nếu việc vừa hoàn thành/đổi hạn/bị xóa giữa lúc quét và lúc ghi.
+   * Kiểm lại nguyên tử trong câu INSERT để tránh sinh thông báo rác khi đối tượng nguồn vừa đổi
+   * giữa lúc quét và lúc ghi:
+   * - Với `source_type = 'task'`: việc vẫn tồn tại, `is_done = false` và `due_at = target_at`.
+   * - Với `source_type = 'fixed_event'`: sự kiện cố định vẫn tồn tại và `starts_at = target_at`.
    */
   public async insertIfNotExists(
     input: CreateNotificationInput,
@@ -143,6 +144,16 @@ export class NotificationRepository extends BaseRepository<Notification> {
                AND t.due_at = $8::timestamptz
           )
         )
+          AND (
+            $5::varchar(30) IS DISTINCT FROM 'fixed_event'
+            OR EXISTS (
+              SELECT 1
+                FROM fixed_events fe
+               WHERE fe.id = $6::uuid
+                 AND fe.user_id = $1::uuid
+                 AND fe.starts_at = $8::timestamptz
+            )
+          )
        ON CONFLICT (user_id, source_type, source_id, reminder_offset_minutes, target_at)
          WHERE source_type IS NOT NULL
            AND source_id IS NOT NULL
@@ -263,6 +274,60 @@ export class NotificationRepository extends BaseRepository<Notification> {
           AND source_id = $2
           AND is_read = false`,
       [userId, taskId],
+    );
+    return res.rowCount ?? 0;
+  }
+
+  /**
+   * Dọn thông báo nhắc sự kiện cố định chưa đọc khi sự kiện bị xóa hoặc đổi giờ bắt đầu (`target_at` cũ).
+   * Thông báo đã đọc (`is_read = true`) được giữ nguyên làm lịch sử.
+   */
+  public async deleteUnreadFixedEventNotifications(
+    userId: string,
+    eventId: string,
+    db: Queryable,
+    keepTargetAt?: Date,
+  ): Promise<number> {
+    if (keepTargetAt) {
+      const res = await db.query(
+        `DELETE FROM notifications
+          WHERE user_id = $1
+            AND source_type = 'fixed_event'
+            AND source_id = $2
+            AND is_read = false
+            AND (target_at IS NULL OR target_at <> $3)`,
+        [userId, eventId, keepTargetAt],
+      );
+      return res.rowCount ?? 0;
+    }
+    const res = await db.query(
+      `DELETE FROM notifications
+        WHERE user_id = $1
+          AND source_type = 'fixed_event'
+          AND source_id = $2
+          AND is_read = false`,
+      [userId, eventId],
+    );
+    return res.rowCount ?? 0;
+  }
+
+  /**
+   * Dọn hàng loạt thông báo chưa đọc của nhiều sự kiện cố định (khi xóa chuỗi lặp hoặc tắt lặp).
+   * Thông báo đã đọc (`is_read = true`) được giữ nguyên làm lịch sử.
+   */
+  public async deleteUnreadFixedEventNotificationsBatch(
+    userId: string,
+    eventIds: string[],
+    db: Queryable,
+  ): Promise<number> {
+    if (eventIds.length === 0) return 0;
+    const res = await db.query(
+      `DELETE FROM notifications
+        WHERE user_id = $1
+          AND source_type = 'fixed_event'
+          AND source_id = ANY($2::uuid[])
+          AND is_read = false`,
+      [userId, eventIds],
     );
     return res.rowCount ?? 0;
   }
