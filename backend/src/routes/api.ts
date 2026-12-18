@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import type { CalendarImportService } from '../modules/events/calendar-import.service';
 import { createEventsRouter } from '../modules/events/events.routes';
-import type { FixedEventService } from '../modules/events/events.service';
+import { FixedEventService } from '../modules/events/events.service';
 import { KanbanController } from '../modules/kanban/kanban.controller';
 import { createKanbanRouter } from '../modules/kanban/kanban.routes';
 import type { KanbanService } from '../modules/kanban/kanban.service';
@@ -64,12 +64,26 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
   // dùng `requireAuthenticatedUser` để vẫn trả 401 nếu thiếu người dùng, giống Kanban và Thống kê.
   const requireUser = authenticate ?? requireAuthenticatedUser;
 
+  // TV4 Thông báo nhắc việc sắp đến hạn (/api/notifications*)
+  const notificationService = options?.notifications ?? new NotificationService();
+
   // TV2 Modules: Quản lý lịch trình cá nhân & Nạp thời khóa biểu (US-08 đến US-15).
   // Middleware xác thực chạy trước `express.raw` của route nạp tệp .ics/.csv.
+  const eventNotificationSync =
+    typeof notificationService.clearUnreadFixedEventReminders === 'function' &&
+    typeof notificationService.clearUnreadFixedEventRemindersBatch === 'function'
+      ? notificationService
+      : undefined;
+  const eventsService =
+    options?.eventsService ??
+    (eventNotificationSync
+      ? new FixedEventService(undefined, undefined, undefined, eventNotificationSync)
+      : undefined);
+
   router.use(
     '/events',
     requireUser,
-    createEventsRouter(options?.eventsService, options?.calendarImportService),
+    createEventsRouter(eventsService, options?.calendarImportService),
   );
   const reminderSync =
     options?.meetings?.reminders && typeof options.meetings.reminders.syncForTask === 'function'
@@ -117,7 +131,6 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
   }
 
   // TV4 Thông báo nhắc việc sắp đến hạn (/api/notifications*)
-  const notificationService = options?.notifications ?? new NotificationService();
   router.use(createNotificationRouter(notificationService, requireUser));
 
   // TV3 - Đề xuất khung giờ học (Issue #119)

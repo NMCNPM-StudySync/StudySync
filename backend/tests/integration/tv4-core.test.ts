@@ -510,3 +510,209 @@ describe('BUG-284-01: dọn thông báo nhắc việc chưa đọc qua API thậ
     expect(finalNotifs.body.data.notifications).toHaveLength(0);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// BUG-284-02 (Issue #284): dọn thông báo nhắc sự kiện cố định chưa đọc qua API thật + chống race
+// ---------------------------------------------------------------------------------------------
+describe('BUG-284-02: dọn thông báo nhắc sự kiện cố định chưa đọc qua API thật (PATCH /api/events/:id, DELETE single/all)', () => {
+  const START_AT = '2030-07-05T10:00:00.000Z';
+  const END_AT = '2030-07-05T11:30:00.000Z';
+  const SCAN_24H = new Date('2030-07-04T15:00:00.000Z'); // còn 19 giờ -> mốc 24h
+  const SCAN_1H = new Date('2030-07-05T09:30:00.000Z'); // còn 30 phút -> mốc 1h
+  const START_FAR = '2030-07-07T10:00:00.000Z'; // dời sang +48h
+  const END_FAR = '2030-07-07T11:30:00.000Z';
+
+  /**
+   * Tạo 1 sự kiện cố định kèm 2 thông báo của chính sự kiện đó trong PostgreSQL thật:
+   * - 1 thông báo mốc 24h đã đọc (`is_read = true`) qua PATCH /api/notifications/:id/read
+   * - 1 thông báo mốc 1h chưa đọc (`is_read = false`)
+   */
+  async function seedEventWithReadAndUnreadNotifications(label: string) {
+    const u = await registerActor(label);
+    const ev = await createFixedEvent(u, `Sự kiện kiểm dọn thông báo ${label}`, {
+      startsAt: START_AT,
+      endsAt: END_AT,
+    });
+
+    const mod24h = createMeetingsModule(() => SCAN_24H);
+    await mod24h.notifications.scanUpcomingReminders(SCAN_24H);
+
+    const list1 = await as(u).get('/api/notifications?limit=50');
+    expectStatus(list1, 200);
+    expect(list1.body.data.unreadCount).toBe(1);
+    const readNotifId = list1.body.data.notifications[0].id as string;
+    expectStatus(await as(u).patch(`/api/notifications/${readNotifId}/read`), 200);
+
+    const mod1h = createMeetingsModule(() => SCAN_1H);
+    await mod1h.notifications.scanUpcomingReminders(SCAN_1H);
+
+    const list2 = await as(u).get('/api/notifications?limit=50');
+    expectStatus(list2, 200);
+    expect(list2.body.data.unreadCount).toBe(1);
+    expect(list2.body.data.notifications).toHaveLength(2);
+    return { u, eventId: ev.id, readNotifId };
+  }
+
+  it('PATCH /api/events/:id (dời startsAt sang +48h) dọn thông báo chưa đọc theo giờ cũ, giữ bản đã đọc; chỉ đổi title vẫn giữ bản chưa đọc', async () => {
+    const { u, eventId, readNotifId } =
+      await seedEventWithReadAndUnreadNotifications('bug284-02-move');
+
+    // Chỉ đổi tiêu đề (không đổi startsAt) -> giữ nguyên thông báo chưa đọc
+    const titleOnly = await as(u).patch(`/api/events/${eventId}`, {
+      title: 'Đổi tên không đổi giờ bắt đầu',
+    });
+    expectStatus(titleOnly, 200);
+    const afterTitle = await as(u).get('/api/notifications?limit=50');
+    expectStatus(afterTitle, 200);
+    expect(afterTitle.body.data.unreadCount).toBe(1);
+
+    // Dời sang +48h -> xóa thông báo chưa đọc theo target_at cũ, giữ thông báo đã đọc
+    const moved = await as(u).patch(`/api/events/${eventId}`, {
+      startsAt: START_FAR,
+      endsAt: END_FAR,
+    });
+    expectStatus(moved, 200);
+
+    const afterMove = await as(u).get('/api/notifications?limit=50');
+    expectStatus(afterMove, 200);
+    expect(afterMove.body.data.unreadCount).toBe(0);
+    expect(afterMove.body.data.notifications).toHaveLength(1);
+    expect(afterMove.body.data.notifications[0]).toMatchObject({
+      id: readNotifId,
+      isRead: true,
+      sourceType: 'fixed_event',
+      sourceId: eventId,
+    });
+  });
+
+  it('DELETE /api/events/:id (scope=single) dọn thông báo chưa đọc và giữ thông báo đã đọc của chính sự kiện đó', async () => {
+    const { u, eventId, readNotifId } =
+      await seedEventWithReadAndUnreadNotifications('bug284-02-del-single');
+
+    const delRes = await as(u).del(`/api/events/${eventId}`);
+    expectStatus(delRes, 204);
+
+    const after = await as(u).get('/api/notifications?limit=50');
+    expectStatus(after, 200);
+    expect(after.body.data.unreadCount).toBe(0);
+    expect(after.body.data.notifications).toHaveLength(1);
+    expect(after.body.data.notifications[0]).toMatchObject({
+      id: readNotifId,
+      isRead: true,
+      sourceType: 'fixed_event',
+      sourceId: eventId,
+    });
+  });
+
+  it('Chuỗi lặp: PATCH isRecurring=false và DELETE ?scope=all dọn thông báo chưa đọc của các buổi bị xóa và giữ lịch sử đã đọc', async () => {
+    // 1. Kiểm tra tắt lặp (isRecurring = false): xóa các buổi tuần sau và dọn thông báo chưa đọc của buổi tuần 2
+    const uDisable = await registerActor('bug284-02-disable-rec');
+    const base1 = await createFixedEvent(
+      uDisable,
+      'Lớp lặp hằng tuần (tắt lặp)',
+      { startsAt: START_AT, endsAt: END_AT },
+      { isRecurring: true },
+    );
+
+    const week2Scan = new Date('2030-07-12T09:30:00.000Z'); // còn 30 phút trước buổi tuần 2
+    await createMeetingsModule(() => SCAN_1H).notifications.scanUpcomingReminders(SCAN_1H);
+    await createMeetingsModule(() => week2Scan).notifications.scanUpcomingReminders(week2Scan);
+
+    const beforeDisable = await as(uDisable).get('/api/notifications?limit=50');
+    expectStatus(beforeDisable, 200);
+    expect(beforeDisable.body.data.unreadCount).toBe(2);
+
+    // Tắt lặp ở buổi tuần 1 (giữ giờ buổi tuần 1, xóa các buổi tuần 2..12)
+    expectStatus(await as(uDisable).patch(`/api/events/${base1.id}`, { isRecurring: false }), 200);
+
+    const afterDisable = await as(uDisable).get('/api/notifications?limit=50');
+    expectStatus(afterDisable, 200);
+    expect(afterDisable.body.data.unreadCount).toBe(1);
+    expect(afterDisable.body.data.notifications).toHaveLength(1);
+    expect(afterDisable.body.data.notifications[0]).toMatchObject({
+      sourceType: 'fixed_event',
+      sourceId: base1.id,
+      isRead: false,
+    });
+
+    // 2. Kiểm tra xóa cả chuỗi lặp (DELETE ?scope=all): dọn toàn bộ thông báo chưa đọc của chuỗi, giữ bản đã đọc
+    const uDelAll = await registerActor('bug284-02-del-all');
+    const base2 = await createFixedEvent(
+      uDelAll,
+      'Lớp lặp hằng tuần (xóa tất cả)',
+      { startsAt: START_AT, endsAt: END_AT },
+      { isRecurring: true },
+    );
+
+    await createMeetingsModule(() => SCAN_24H).notifications.scanUpcomingReminders(SCAN_24H);
+    const listRead = await as(uDelAll).get('/api/notifications?limit=50');
+    expectStatus(listRead, 200);
+    const readId = listRead.body.data.notifications[0].id as string;
+    expectStatus(await as(uDelAll).patch(`/api/notifications/${readId}/read`), 200);
+
+    await createMeetingsModule(() => SCAN_1H).notifications.scanUpcomingReminders(SCAN_1H);
+    await createMeetingsModule(() => week2Scan).notifications.scanUpcomingReminders(week2Scan);
+    const beforeDelAll = await as(uDelAll).get('/api/notifications?limit=50');
+    expectStatus(beforeDelAll, 200);
+    expect(beforeDelAll.body.data.unreadCount).toBe(2);
+    expect(beforeDelAll.body.data.notifications).toHaveLength(3);
+
+    expectStatus(await as(uDelAll).del(`/api/events/${base2.id}?scope=all`), 204);
+
+    const afterDelAll = await as(uDelAll).get('/api/notifications?limit=50');
+    expectStatus(afterDelAll, 200);
+    expect(afterDelAll.body.data.unreadCount).toBe(0);
+    expect(afterDelAll.body.data.notifications).toHaveLength(1);
+    expect(afterDelAll.body.data.notifications[0]).toMatchObject({
+      id: readId,
+      isRead: true,
+      sourceType: 'fixed_event',
+      sourceId: base2.id,
+    });
+  });
+
+  it('chống trùng lúc quét: insertIfNotExists không chèn thông báo fixed_event khi sự kiện vừa đổi giờ hoặc bị xóa', async () => {
+    const u = await registerActor('bug284-02-race');
+    const evMoved = await createFixedEvent(u, 'Sự kiện đổi giờ giữa lúc quét', {
+      startsAt: START_AT,
+      endsAt: END_AT,
+    });
+    const evDeleted = await createFixedEvent(u, 'Sự kiện bị xóa giữa lúc quét', {
+      startsAt: START_AT,
+      endsAt: END_AT,
+    });
+
+    // Mô phỏng sự kiện đổi giờ / bị xóa sau bước đọc danh sách ứng viên và trước bước INSERT
+    expectStatus(
+      await as(u).patch(`/api/events/${evMoved.id}`, { startsAt: START_FAR, endsAt: END_FAR }),
+      200,
+    );
+    expectStatus(await as(u).del(`/api/events/${evDeleted.id}`), 204);
+
+    const repo = new NotificationRepository();
+    const staleTarget = new Date(START_AT);
+    const pool = getTestPool();
+
+    for (const staleEventId of [evMoved.id, evDeleted.id]) {
+      const inserted = await repo.insertIfNotExists(
+        {
+          userId: u.id,
+          title: 'Sự kiện sắp diễn ra (1 giờ): Thông báo trùng lúc quét',
+          message: 'Không được chèn khi sự kiện đã đổi giờ hoặc bị xóa.',
+          type: 'event_upcoming',
+          sourceType: 'fixed_event',
+          sourceId: staleEventId,
+          reminderOffsetMinutes: 60,
+          targetAt: staleTarget,
+        },
+        pool,
+      );
+      expect(inserted).toBeNull();
+    }
+
+    const finalNotifs = await as(u).get('/api/notifications?limit=50');
+    expectStatus(finalNotifs, 200);
+    expect(finalNotifs.body.data.unreadCount).toBe(0);
+    expect(finalNotifs.body.data.notifications).toHaveLength(0);
+  });
+});
