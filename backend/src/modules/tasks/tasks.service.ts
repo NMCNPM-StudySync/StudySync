@@ -39,6 +39,7 @@ export interface TaskReminderSync {
     now: Date,
     db: Queryable,
   ): Promise<void>;
+  deleteForTask?(userId: string, taskId: string, db: Queryable): Promise<void>;
 }
 
 const VALID_PRIORITIES: readonly TaskPriority[] = ['low', 'medium', 'high'];
@@ -382,7 +383,10 @@ export class TaskService {
         [taskId],
       );
 
-      // 2. Xóa bản ghi việc cần làm khỏi CSDL (reminders tự động dọn qua ON DELETE CASCADE)
+      // 2. Xóa thông báo chưa đọc (nếu có) và bản ghi việc cần làm khỏi CSDL (reminders tự động dọn qua ON DELETE CASCADE)
+      if (this.reminderSync?.deleteForTask) {
+        await this.reminderSync.deleteForTask(userId, taskId, txClient);
+      }
       await this.repo.deleteById(taskId, userId, txClient);
     });
   }

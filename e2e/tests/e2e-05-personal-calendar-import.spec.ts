@@ -238,9 +238,11 @@ test.describe('E2E-05 (#277): Lịch cá nhân và nhập tệp (US-08–15)', (
     await dialog.getByRole('button', { name: 'Thêm việc' }).click();
     await expect(dialog.getByText('Tên việc cần làm không được vượt quá 200 ký tự.')).toBeVisible();
 
-    // 1c. Tên đúng 200 ký tự (kèm khoảng trắng đầu/cuối) + để trống thời lượng -> mặc định 60 phút (1 giờ)
-    const title200 = 'N'.repeat(200);
-    await dialog.locator('#task-title-field').fill(`  ${title200}  `);
+    // 1c. Tên đúng 200 ký tự dạng NFD (10 ký tự 'ê' tổ hợp NFD + 190 ký tự ASCII, kèm khoảng trắng đầu/cuối)
+    //     + để trống thời lượng -> chuẩn hóa NFC còn đúng 200 ký tự và gán mặc định 60 phút (1 giờ) (BR-04, BR-08)
+    const title200Nfd = `${'e\u0302'.repeat(10)}${'N'.repeat(190)}`;
+    const title200 = title200Nfd.normalize('NFC');
+    await dialog.locator('#task-title-field').fill(`  ${title200Nfd}  `);
     await dialog.locator('#task-duration-field').fill('');
     const createTask200Promise = page.waitForResponse(
       (res) => res.url().endsWith('/api/tasks') && res.request().method() === 'POST',
@@ -729,6 +731,13 @@ test.describe('E2E-05 (#277): Lịch cá nhân và nhập tệp (US-08–15)', (
     expect((await api413Ics.json()).error.code).toBe('FILE_TOO_LARGE');
 
     const over5MbCsv = buildSizedCsv(MAX_IMPORT_BYTES + 1);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'boundary_over_5mb.csv',
+      mimeType: 'text/csv',
+      buffer: over5MbCsv,
+    });
+    await expect(page.getByText('boundary_over_5mb.csv')).toBeVisible();
+
     const api413Csv = await request.post(`${E2E_API_URL}/events/import/csv`, {
       headers,
       multipart: {

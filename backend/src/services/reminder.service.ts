@@ -90,6 +90,15 @@ export class NotificationService {
     return this.notifications.deleteUnreadMeetingNotifications(userId, proposalId, db);
   }
 
+  public async clearUnreadTaskReminders(
+    userId: string,
+    taskId: string,
+    db: Queryable = this.db,
+    keepTargetAt?: Date,
+  ): Promise<number> {
+    return this.notifications.deleteUnreadTaskNotifications(userId, taskId, db, keepTargetAt);
+  }
+
   /**
    * Quét toàn bộ công việc chưa hoàn thành, sự kiện cố định và cuộc họp nhóm sắp diễn ra
    * trong 24 giờ tới, sinh tối đa 1 thông báo cho mỗi mốc (24 giờ và 1 giờ) cho mỗi đối tượng.
