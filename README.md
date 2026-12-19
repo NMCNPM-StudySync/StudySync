@@ -28,7 +28,13 @@ StudySync là ứng dụng web tự động xếp lịch học cá nhân và qu�
 - Giao diện: https://studysync-frontend-zeta.vercel.app
 - Kiểm tra backend và kết nối PostgreSQL: https://studysync-backend-staging.onrender.com/health (gói Free có thể mất khoảng 1 phút ở request đầu tiên)
 
-Cách triển khai: [docs/deployment.md](docs/deployment.md).
+Cách triển khai Staging: [docs/deployment.md](docs/deployment.md).
+
+## Hướng dẫn sử dụng và Bản chạy cục bộ dự phòng
+
+- **Hướng dẫn người dùng (5 phân hệ và 2 tình huống trình diễn):** [docs/user-guide.md](docs/user-guide.md)
+- **Hướng dẫn người vận hành (cài đặt từ checkout sạch, CSDL demo `studysync_demo`, script seed/reset và xử lý sự cố):** [docs/local-run-guide.md](docs/local-run-guide.md)
+- **Bộ tệp nhập lịch mẫu:** [samples/import/](samples/import/), [samples/demo-m4/](samples/demo-m4/README.md) và [samples/demo-local/](samples/demo-local/README.md)
 
 ## Công nghệ
 
@@ -106,6 +112,9 @@ Mở http://localhost:3000/health. Khi backend kết nối được PostgreSQL, 
 | `npm run format`             | Tự định dạng lại code                              |
 | `npm test`                   | Chạy test                                          |
 | `npm run test:coverage`      | Chạy test kèm báo cáo độ phủ (ngưỡng nhánh 95%)    |
+| `npm run demo:seed`          | Nạp bộ dữ liệu giả vào CSDL demo cục bộ (`*_demo`) |
+| `npm run demo:reset`         | Đưa bộ dữ liệu demo cục bộ về trạng thái ban đầu   |
+| `npm run demo:verify`        | Kiểm tra chỉ đọc CSDL demo và đối chiếu số bản ghi |
 
 ### Biến môi trường
 
@@ -170,4 +179,6 @@ Xem [CONTRIBUTING.md](CONTRIBUTING.md): đặt tên nhánh, viết commit, mở 
 
 ## Tài liệu
 
+- Hướng dẫn sử dụng ứng dụng (User Guide): [docs/user-guide.md](docs/user-guide.md)
+- Hướng dẫn người vận hành bản chạy cục bộ và dữ liệu demo: [docs/local-run-guide.md](docs/local-run-guide.md)
 - Tài liệu kỹ thuật: thư mục [`docs/`](docs/)
