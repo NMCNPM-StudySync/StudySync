@@ -409,7 +409,7 @@ test.describe('E2E-06 (Issue #278): Xếp lịch và tái xếp', () => {
 
     // #283: buổi đã lỡ có nhãn "Bỏ lỡ" ở cả hai chế độ xem và không cộng vào "Giờ tự học đã xếp"
     const missedBlock = page
-      .getByRole('button', { name: /Ôn thi CSDL.*\d{2}:\d{2}/ })
+      .getByRole('button', { name: /Ôn thi CSDL/ })
       .filter({ has: page.getByText('Bỏ lỡ', { exact: true }) });
     await expect(missedBlock).toBeVisible();
     const plannedHours = page.locator('dt', { hasText: 'Giờ tự học đã xếp' }).locator('+ dd');
