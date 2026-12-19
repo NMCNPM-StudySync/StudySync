@@ -137,7 +137,7 @@ backend/
 ├── vitest.integration.config.mts      # cấu hình riêng, guard, ép CSDL test, tắt PGSSLMODE, chạy tuần tự
 └── tests/integration/
     ├── api.test.ts                    # 10 kịch bản API-IT-01..10
-    ├── global-setup.ts                # kiểm tra 14 bảng CSDL, dọn trước/sau toàn bộ lần chạy
+    ├── global-setup.ts                # kiểm tra 15 bảng CSDL, dọn trước/sau toàn bộ lần chạy
     └── helpers/
         ├── safety.ts                  # lớp bảo vệ TEST_DATABASE_URL
         ├── db.ts                      # pool test (ssl: false), cleanupTestData, SQL kiểm tra/ép hết hạn
@@ -173,7 +173,7 @@ npm run test:integration
 npm run test:integration -- -t "API-IT-07|API-IT-09"
 ```
 
-Thứ tự chạy: `vitest.integration.config.mts` (guard) -> `global-setup.ts` (kiểm tra 14 bảng + dọn) -> `api.test.ts` -> dọn lần cuối. Mỗi kịch bản dùng người dùng mới nên các kịch bản độc lập về dữ liệu.
+Thứ tự chạy: `vitest.integration.config.mts` (guard) -> `global-setup.ts` (kiểm tra 15 bảng + dọn) -> `api.test.ts` -> dọn lần cuối. Mỗi kịch bản dùng người dùng mới nên các kịch bản độc lập về dữ liệu.
 
 ## 7. Đề xuất cấu hình CI
 
@@ -217,6 +217,13 @@ Thứ tự chạy: `vitest.integration.config.mts` (guard) -> `global-setup.ts` 
 Không đưa chuỗi kết nối Supabase vào job này.
 
 ## 8. Kết quả chạy kiểm thử
+
+> **Hồi quy lần 3 chốt mã phát hành (Issue `#286`), ngày 19/12/2026 (`23:36–23:50 UTC+7`), `main` tại `5973bf8` (đã gồm `#281`, `#282`, `#283`, `#284`, `#285`, `#288`), PostgreSQL `16.16` cục bộ `studysync_test` đã migrate đủ 4 migration / 15 bảng (chi tiết xem [`docs/testing/regression-round-3.md`](./regression-round-3.md)):**
+> - **Backend:** `npm run lint` và `npm run build` đạt; `npm test` **35/35 tệp, 814/814 test Pass** (`4,24s`).
+> - **Frontend:** `npm run lint` và `npm run build` đạt (`index-DqK7zCv8.js` & `index-DJicPs3I.css` khớp byte-for-byte với Vercel Staging); `npm test` **33/33 tệp, 487/487 test Pass** (`13,08s`).
+> - **Integration Test (`npm run test:integration -- --pool=threads`):** **2/2 tệp, 58/58 Pass (100%)** (`7,13s`), gồm `api.test.ts` `39/39` và `tv4-core.test.ts` `19/19` (đã gồm `BUG-284-01` & `BUG-284-02`).
+> - **End-to-End Playwright (`e2e/`):** 2 spec Demo cốt lõi chạy liên tiếp (`e2e-01` + `e2e-02`) đạt **2/2 Pass (`30,4s`)**; chạy trọn bộ 7 spec lúc `23:41 UTC+7` đạt **18/19 Pass** (1 ca `E2E-06.3` dòng 433 gặp strict mode locator trên khung `23:16–00:16` vắt nửa đêm khi chạy trong khung `23:25–00:24 UTC+7`, không phải lỗi sản phẩm).
+> - **Retest & kiểm chạy sạch `#288`:** Retest `TC-212` (PR `#295`) và `#281` (PR `#302`) đều **Đạt** trên Chrome + bản build `5973bf8`; kiểm chạy sạch `studysync_demo` (`migrate:up` -> `demo:seed` -> `demo:reset` -> `demo:verify`) đạt `100%` baseline.
 
 > **Hồi quy lần 2 trước khi đóng băng tính năng v0.3 (Issue `#255`), ngày 14/12/2026, `main` tại `9de01ef` (đã gồm `#250` đến `#254` và bản sửa `#273`), PostgreSQL 18 cục bộ `studysync_test` đã migrate đủ 4 migration:**
 > - **Backend:** `npm run lint` và `npm run build` đạt; `npm test` **34/34 tệp, 793/793 test Pass** (lượt ngày 13/12/2026 là 775; tăng 18 ca do PR `#275` thêm kiểm thử biến `AUTH_RATE_LIMIT_*` vào `tests/env.test.ts`).
