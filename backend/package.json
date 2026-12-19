@@ -14,7 +14,10 @@
     "migrate:create": "node-pg-migrate create -j ts",
     "migrate:up": "node scripts/safe-migrate.mjs up",
     "migrate:down": "node scripts/safe-migrate.mjs down",
-    "migrate:redo": "node scripts/safe-migrate.mjs redo"
+    "migrate:redo": "node scripts/safe-migrate.mjs redo",
+    "demo:seed": "tsx scripts/demo-seed.ts",
+    "demo:reset": "tsx scripts/demo-seed.ts --reset",
+    "demo:verify": "tsx scripts/demo-seed.ts --verify"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

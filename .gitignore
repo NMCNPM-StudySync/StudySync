@@ -17,6 +17,10 @@ test-results/
 *.log
 npm-debug.log*
 
+# Tệp .ics/.csv sinh động theo ngày hiện tại bởi npm run demo:seed (không làm bẩn git status)
+samples/demo-local/*.ics
+samples/demo-local/*.csv
+
 # Hệ điều hành và editor
 .DS_Store
 Thumbs.db

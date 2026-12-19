@@ -119,11 +119,26 @@ function parseUtcDate(value: unknown, fieldName: string): Date {
   return d;
 }
 
+export interface FixedEventNotificationPort {
+  clearUnreadFixedEventReminders(
+    userId: string,
+    eventId: string,
+    db: Queryable,
+    keepTargetAt?: Date,
+  ): Promise<number>;
+  clearUnreadFixedEventRemindersBatch(
+    userId: string,
+    eventIds: string[],
+    db: Queryable,
+  ): Promise<number>;
+}
+
 export class FixedEventService {
   constructor(
     private readonly repo: FixedEventRepository = new FixedEventRepository(),
     private readonly db: Queryable = pool,
     private readonly runTransaction: TransactionRunner = withTransaction,
+    private readonly eventNotifications?: FixedEventNotificationPort,
   ) {}
 
   /**
@@ -415,6 +430,7 @@ export class FixedEventService {
       'Mốc thời gian mới sau khi cập nhật bị chồng lấn với sự kiện cố định khác của người dùng',
     );
 
+    const eventNotifications = this.eventNotifications;
     let updated: FixedEvent | null;
     if (enableWeeklyRule) {
       const newRuleId = randomUUID();
@@ -427,6 +443,14 @@ export class FixedEventService {
         );
         const updatedBase = await this.repo.update(eventId, userId, updateFields, txClient);
         if (updatedBase) {
+          if (eventNotifications) {
+            await eventNotifications.clearUnreadFixedEventReminders(
+              userId,
+              eventId,
+              txClient,
+              updatedBase.startsAt,
+            );
+          }
           const followUps = buildWeeklyFollowUpEvents(updatedBase, newRuleId);
           await this.repo.createMany(followUps, txClient);
         }
@@ -436,18 +460,52 @@ export class FixedEventService {
       const oldRuleId = existing.recurringRuleId as string;
       updateFields.recurringRuleId = null;
       updated = await this.runTransaction(async (txClient) => {
-        await txClient.query(
+        const deletedRes = await txClient.query(
           `DELETE FROM fixed_events
-           WHERE recurring_rule_id = $1 AND user_id = $2 AND starts_at > $3`,
+           WHERE recurring_rule_id = $1 AND user_id = $2 AND starts_at > $3
+           RETURNING id`,
           [oldRuleId, userId, existing.startsAt.toISOString()],
         );
+        const deletedFollowUpIds = deletedRes.rows.map((row) =>
+          String((row as Record<string, unknown>).id),
+        );
         const res = await this.repo.update(eventId, userId, updateFields, txClient);
+        if (eventNotifications) {
+          if (deletedFollowUpIds.length > 0) {
+            await eventNotifications.clearUnreadFixedEventRemindersBatch(
+              userId,
+              deletedFollowUpIds,
+              txClient,
+            );
+          }
+          if (res) {
+            await eventNotifications.clearUnreadFixedEventReminders(
+              userId,
+              eventId,
+              txClient,
+              res.startsAt,
+            );
+          }
+        }
         await txClient.query(
           `DELETE FROM recurring_rules r
            WHERE r.id = $1 AND r.user_id = $2
              AND NOT EXISTS (SELECT 1 FROM fixed_events f WHERE f.recurring_rule_id = r.id)`,
           [oldRuleId, userId],
         );
+        return res;
+      });
+    } else if (eventNotifications) {
+      updated = await this.runTransaction(async (txClient) => {
+        const res = await this.repo.update(eventId, userId, updateFields, txClient);
+        if (res) {
+          await eventNotifications.clearUnreadFixedEventReminders(
+            userId,
+            eventId,
+            txClient,
+            res.startsAt,
+          );
+        }
         return res;
       });
     } else {
@@ -477,17 +535,30 @@ export class FixedEventService {
       throw new NotFoundError(`Không tìm thấy sự kiện để xóa với mã: "${eventId}"`);
     }
 
+    const eventNotifications = this.eventNotifications;
     if (scope === 'all' && existing.recurringRuleId) {
       await this.runTransaction(async (txClient) => {
-        await this.repo.deleteByRecurringRuleId(
+        const deletedIds = await this.repo.deleteByRecurringRuleId(
           existing.recurringRuleId as string,
           userId,
           txClient,
         );
+        if (eventNotifications && deletedIds.length > 0) {
+          await eventNotifications.clearUnreadFixedEventRemindersBatch(
+            userId,
+            deletedIds,
+            txClient,
+          );
+        }
         await txClient.query(`DELETE FROM recurring_rules WHERE id = $1 AND user_id = $2`, [
           existing.recurringRuleId,
           userId,
         ]);
+      });
+    } else if (eventNotifications) {
+      await this.runTransaction(async (txClient) => {
+        await this.repo.deleteById(eventId, userId, txClient);
+        await eventNotifications.clearUnreadFixedEventReminders(userId, eventId, txClient);
       });
     } else {
       await this.repo.deleteById(eventId, userId, this.db);

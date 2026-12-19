@@ -256,18 +256,18 @@ export class FixedEventRepository extends BaseRepository<FixedEvent> {
   }
 
   /**
-   * Xóa toàn bộ chuỗi sự kiện lặp có cùng recurring_rule_id của người dùng.
+   * Xóa toàn bộ chuỗi sự kiện lặp có cùng recurring_rule_id của người dùng và trả danh sách id đã xóa.
    */
   public async deleteByRecurringRuleId(
     recurringRuleId: string,
     userId: string,
     db: Queryable,
-  ): Promise<number> {
+  ): Promise<string[]> {
     const res = await db.query(
-      `DELETE FROM ${this.tableName} WHERE recurring_rule_id = $1 AND user_id = $2`,
+      `DELETE FROM ${this.tableName} WHERE recurring_rule_id = $1 AND user_id = $2 RETURNING id`,
       [recurringRuleId, userId],
     );
-    return res.rowCount ?? 0;
+    return res.rows.map((row) => String((row as Record<string, unknown>).id));
   }
 
   /**

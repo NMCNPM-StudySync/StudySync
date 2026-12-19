@@ -18,6 +18,9 @@ import type {
   NotificationListFilter,
   NotificationRepository,
 } from '../src/modules/notifications/notification.repository';
+import { FixedEvent } from '../src/modules/events/events.entity';
+import { FixedEventRepository } from '../src/modules/events/events.repository';
+import { FixedEventService } from '../src/modules/events/events.service';
 import { TaskRepository } from '../src/modules/tasks/tasks.repository';
 import { TaskService, type TaskReminderSync } from '../src/modules/tasks/tasks.service';
 import { NotificationService } from '../src/services/reminder.service';
@@ -189,6 +192,49 @@ function createInMemoryNotificationHarness(
         return deleted;
       },
     ),
+
+    deleteUnreadFixedEventNotifications: vi.fn(
+      async (userId: string, eventId: string, _db: Queryable, keepTargetAt?: Date) => {
+        let deleted = 0;
+        for (let i = items.length - 1; i >= 0; i -= 1) {
+          const item = items[i]!;
+          const sameTarget =
+            keepTargetAt !== undefined &&
+            item.targetAt !== null &&
+            item.targetAt.getTime() === keepTargetAt.getTime();
+          if (
+            item.userId === userId &&
+            item.sourceType === 'fixed_event' &&
+            item.sourceId === eventId &&
+            !item.isRead &&
+            !sameTarget
+          ) {
+            items.splice(i, 1);
+            deleted += 1;
+          }
+        }
+        return deleted;
+      },
+    ),
+
+    deleteUnreadFixedEventNotificationsBatch: vi.fn(async (userId: string, eventIds: string[]) => {
+      const idSet = new Set(eventIds);
+      let deleted = 0;
+      for (let i = items.length - 1; i >= 0; i -= 1) {
+        const item = items[i]!;
+        if (
+          item.userId === userId &&
+          item.sourceType === 'fixed_event' &&
+          item.sourceId !== null &&
+          idSet.has(item.sourceId) &&
+          !item.isRead
+        ) {
+          items.splice(i, 1);
+          deleted += 1;
+        }
+      }
+      return deleted;
+    }),
   } as unknown as NotificationRepository;
 
   return { repo, items, tasks, events, meetings };
@@ -696,6 +742,128 @@ describe('TV4 Reminder & Notification Service (Issue #206)', () => {
 
       await taskService.deleteTask(USER_A, TASK_1);
       expect(deleteForTask).toHaveBeenCalledWith(USER_A, TASK_1, txClient);
+    });
+
+    it('dọn thông báo nhắc sự kiện cố định chưa đọc khi đổi giờ, xóa đơn lẻ hoặc xóa chuỗi lặp (BUG-284-02)', async () => {
+      const fixedNow = new Date('2026-12-17T08:00:00.000Z');
+      const startSoon = new Date('2026-12-17T08:45:00.000Z'); // còn 45 phút (mốc 1h)
+      const startFar = new Date('2026-12-19T08:45:00.000Z'); // dời sang +48h
+      const EVENT_2 = '44444444-4444-4444-8444-444444444442';
+      const harness = createInMemoryNotificationHarness([], () => fixedNow);
+      const service = new NotificationService({
+        notifications: harness.repo,
+        db: { query: vi.fn() },
+        clock: () => fixedNow,
+      });
+
+      harness.events.push(
+        {
+          sourceType: 'fixed_event',
+          sourceId: EVENT_1,
+          userId: USER_A,
+          itemTitle: 'Lớp Thực hành CNPM',
+          targetAt: startSoon,
+        },
+        {
+          sourceType: 'fixed_event',
+          sourceId: EVENT_2,
+          userId: USER_A,
+          itemTitle: 'Buổi lặp tuần 2',
+          targetAt: startSoon,
+        },
+      );
+
+      const scan = await service.scanUpcomingReminders(fixedNow);
+      expect(scan.createdCount).toBe(2);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(2);
+
+      // Giờ bắt đầu không đổi -> giữ nguyên thông báo chưa đọc
+      expect(
+        await service.clearUnreadFixedEventReminders(USER_A, EVENT_1, undefined, startSoon),
+      ).toBe(0);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(2);
+
+      // Dời giờ bắt đầu sang +48h -> xóa thông báo chưa đọc của mốc cũ
+      expect(
+        await service.clearUnreadFixedEventReminders(USER_A, EVENT_1, undefined, startFar),
+      ).toBe(1);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(1);
+
+      // Xóa hàng loạt theo danh sách id (chuỗi lặp)
+      expect(await service.clearUnreadFixedEventRemindersBatch(USER_A, [EVENT_1, EVENT_2])).toBe(1);
+      expect((await service.listMine(USER_A)).unreadCount).toBe(0);
+
+      // Xác minh SQL thật của NotificationRepository cho fixed_event
+      const { NotificationRepository: RealNotificationRepository } =
+        await import('../src/modules/notifications/notification.repository');
+      const executedSqls: string[] = [];
+      const mockDb: Queryable = {
+        query: vi.fn(async (sql: string) => {
+          executedSqls.push(sql);
+          return { rows: [], rowCount: 1 };
+        }),
+      };
+      const realRepo = new RealNotificationRepository();
+      await realRepo.deleteUnreadFixedEventNotifications(USER_A, EVENT_1, mockDb);
+      await realRepo.deleteUnreadFixedEventNotifications(USER_A, EVENT_1, mockDb, startFar);
+      await realRepo.deleteUnreadFixedEventNotificationsBatch(USER_A, [EVENT_1, EVENT_2], mockDb);
+      expect(executedSqls[0]).toContain("source_type = 'fixed_event'");
+      expect(executedSqls[0]).toContain('is_read = false');
+      expect(executedSqls[1]).toContain('target_at <> $3');
+      expect(executedSqls[2]).toContain('source_id = ANY($2::uuid[])');
+      expect(await realRepo.deleteUnreadFixedEventNotificationsBatch(USER_A, [], mockDb)).toBe(0);
+
+      // Xác minh FixedEventService gọi clearUnreadFixedEventReminders / Batch trong cùng transaction
+      const eventRepo = new FixedEventRepository();
+      const txClient = {
+        query: vi.fn(async () => ({ rows: [], rowCount: 0 })),
+      } as unknown as PoolClient;
+      const runTransaction = vi.fn(async <T>(work: (c: PoolClient) => Promise<T>) =>
+        work(txClient),
+      );
+      const clearSingle = vi.fn(async () => 1);
+      const clearBatch = vi.fn(async () => 2);
+      const eventService = new FixedEventService(eventRepo, { query: vi.fn() }, runTransaction, {
+        clearUnreadFixedEventReminders: clearSingle,
+        clearUnreadFixedEventRemindersBatch: clearBatch,
+      });
+
+      const baseEvent = new FixedEvent({
+        id: EVENT_1,
+        userId: USER_A,
+        title: 'Lớp CNPM',
+        kind: 'class',
+        startsAt: startSoon,
+        endsAt: new Date('2026-12-17T10:15:00.000Z'),
+        source: 'manual',
+        recurringRuleId: '66666666-6666-4666-8666-666666666666',
+        createdAt: fixedNow,
+        updatedAt: fixedNow,
+      });
+      const movedEvent = new FixedEvent({
+        ...baseEvent,
+        startsAt: startFar,
+        endsAt: new Date('2026-12-19T10:15:00.000Z'),
+      });
+
+      vi.spyOn(eventRepo, 'findByIdAndUserId').mockResolvedValueOnce(baseEvent);
+      vi.spyOn(eventRepo, 'findOverlapping').mockResolvedValueOnce([]);
+      vi.spyOn(eventRepo, 'update').mockResolvedValueOnce(movedEvent);
+      await eventService.updateEvent(USER_A, EVENT_1, {
+        startsAt: startFar.toISOString(),
+        endsAt: '2026-12-19T10:15:00.000Z',
+      });
+      expect(clearSingle).toHaveBeenCalledWith(USER_A, EVENT_1, txClient, startFar);
+
+      vi.spyOn(eventRepo, 'findByIdAndUserId').mockResolvedValueOnce(baseEvent);
+      vi.spyOn(eventRepo, 'deleteById').mockResolvedValueOnce(true);
+      await eventService.deleteEvent(USER_A, EVENT_1, 'single');
+      expect(clearSingle).toHaveBeenCalledWith(USER_A, EVENT_1, txClient);
+
+      vi.spyOn(eventRepo, 'findByIdAndUserId').mockResolvedValueOnce(baseEvent);
+      vi.spyOn(eventRepo, 'deleteByRecurringRuleId').mockResolvedValueOnce([EVENT_1, EVENT_2]);
+      await eventService.deleteEvent(USER_A, EVENT_1, 'all');
+      expect(clearBatch).toHaveBeenCalledWith(USER_A, [EVENT_1, EVENT_2], txClient);
     });
   });
 });

@@ -4,6 +4,8 @@
 
 ## Danh mục tài liệu
 
+- [Hướng dẫn sử dụng ứng dụng (User Guide)](./user-guide.md) - Quy trình thao tác đủ 5 phân hệ, 2 tình huống trình diễn và cách chuyển sang bản cục bộ.
+- [Hướng dẫn vận hành cục bộ và dữ liệu dự phòng (Operator Guide)](./local-run-guide.md) - Cài đặt từ checkout sạch, CSDL demo `studysync_demo`, bảng trạng thái ban đầu, cơ chế đặt ngày tương đối và script seed/reset.
 - [Từ điển dữ liệu (Data Dictionary)](./data-dictionary.md)
 - [Đặc tả API (API Specification)](./api.md)
 - [Ma trận truy vết yêu cầu (Requirement Traceability Matrix - M3 Mục 9)](./traceability-matrix.md)
