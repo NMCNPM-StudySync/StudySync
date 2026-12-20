@@ -20,12 +20,12 @@
 | **E2E TypeScript Check** | `cd e2e && npm run typecheck` | `tsc --noEmit` (`exit 0`) | **Đạt** |
 | **Backend Integration Test (PostgreSQL 16.16)** | `npm run test:integration -- --pool=threads` (`studysync_test`, 4 migration / 15 bảng) | `2/2` tệp · **58 / 0 / 0** | **Đạt** |
 | **Playwright 2 spec Demo cốt lõi (liên tiếp)** | `playwright test tests/e2e-01-group-meeting.spec.ts tests/e2e-02-missed-session.spec.ts` | `2/2` spec · **2 / 0 / 0** (`30,4s`) | **Đạt** |
-| **Playwright toàn bộ 7 spec (chạy lúc `23:41 UTC+7`)** | `cd e2e && npm test` (`Playwright 1.52.0`, Chrome) | `6/7` spec · **18 / 1 / 0** (`2,3m`) | **1 lỗi locator test khung `23:25–00:24`** *(xem Mục 4.4)* |
+| **Playwright toàn bộ 7 spec (`19/12 23:41` & chạy lại `e2e-06` `20/12 00:35 UTC+7`)** | `cd e2e && npm test` (`Playwright 1.52.0`, Chrome) | Lượt 1: **18 / 1 / 0** (`2,3m`); chạy lại `e2e-06` sáng CN `00:35`: **3 / 2 / 0** | **Lỗi locator test `e2e-06` (không phải lỗi sản phẩm)** *(xem Mục 4.4)* |
 | **Retest `TC-212` (lỗi duy nhất còn `Không đạt` trên Sheets)** | Chrome mobile `390×844` + bản build `5973bf8` + API/PG thật | **1 / 0 / 0** (hiển thị tiếng Việt, không lộ `Failed to fetch`, phục hồi `Thử lại` OK) | **Đạt** *(cần cập nhật Sheets)* |
 | **Retest `#281` (PR `#302` RegisterPage Unicode)** | Chrome `1366×900` + bản build `5973bf8` + API/PG thật | **2 / 0 / 0** (`101` cp bị chặn, `100` cp kèm emoji + khoảng trắng được lưu) | **Đạt** |
 | **Chạy sạch bản cục bộ theo `#288`** | `studysync_demo` mới tạo -> `migrate:up` -> `demo:seed` -> `demo:reset` -> `demo:verify` | **4 / 0 / 0** (khớp `100%` baseline) | **Đạt** |
 | **Đối chiếu tab Test case (Google Sheets / `testcase.csv`)** | `228` ca (`TC-01` đến `TC-228`) | `224` Đạt sẵn + `1` retest Đạt (`TC-212`) = **225/225 trong phạm vi (`100%`)**, `3` Hoãn (`US-16`), `0` Không đạt | **Đạt sau cập nhật `TC-212`** |
-| **Kiểm tra kỹ thuật Staging Live** | Vercel FE (`index-DqK7zCv8.js` khớp byte-for-byte `5973bf8`) + Render BE `/health` `200 OK` | FE khớp `5973bf8`; BE `database: connected`, đủ 6 security headers & CORS | **Chờ xác nhận SHA Render & Kiên nghiệm thu 2 tình huống** |
+| **Kiểm tra kỹ thuật Staging Live & Nghiệm thu PO (Kiên)** | Vercel FE (`index-DqK7zCv8.js` khớp byte-for-byte `5973bf8`) + Render BE `/health` `200 OK` + lượt UAT PO ngày `20/12/2026` | **Tình huống 1 Đạt · Tình huống 2 Đạt · `BR-01–08` Đạt (`15` ảnh Drive)**; FE khớp `5973bf8`, BE `database: connected` | **PO đã nghiệm thu Đạt — chỉ còn chờ Thư H.A. xác nhận SHA Render & chốt D14** |
 
 ---
 
@@ -181,10 +181,15 @@
      - `e2e-05-personal-calendar-import.spec.ts` (`#277`, `TC-217..220`): **4/4 Pass** (`4,3s`, `6,5s`, `6,6s`, `2,7s`)
      - `e2e-06-scheduling-replan.spec.ts` (`#278`, `TC-221..225`): **4/5 Pass** (`E2E-06.1` `2,1s`, `E2E-06.2` `4,0s`, `E2E-06.3b` `3,4s`, `E2E-06.4` Pass; **`E2E-06.3` Fail tại dòng 433**)
      - `e2e-07-auth-session-groups.spec.ts` (`#276`, `TC-226..228`): **3/3 Pass** (`4,9s`, `9,2s`, `743ms`)
-   - **Phân tích nguyên nhân `E2E-06.3` (dòng 433):**
-     - **Bản chất:** Lỗi locator strict mode của kịch bản test khi chạy trong khung giờ `23:25–00:24 UTC+7` — **không phải lỗi sản phẩm**.
-     - **Chi tiết kỹ thuật:** Tại dòng 426, test đặt khung học bù `60` phút bắt đầu cách hiện tại `25` phút (`23:16–00:16` khi chạy lúc `23:41 UTC+7`). Trong khung giờ `23:25–00:24 UTC+7`, khoảng `[now - 25p, now + 35p)` vắt qua mốc `00:00` sang ngày hôm sau nên `WeekGridView` hiển thị đúng 2 mảnh liên tiếp (`↓` cuối ngày trước và `↑` đầu ngày sau) cùng `title="Ôn thi CSDL (23:16-00:16)"`. Locator `.getByTitle(...).filter({ hasNotText: 'Bỏ lỡ' }).press('Enter')` thiếu `.first()` nên Playwright báo `strict mode violation: resolved to 2 elements`. Toàn bộ bước nghiệp vụ trước dòng 433 (báo lỡ, 2 khung bù BR-01, hủy rồi chọn khung bù 2 BR-03, kiểm nhãn `Bỏ lỡ` ở chế độ giờ & buổi `#283`, kiểm `Giờ tự học đã xếp = 1 giờ` không cộng buổi đã lỡ) đều đã Pass.
-     - **Đề xuất chốt với QA/Reviewer:** (A) Chạy lại `e2e-06-scheduling-replan.spec.ts` ngoài khung `23:25–00:24 UTC+7` trên đúng SHA `5973bf8` để ghi nhận `19/19 Pass` mà không đổi SHA ứng viên; hoặc (B) mở PR sửa 1 dòng thêm `.first()` vào `e2e/tests/e2e-06-scheduling-replan.spec.ts:433` và chốt SHA ứng viên mới.
+   - **Phân tích nguyên nhân lỗi locator ở `e2e-06-scheduling-replan.spec.ts` (đều là lỗi kịch bản test, KHÔNG phải lỗi sản phẩm):**
+     1. **`E2E-06.3` (dòng `433` ở lượt `19/12 23:41 UTC+7` và dòng `414` ở lượt chạy lại `20/12 00:35 UTC+7`):**
+        - Khi chạy trong khung `23:25–00:24 UTC+7`, `makeStarted(chosen, 25)` đặt buổi bù `60` phút (`23:16–00:16`) vắt qua nửa đêm; khi chạy trong khung `00:31–01:29 UTC+7`, `makeStarted(slot)` (mặc định `now - 90p` = `23:05–00:05`) đặt buổi cũ vắt qua nửa đêm.
+        - `WeekGridView` hiển thị đúng `2` mảnh liên tiếp (`↓` cuối ngày trước và `↑` đầu ngày sau) cùng thuộc tính `title` và nhãn `Bỏ lỡ`, khiến locator thiếu `.first()` ở dòng `414` và dòng `433` báo `strict mode violation: resolved to 2 elements`.
+     2. **`E2E-06.4` (dòng `521` — Pass ở lượt Thứ Bảy `19/12 23:41`, Fail ở lượt chạy lại Chủ Nhật `20/12 00:35` với `3/5 Pass` trong `43,6s`):**
+        - Kịch bản tạo việc `"Viết báo cáo"` có `dueAt = today + 5 ngày` và xếp buổi học `old` ở `today + 1 ngày`.
+        - Vào **Thứ Bảy** (`19/12`), `old` rơi ở Tuần 51 (`CN 20/12`) còn `dueAt` rơi ở Tuần 52 (`T5 24/12`) nên Tuần 51 chỉ có `1` khối mang tên `"Viết báo cáo"`.
+        - Vào **Chủ Nhật, Thứ Hai hoặc Thứ Ba** (vd. `CN 20/12`), cả `old` (`T2 21/12 07:00–08:30`, `1 khung giờ đã lên lịch`, nhãn `Cần xếp lại`) lẫn thẻ hạn chót việc cần làm (`T6 25/12 17:00`) đều rơi **cùng Tuần 52** và cùng có `title="Viết báo cáo (HH:MM-HH:MM)"`. Do locator `calendarTab.getByTitle(/^Viết báo cáo \(\d{2}:\d{2}\D+\d{2}:\d{2}\)$/)` chưa lọc riêng chip `Giờ học`, `toHaveCount(1)` nhận `2` phần tử dù hành vi `BR-03` trên giao diện & API hoàn toàn đúng (chỉ có đúng `1` khung giờ học chưa bị dời).
+     - **Đề xuất chốt với QA/Reviewer (`#286`):** (A) Giữ nguyên SHA `5973bf8` làm mã phát hành sản phẩm (vì `0` lỗi sản phẩm, 2 spec Demo `E2E-01` & `E2E-02` Pass `2/2`, toàn bộ `E2E-06.4` đã Pass khi tách tuần ở lượt `19/12 23:41`) và ghi nhận giới hạn locator `e2e-06` theo ngày/giờ chạy; hoặc (B) mở PR riêng chỉ sửa locator trong `e2e/tests/e2e-06-scheduling-replan.spec.ts` (thêm `.first()` ở dòng `414`/`433` và bấm lọc `Giờ học` trước dòng `520`) để bộ `e2e-06` Pass `5/5` ở mọi ngày và khung giờ (kể cả Chủ Nhật `20/12` – Thứ Hai `21/12`).
 
 ### 4.5. Chạy lại ca thất bại (`TC-212`), luồng lân cận (`#281`) và tổng hợp ca thủ công `#276–#280`
 
@@ -236,11 +241,14 @@ Test Files  2 passed (2) | Tests  58 passed (58) | Duration  7.13s
   ok 2 tests/e2e-02-missed-session.spec.ts (2.0s)
   2 passed (30.4s)
 
-# 5. Playwright toàn bộ 7 spec (23:41 UTC+7)
+# 5. Playwright toàn bộ 7 spec (Lượt 1: 19/12 23:41 UTC+7) & chạy lại e2e-06 (Lượt 2: 20/12 00:35 UTC+7)
 > npm --prefix e2e test
   18 passed (E2E-01, E2E-02, E2E-03, E2E-04 x4, E2E-05 x4, E2E-06.1/2/3b/4, E2E-07 x3)
-  1 failed: tests/e2e-06-scheduling-replan.spec.ts:433 (strict mode violation: resolved to 2 elements
-            cho khung 23:16-00:16 vắt nửa đêm ↓/↑ khi chạy trong khung 23:25-00:24 UTC+7)
+  1 failed: tests/e2e-06-scheduling-replan.spec.ts:433 (strict mode: 2 phần tử ↓/↑ cho khung 23:16-00:16 vắt nửa đêm)
+> npm --prefix e2e test -- tests/e2e-06-scheduling-replan.spec.ts   # Chạy lại sáng Chủ Nhật 20/12 00:35 UTC+7
+  3 passed (E2E-06.1, E2E-06.2, E2E-06.3b) | 2 failed (43.6s):
+    - E2E-06.3:414 (strict mode: 2 phần tử ↓/↑ cho buổi cũ 23:05-00:05 vắt nửa đêm)
+    - E2E-06.4:521 (toHaveCount(1) nhận 2 vì CN->T3 buổi học T2 21/12 và hạn chót T6 25/12 nằm cùng Tuần 52, chưa lọc chip Giờ học)
 
 # 6. Retest TC-212 & #281 (Chrome + bản build 5973bf8 + API/PG thật)
 [#281-101cp] field error: Họ và tên tối đa 100 ký tự
@@ -268,54 +276,45 @@ demo:verify -> 105 ms | Trạng thái đối chiếu: ĐẠT (khớp 100% bảng
 
 > **Lưu ý về Backend SHA trên Render:** Từ `79fd737` (PR `#301`, bản sửa backend cuối cùng) đến `5973bf8`, mã runtime trong `backend/src/` và `backend/migrations/` **không thay đổi** (`02badd8` thêm script demo cục bộ `backend/scripts/demo-seed*`, `b0f72aa` sửa `e2e/`, `5973bf8` sửa `frontend/`). Tuy vậy, theo yêu cầu kiểm soát SHA ứng viên, Thư H.A. hoặc Hưng cần xác nhận commit Live trên Render Dashboard khớp `5973bf8` (hoặc redeploy nếu Render bỏ qua commit không chạm `backend/`).
 
-### 5.2. Đối chiếu kết quả chạy thử `#258` (PR `#292`, Staging `v0.3`) và phần PO (Kiên) nghiệm thu trên Staging `5973bf8`
+### 5.2. Kết quả nghiệm thu 2 tình huống trên Staging bởi PO (Kiên, `20/12/2026 UTC+7`)
 
-- **Nền tảng đã hoàn thành ở `#258` (PR `#292`, merge tại `dab29de`, Hưng chạy `15–17/12/2026`, Nhi review độc lập và duyệt):**
-  - Đã chuẩn bị đủ 5 tài khoản giả `@studysync-demo.example.com` (mật khẩu mới lưu nội bộ trên Google Drive chung của nhóm), 2 nhóm (`Nhóm Đồ Án 04 – Demo M4` và `Nhóm Đồ Án 04 – Dự phòng M4`), 10 tệp `.ics`/`.csv` chuẩn `CRLF` & `UTF-8 BOM`, 10 ảnh dự phòng (`samples/demo-m4/screenshots/`).
-  - Kết quả chạy thử trên Staging `v0.3`: **Tình huống 1 đạt `6/6` bước** (`138` khung `5/5`, chọn `09:00–10:00` Thứ Tư `23/12`, `0` rò rỉ `BR-02`, phản hồi cập nhật `1/5 -> 2/5`), **Tình huống 2 đạt `5/5` bước** (báo lỡ buổi `15/12 21:15–22:00`, đề xuất 2 khung bù `16/12` và `17/12` tránh lịch cố định `BR-01`, xác nhận khung 2 lưu đúng 1 khung theo `BR-03`), **7/7 ca biên API `E1–E7` đạt** (kể cả `E7` `NO_MAKEUP_SLOT` khi nạp `edge_busy_full_no_makeup.ics` kín `16–19/12`).
-- **Vì sao Kiên cần chạy thêm 1 lượt nghiệm thu PO trên Staging của SHA `5973bf8`:**
-  - Lượt `#258` chạy trên Staging `v0.3` (`FE 227c446` / `BE a7b3a2f`), trước các bản sửa hậu `v0.3` tác động trực tiếp đến giao diện/thông báo của 2 tình huống (`#283` PR `#300` nhãn `Bỏ lỡ` & không cộng giờ buổi lỡ, `#284` PR `#298`/`#301` dọn thông báo, `#285` PR `#295` thông báo mất mạng tiếng Việt, `#281` PR `#302` RegisterPage).
-  - **Chuẩn bị nhanh trước khi Kiên chạy ngày `20/12/2026`:**
-    1. *Tình huống 1:* Dùng `Nhóm Đồ Án 04 – Dự phòng M4` (hoặc tạo đề xuất mới trên nhóm chính) ở Tuần 52 (`21–27/12/2026`), nạp `02_member_a_baoan_backup.ics` nếu cần chạy lại từ đầu.
-    2. *Tình huống 2:* Do buổi dự phòng `16/12 07:00–08:00` của An trên Staging đã chuyển sang `Bỏ lỡ` từ `17/12` và hạn cũ `17:00 19/12` đã qua, trước khi chạy cần tạo 1 việc cần làm mới (hạn sau `20/12`, vd. `24/12/2026`) và chạy `auto-plan` để có 1 buổi `Đã xếp` đã đến giờ bắt đầu sẵn sàng báo lỡ.
-    3. *Lưu ý hiển thị đã chốt từ `#258`:* Sự kiện lịch thi/ca làm thêm nạp từ `.ics`/`.csv` hiển thị nhãn mặc định `"Lớp học"`; trên bản `5973bf8` (sau `#283`), buổi đã lỡ hiển thị rõ nhãn **`Bỏ lỡ`** trên cả 2 chế độ Lịch tuần và không cộng vào `Giờ tự học đã xếp`.
+- **Nền tảng dữ liệu `#258` (PR `#292`, merge tại `dab29de`, Hưng chạy `15–17/12/2026` trên Staging `v0.3`, Nhi duyệt):** 5 tài khoản giả, 2 nhóm mẫu và 10 tệp `.ics`/`.csv` chuẩn `CRLF` & `UTF-8 BOM` làm nguồn tham chiếu.
+- **Lượt nghiệm thu chính thức của PO (Kiên) ngày `20/12/2026 (UTC+7)` trên Staging bản ứng viên `5973bf8`:**
+  - **Đầu vào thực tế:** Dùng **bộ dữ liệu giả thay thế** trong nhóm `Nhóm UAT #286 – Dữ liệu giả thay thế`, gồm `5` tài khoản giả mới và bộ tệp `.ics` của `#258`. Riêng luồng An có thêm `1` ca làm giả `08:00–09:00` ngày `20/12/2026` và `1` việc ôn thi `60` phút, hạn `17:00` ngày `24/12/2026`.
+  - **Môi trường đối chiếu:** Hai tệp build frontend trên Vercel (`index-DqK7zCv8.js` & `index-DJicPs3I.css`) trùng khớp bản QA đã đối chiếu cho `5973bf8`; backend trả `200`, DB `connected` *(SHA backend đang chạy trên Render còn chờ Thư H.A. xác nhận)*.
 
-#### Tình huống 1 — Nhóm 5 bạn chốt giờ họp đồ án trong tuần (Mục 3.3, `#258`)
+#### Tình huống 1 — Nhóm 5 bạn chốt giờ họp đồ án trong tuần (Mục 3.3, `#258`) — **ĐẠT**
 
-- **Đầu vào chuẩn (`#258`):** Nhóm `Nhóm Đồ Án 04 – Demo M4` (hoặc `Nhóm Đồ Án 04 – Dự phòng M4`), 5 tài khoản giả (`Nguyễn Minh Quân` trưởng nhóm; `Trần Bảo An`, `Lê Thanh Bình`, `Phạm Khánh Chi`, `Võ Hoàng Dũng`); tệp `.ics`/`.csv` Tuần 52 (`21–27/12/2026`) trong `samples/demo-m4/scenario1/` (Thành viên A nạp trực tiếp `02_member_a_baoan_live.ics` hoặc `02_member_a_baoan_backup.ics`).
-
-| Hạng mục nghiệm thu Tình huống 1 | Kỳ vọng & BR / Nhãn giao diện đối chiếu | Kết quả thực tế của Kiên trên Staging `5973bf8` | Trạng thái |
+| Hạng mục nghiệm thu Tình huống 1 | Kỳ vọng & BR / Nhãn giao diện đối chiếu | Kết quả thực tế của Kiên trên Staging (`20/12/2026`) | Trạng thái |
 | :--- | :--- | :--- | :---: |
-| 1. Danh sách 5 thành viên (`/groups`) | Đủ `5` thành viên (`1` Trưởng nhóm, `4` Thành viên); không lộ email/lịch cá nhân (`BR-02`). | `[Chờ Kiên ghi nhận]` | `Chờ nghiệm thu` |
-| 2. Thành viên A nạp lịch `.ics`/`.csv` (`/calendar/import` -> `/calendar`) | Nạp thành công `6` sự kiện đúng múi giờ VN (`BR-07`, gồm biên `07:00–08:30`, `20:30–22:00`); kiểm nhãn nút `Nhập lịch`, `Tải lên và nạp thời khóa biểu`. | `[Chờ Kiên ghi nhận]` | `Chờ nghiệm thu` |
-| 3. Tìm giờ họp chung `5/5` (`/groups/:id/meetings`) | Trả ngay khung `5/5 thành viên rảnh` (vd. sáng Thứ Tư `23/12` `07:00–13:30`), `0` chuỗi riêng tư (`Khám nha sĩ`, `Ca làm thêm`, `Khám sức khỏe`, `Học gia sư`, `phỏng vấn kín`) trên DOM & JSON (`BR-02`, `A3`). | `[Chờ Kiên ghi nhận khung giờ 5/5 cụ thể]` | `Chờ nghiệm thu` |
-| 4. Gửi lời mời & thành viên xác nhận | Gửi đề xuất `"Họp đồ án tuần này"` (`1/5 đã xác nhận`); Thành viên A bấm `Chấp nhận` ở thẻ `Lời mời chờ phản hồi` -> hiện trên `/calendar` của An sau reload (`BR-07`). | `[Chờ Kiên ghi nhận]` | `Chờ nghiệm thu` |
-| 5. Đối chiếu phản hồi ở Trưởng nhóm | `Xem phản hồi` cập nhật `2/5` (`Đã xác nhận: 2`, `Chờ phản hồi: 3`, `Trần Bảo An – Đã xác nhận`), không lộ email/lịch riêng (`BR-02`). | `[Chờ Kiên ghi nhận]` | `Chờ nghiệm thu` |
+| 1. Danh sách 5 thành viên (`/groups`) | Đủ `5` thành viên (`1` Trưởng nhóm, `4` Thành viên); không lộ email/lịch cá nhân (`BR-02`). | Nhóm `Nhóm UAT #286 – Dữ liệu giả thay thế` hiển thị đủ `5` thành viên, không lộ email hay tên sự kiện riêng. ([Ảnh](https://drive.google.com/file/d/17v-Q3YfZUuNa7zgCXYsO3o39EgLYdQmC/view?usp=drivesdk)) | **Đạt** |
+| 2. Thành viên A nạp lịch `.ics` (`/calendar/import` -> `/calendar`) | Nạp thành công `6` sự kiện đúng múi giờ VN (`BR-07`). | An nạp thành công đủ `6` sự kiện từ bộ `.ics` của `#258`. ([Ảnh](https://drive.google.com/file/d/13T74-KcAwQvokfFFYPs5yHhY1TzsomSy/view?usp=drivesdk)) | **Đạt** |
+| 3. Tìm giờ họp chung `5/5` (`/groups/:id/meetings`) | Trả ngay khung `5/5 thành viên rảnh`, `0` chuỗi riêng tư trên DOM & API (`BR-02`, `A3`). | Quân tìm được khung **`09:00–10:00` ngày `23/12/2026`** có **`5/5`** người rảnh; không thấy email hay tên sự kiện riêng trên giao diện nhóm và phản hồi API đã kiểm tra. ([Ảnh](https://drive.google.com/file/d/10rhy1CLPegxOiXH_1ucAI3pG9xITxpfG/view?usp=drivesdk)) | **Đạt** |
+| 4. Gửi lời mời & thành viên xác nhận | Gửi `4` lời mời (`1/5 đã xác nhận`); Thành viên A bấm `Chấp nhận` -> buổi họp hiện đúng giờ trên `/calendar` của An (`BR-07`). | Đã gửi `4` lời mời ([Ảnh](https://drive.google.com/file/d/1PnxPxSBClQDhVpkIn7SywsEA9q2EVQ5o/view?usp=drivesdk)); sau khi An chấp nhận, cuộc họp `09:00–10:00 23/12` xuất hiện đúng giờ trên lịch tuần của An ([Ảnh](https://drive.google.com/file/d/1xE1ShKXuEddl80zB9BaSXY5319HAklpI/view?usp=drivesdk)). | **Đạt** |
+| 5. Đối chiếu phản hồi ở Trưởng nhóm | Phản hồi cập nhật `2/5` (`Đã xác nhận: 2`, `Chờ phản hồi: 3`), không lộ email/lịch riêng (`BR-02`). | Màn hình của Quân chuyển từ **`1/5`** lên **`2/5 đã xác nhận`**, còn **`3` người chờ phản hồi**, không lộ thông tin riêng tư. ([Ảnh](https://drive.google.com/file/d/1pQXcSE1OQ4QRUbZ5IoSNiQPvdybD16sW/view?usp=drivesdk)) | **Đạt** |
 
-#### Tình huống 2 — Bạn An lỡ buổi ôn thi và xác nhận khung giờ bù 1 chạm (Mục 3.3, `#258`)
+#### Tình huống 2 — Bạn An lỡ buổi ôn thi và xác nhận khung giờ bù 1 chạm (Mục 3.3, `#258`) — **ĐẠT**
 
-- **Đầu vào chuẩn (`#258`):** Tài khoản `Trần Bảo An` (`demo.m4.an@studysync-demo.example.com`), lịch cố định lớp học/thi/ca làm thêm (`samples/demo-m4/scenario2/an_fixed_schedule.ics`) và 1 buổi `"Ôn thi Cơ sở dữ liệu"` trạng thái `Đã xếp` đã qua giờ bắt đầu.
-
-| Hạng mục nghiệm thu Tình huống 2 | Kỳ vọng & BR / Nhãn giao diện đối chiếu | Kết quả thực tế của Kiên trên Staging `5973bf8` | Trạng thái |
+| Hạng mục nghiệm thu Tình huống 2 | Kỳ vọng & BR / Nhãn giao diện đối chiếu | Kết quả thực tế của Kiên trên Staging (`20/12/2026`) | Trạng thái |
 | :--- | :--- | :--- | :---: |
-| 1. Lịch tuần trước khi báo lỡ (`/calendar`) | Hiển thị đủ sự kiện cố định và buổi `Ôn thi Cơ sở dữ liệu` ở trạng thái `Đã xếp` theo giờ VN (`BR-07`). | `[Chờ Kiên ghi nhận]` | `Chờ nghiệm thu` |
-| 2. Báo lỡ buổi học (`/scheduler`) | Bấm `Báo việc phát sinh` -> `Bỏ lỡ buổi học` -> chọn buổi đã đến giờ -> `Ghi nhận bỏ lỡ và xem khung bù`. Chỉ liệt kê buổi đã bắt đầu. | `[Chờ Kiên ghi nhận]` | `Chờ nghiệm thu` |
-| 3. Xem trước giờ bù & `BR-01` / `BR-03` | Modal `Xem trước thay đổi` gắn nhãn `Buổi đã lỡ` (gạch ngang); đề xuất tối đa `2` khung bù ở 2 ngày khác nhau không đè lịch cố định (`BR-01`); lịch tuần chưa đổi trước khi bấm xác nhận (`BR-03`). | `[Chờ Kiên ghi nhận 2 khung giờ đề xuất]` | `Chờ nghiệm thu` |
-| 4. Xác nhận 1 chạm (`A3`) & kiểm lịch sau xác nhận | `Khung giờ bù 1` chọn sẵn (1 chạm bấm `Chấp nhận thay đổi`; chọn khung 2 là 2 chạm). Trên `/calendar`: lưu đúng 1 khung bù, buổi cũ có nhãn **`Bỏ lỡ`** trên cả chế độ giờ & buổi và **không cộng vào `Giờ tự học đã xếp` / `/stats`** (`#283`). | `[Chờ Kiên ghi nhận lịch sau xác nhận]` | `Chờ nghiệm thu` |
+| 1. Lịch tuần trước khi báo lỡ (`/calendar`) | Hiển thị đủ lịch cố định (gồm ca làm giả `08:00–09:00 20/12`) và buổi ôn thi `07:00–08:00 20/12` ở trạng thái `Đã xếp`. | Buổi ôn thi `60` phút (`07:00–08:00 20/12`, hạn `17:00 24/12`) đã xếp đúng trên lịch tuần. ([Ảnh](https://drive.google.com/file/d/1K7Zuh2GRrW2NyErClIJK0BFhwc0foTIV/view?usp=drivesdk)) | **Đạt** |
+| 2. Báo lỡ & xem trước 2 khung bù (`/scheduler`) | Báo lỡ buổi đã đến giờ; đề xuất `2` khung bù tránh lịch cố định (`BR-01`); lịch tuần chưa đổi trước khi xác nhận (`BR-03`). | Lúc **`07:09`**, An báo lỡ buổi **`07:00–08:00` ngày `20/12`**. Hệ thống đề xuất **`09:00–10:00` ngày `20/12`** và **`07:00–08:00` ngày `21/12`**, cả hai đều tránh ca làm `08:00–09:00 20/12` và toàn bộ lịch cố định; lịch tuần chưa có khung bù ở bước xem trước. ([Ảnh](https://drive.google.com/file/d/15saF8PKn7HtNcpgIF9fiGtO7d4Vxf0vx/view?usp=drivesdk)) | **Đạt** |
+| 3. Xác nhận 1 chạm (`A3`) & lịch sau xác nhận | `1` chạm bấm `Chấp nhận thay đổi` lưu đúng khung đầu; buổi cũ hiện **`Bỏ lỡ`** trên cả 2 chế độ lịch và không cộng vào `Giờ tự học đã xếp` / `/stats` (`#283`). | Một lần bấm **`Chấp nhận thay đổi`** lưu đúng khung đầu tiên (`09:00–10:00 20/12`). Buổi cũ hiện **`Bỏ lỡ`** ở cả hai chế độ lịch ([Theo giờ](https://drive.google.com/file/d/1mPeQagVES7f3UXc85xO8m51eTE97kCDD/view?usp=drivesdk) · [Theo buổi](https://drive.google.com/file/d/1n8QL-f2U4-MS5MdkmckQNVQ8VdO7j9O3/view?usp=drivesdk)). Lịch tính **`1 giờ tự học đã xếp`**. Thống kê ngày `20/12` ghi **`60 phút dự kiến, 0 phút thực tế`** ([Ảnh](https://drive.google.com/file/d/14B9vTcmiym7NlmD__o3r7dVUA7CEDqFR/view?usp=drivesdk)). | **Đạt** |
 
-#### Đối chiếu `BR-01` – `BR-08` và nhãn giao diện với tài liệu (`docs/user-guide.md`)
+#### Đối chiếu `BR-01` – `BR-08`, nhãn giao diện và bộ 15 ảnh bằng chứng PO (`20/12/2026`)
 
-| Mã BR | Tóm tắt quy định | Phủ kiểm thử kỹ thuật trên `5973bf8` | Trạng thái kỹ thuật | Xác nhận PO trên Staging |
-| :---: | :--- | :--- | :---: | :---: |
-| **BR-01** | Không xếp đè lịch cố định; nối tiếp hợp lệ; trùng sự kiện cố định cảnh báo `FIXED_EVENT_OVERLAP` | Unit (`scheduler-engine`, `interval`), RTL, `API-IT-01/02/03/07`, `E2E-02`, `E2E-05.1/05.2`, `E2E-06.1/06.3/06.4` | **Đạt** | `[Chờ Kiên]` |
-| **BR-02** | Bảo mật lịch cá nhân trong nhóm (chỉ bận/rảnh + `displayName`), chặn ở API & DOM | Unit (`meeting`), RTL (`TC-106`), `API-IT-04/05/08` (`TC-63`), `E2E-01`, `E2E-04.3` (canary), `E2E-07.2` | **Đạt** | `[Chờ Kiên]` |
-| **BR-03** | Đề xuất xếp lịch / giờ bù / tái xếp chỉ áp dụng sau xác nhận; chống lưu trùng / đề xuất cũ | Unit, RTL (`ReplanFlow`), `API-IT-01/02/03`, `tv4-core` (`TC-64/65`), `E2E-02`, `E2E-06.2/06.3/06.4` | **Đạt** | `[Chờ Kiên]` |
-| **BR-04** | Bắt buộc hạn chót cho việc cần làm & thẻ Kanban; việc mặc định `60p`, thẻ Kanban không có thời lượng; quá hạn báo `DEADLINE_PASSED` | Unit (`tv2-tasks`, `kanban.entity`), RTL, `API-IT-02/06`, `E2E-05.1`, Staging `TC-199` | **Đạt** | `[Chờ Kiên]` |
-| **BR-05** | Giới hạn tệp nạp `5 MB` (`5.242.880` byte); vượt 1 byte chặn UI và trả `413 FILE_TOO_LARGE` | Unit (`tv2-parsers`, `csv-parser`), RTL (`ImportCalendarPage`), `API-IT-07`, `tv4-core` (`TC-81`), `E2E-05.3` | **Đạt** | `[Chờ Kiên]` |
-| **BR-06** | Từ chối nguyên tử tệp lỗi (`0` bản ghi lưu), trả `422 FILE_INVALID` kèm tối đa `20` lỗi đầu | Unit, `tv2-api-integration`, `API-IT-07`, `tv4-core` (`TC-13`), `E2E-05.3`, Staging `#258` (`E4`) | **Đạt** | `[Chờ Kiên]` |
-| **BR-07** | Nhập/hiển thị UTC+7 (`Asia/Ho_Chi_Minh`), lưu UTC `timestamptz`, API ISO `...Z` (`.000Z`), không đổi theo `TZ` server | `server-timezone.test.ts` (`TC-37`), `vietnam-time.test.ts`, `CalendarPage` (`TC-30/31`), `API-IT-01/09`, `E2E-05.4`, Staging `TC-214` | **Đạt** | `[Chờ Kiên]` |
-| **BR-08** | Chuẩn hóa NFC, trim, đếm Unicode code point: `1–100` (tên nhóm, tên hiển thị), `1–200` (sự kiện, việc, họp, thẻ Kanban), `CHECK` CSDL 6 bảng, cắt hiển thị `...` | `validation.test.ts`, `RegisterPage.test.tsx` (`#281`), `Br08FormsAndTruncation.test.tsx`, `API-IT-08/09` (`TC-41/50/53`), `E2E-05.1`, `E2E-07.2`, Staging `TC-56/198`, Retest `#281` | **Đạt** | `[Chờ Kiên]` |
+| Mã BR | Tóm tắt quy định | Phủ kiểm thử kỹ thuật trên `5973bf8` | Trạng thái kỹ thuật | Nghiệm thu PO trên Staging (`20/12/2026`) |
+| :---: | :--- | :--- | :---: | :--- |
+| **BR-01** | Không xếp đè lịch cố định; nối tiếp hợp lệ; trùng sự kiện cố định cảnh báo `FIXED_EVENT_OVERLAP` | Unit (`scheduler-engine`, `interval`), RTL, `API-IT-01/02/03/07`, `E2E-02`, `E2E-05.1/05.2`, `E2E-06.1/06.3/06.4` | **Đạt** | **Đạt** (2 khung bù tránh ca làm `08:00–09:00 20/12` và lịch cố định) |
+| **BR-02** | Bảo mật lịch cá nhân trong nhóm (chỉ bận/rảnh + `displayName`), chặn ở API & DOM | Unit (`meeting`), RTL (`TC-106`), `API-IT-04/05/08` (`TC-63`), `E2E-01`, `E2E-04.3` (canary), `E2E-07.2` | **Đạt** | **Đạt** (không lộ email/tên sự kiện riêng trên UI nhóm & API) |
+| **BR-03** | Đề xuất xếp lịch / giờ bù / tái xếp chỉ áp dụng sau xác nhận; chống lưu trùng / đề xuất cũ | Unit, RTL (`ReplanFlow`), `API-IT-01/02/03`, `tv4-core` (`TC-64/65`), `E2E-02`, `E2E-06.2/06.3/06.4` | **Đạt** | **Đạt** (lịch tuần chưa có khung bù ở bước xem trước; chỉ lưu sau bấm `Chấp nhận thay đổi`) |
+| **BR-04** | Bắt buộc hạn chót cho việc cần làm & thẻ Kanban; việc mặc định `60p`, thẻ Kanban không có thời lượng; quá hạn báo `DEADLINE_PASSED` | Unit (`tv2-tasks`, `kanban.entity`), RTL, `API-IT-02/06`, `E2E-05.1`, Staging `TC-199` | **Đạt** | **Đạt** (chặn việc thiếu hạn chót và mặc định `60` phút) |
+| **BR-05** | Giới hạn tệp nạp `5 MB` (`5.242.880` byte); vượt 1 byte chặn UI và trả `413 FILE_TOO_LARGE` | Unit (`tv2-parsers`, `csv-parser`), RTL (`ImportCalendarPage`), `API-IT-07`, `tv4-core` (`TC-81`), `E2E-05.3` | **Đạt** | **Đạt** (trả `413 FILE_TOO_LARGE`, [Ảnh](https://drive.google.com/file/d/1j2kUVUcc8ZwY-SyxDN84AIwXf0k3VzdD/view?usp=drivesdk)) |
+| **BR-06** | Từ chối nguyên tử tệp lỗi (`0` bản ghi lưu), trả `422 FILE_INVALID` kèm tối đa `20` lỗi đầu | Unit, `tv2-api-integration`, `API-IT-07`, `tv4-core` (`TC-13`), `E2E-05.3`, Staging `#258` (`E4`) | **Đạt** | **Đạt** (trả `422 FILE_INVALID` và giữ nguyên `4` sự kiện đã có, [Ảnh](https://drive.google.com/file/d/1h-6hWn0XkMw6tbQLxz7vofYricpbaRnr/view?usp=drivesdk)) |
+| **BR-07** | Nhập/hiển thị UTC+7 (`Asia/Ho_Chi_Minh`), lưu UTC `timestamptz`, API ISO `...Z` (`.000Z`), không đổi theo `TZ` server | `server-timezone.test.ts` (`TC-37`), `vietnam-time.test.ts`, `CalendarPage` (`TC-30/31`), `API-IT-01/09`, `E2E-05.4`, Staging `TC-214` | **Đạt** | **Đạt** (mọi mốc giờ 2 tình huống hiển thị đúng UTC+7) |
+| **BR-08** | Chuẩn hóa NFC, trim, đếm Unicode code point: `1–100` (tên nhóm, tên hiển thị), `1–200` (sự kiện, việc, họp, thẻ Kanban), `CHECK` CSDL 6 bảng, cắt hiển thị `...` | `validation.test.ts`, `RegisterPage.test.tsx` (`#281`), `Br08FormsAndTruncation.test.tsx`, `API-IT-08/09` (`TC-41/50/53`), `E2E-05.1`, `E2E-07.2`, Staging `TC-56/198`, Retest `#281` | **Đạt** | **Đạt** (chặn tên nhóm `101` cp & tên việc `201` cp Unicode tại trường nhập: [Ảnh nhóm](https://drive.google.com/file/d/1KwZNxMhLpREEbsJtmHtG2OUsCmMpi3nY/view?usp=drivesdk) · [Ảnh việc](https://drive.google.com/file/d/1aQnIQJ-0926p0M1vYIETYGa9sr2MrrKg/view?usp=drivesdk)) |
 
+- **Thư mục chứa trọn bộ 15 ảnh bằng chứng PO trên Google Drive:** [Báo cáo kiểm thử → images](https://drive.google.com/drive/folders/1lcMfqhan6X28qwW0HYTCK5N8A7BTfeER)
 - **Nhãn giao diện đã đối chiếu khớp mã nguồn `5973bf8` và `docs/user-guide.md`:** `Lịch`, `Nhóm`, `Xếp lịch`, `Giờ chung`, `Kanban`, `Thống kê`, `Nhập lịch`, `Tải lên và nạp thời khóa biểu`, `Tìm giờ họp`, `Gửi lời mời họp`, `Xác nhận gửi lời mời`, `Lời mời chờ phản hồi`, `Xem phản hồi`, `Báo việc phát sinh`, `Bỏ lỡ buổi học`, `Ghi nhận bỏ lỡ và xem khung bù`, `Xem trước thay đổi`, `Hủy bỏ`, `Chấp nhận thay đổi`, `Bỏ lỡ`, `Đánh dấu đã học`, `Tạo thẻ`, `Người thực hiện`, `Thử lại`.
 
 ---
@@ -375,7 +374,7 @@ Thực hiện ngày `19/12/2026 23:44 UTC+7` trên CSDL PostgreSQL `16.16` mới
 | **Bản dựng Frontend (Vercel)** | `https://studysync-frontend-zeta.vercel.app` · Bundle `assets/index-DqK7zCv8.js` (`686,70 kB`) & `assets/index-DJicPs3I.css` (`56,87 kB`) — khớp `5973bf8` |
 | **Bản dựng Backend (Render)** | `https://studysync-backend-staging.onrender.com` · `/health` `HTTP 200 OK`, `database: connected` *(chờ xác nhận SHA Render Dashboard)* |
 | **Migration CSDL** | `4` tệp migration, `15` bảng ứng dụng (`users`, `groups`, `group_members`, `invitation_links`, `recurring_rules`, `imported_files`, `fixed_events`, `tasks`, `schedule_proposals`, `study_slots`, `meeting_proposals`, `meeting_invitations`, `reminders`, `kanban_cards`, `notifications`) — không có migration mới sau `v0.3.0` |
-| **Tổng hợp kết quả kiểm thử** | Backend Unit `814/814`, Frontend UI `487/487`, Integration PG `58/58`, Playwright Demo cốt lõi `2/2`, Playwright toàn bộ `18/19` *(lỗi 1 locator `E2E-06.3` khung `23:25–00:24`, không phải lỗi sản phẩm)*, Retest `TC-212` Đạt, Retest `#281` Đạt, Google Sheets `225/225` trong phạm vi Đạt sau cập nhật `TC-212`, `0` lỗi Blocker/High/Normal/Low đang mở |
+| **Tổng hợp kết quả kiểm thử** | Backend Unit `814/814`, Frontend UI `487/487`, Integration PG `58/58`, Playwright Demo cốt lõi `2/2`, Playwright toàn bộ `18/19` *(lượt 1 Thứ Bảy `23:41`; chạy lại `e2e-06` sáng CN `00:35`: `3/5` — cả `E2E-06.3` và `E2E-06.4` đều do locator test theo ngày/giờ chạy, không phải lỗi sản phẩm)*, Retest `TC-212` Đạt, Retest `#281` Đạt, Google Sheets `225/225` trong phạm vi Đạt sau cập nhật `TC-212`, `0` lỗi Blocker/High/Normal/Low đang mở |
 | **Issue đã sửa từ sau `v0.3.0`** | `#281` (PR `#302`), `#282` (PR `#299`), `#283` (PR `#300`), `#284` (PR `#298`, `#301`), `#285` (PR `#295`), `#304` (PR `#305`) |
 | **Hướng dẫn người dùng** | [`docs/user-guide.md`](../user-guide.md) |
 | **Hướng dẫn vận hành & bản chạy cục bộ** | [`docs/local-run-guide.md`](../local-run-guide.md) · [`docs/deployment.md`](../deployment.md) |
@@ -394,6 +393,6 @@ Thực hiện ngày `19/12/2026 23:44 UTC+7` trên CSDL PostgreSQL `16.16` mới
 
 | Vai trò | Thành viên | Hạng mục xác nhận | Trạng thái & Ngày duyệt |
 | :--- | :--- | :--- | :--- |
-| **QA / Tester** | Đỗ Quỳnh Anh Thư (`Thư Q.A.`) | Kết quả kỹ thuật 33/33 US, NFR A–E, CI/Integration/E2E, retest `TC-212` & `#281`, kiểm toán `#288` trên SHA `5973bf8` | Hoàn tất kỹ thuật `19/12/2026` *(chờ quyết định xử lý locator `E2E-06.3` & cập nhật `TC-212` lên Sheets)* |
-| **Product Owner** | Nguyễn Đình Trung Kiên (`Kiên`) | Nghiệm thu trọn vẹn 2 tình huống trên Staging `5973bf8` với 5 tài khoản giả & dữ liệu `#258`, kiểm `BR-01–08` và nhãn giao diện | `[Chờ Kiên xác nhận trước 20/12/2026 21:00]` |
+| **QA / Tester** | Đỗ Quỳnh Anh Thư (`Thư Q.A.`) | Kết quả kỹ thuật 33/33 US, NFR A–E, CI/Integration/E2E, retest `TC-212` & `#281`, kiểm toán `#288` trên SHA `5973bf8` | Hoàn tất kỹ thuật `19–20/12/2026` *(chờ chốt Phương án A/B cho locator `e2e-06`)* |
+| **Product Owner** | Nguyễn Đình Trung Kiên (`Kiên`) | Nghiệm thu trọn vẹn 2 tình huống trên Staging `5973bf8` với 5 tài khoản giả & dữ liệu `#258`, kiểm `BR-01–08` và nhãn giao diện | **Đã nghiệm thu Đạt ngày `20/12/2026`** *(Tình huống 1 Đạt, Tình huống 2 Đạt, `BR-01–08` Đạt, `15` ảnh bằng chứng trên Drive; chờ Thư H.A. xác nhận SHA Backend Render)* |
 | **Reviewer / DevOps** | Lê Huỳnh Anh Thư (`Thư H.A.`, `@lehuynhanhhthu`) | Review báo cáo & bằng chứng, xác nhận SHA Render Backend khớp `5973bf8`, phê duyệt PR và chốt đóng băng code D14 | `[Chờ Thư H.A. duyệt trước 21/12/2026 12:00]` |
