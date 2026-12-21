@@ -137,15 +137,15 @@ Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ �
 
 | Hạng mục | Liên kết |
 | :--- | :--- |
-| URL người dùng | [ĐIỀN] |
-| Hướng dẫn sử dụng (#288) | [ĐIỀN] |
+| URL người dùng | FE `https://study-sync-phi-dusky.vercel.app`; API `https://studysync-backend-prod.onrender.com/api` |
+| Hướng dẫn sử dụng (#288) | [user-guide.md](../user-guide.md), [local-run-guide.md](../local-run-guide.md) (PR #303 đã merge) |
 | Release ổn định (trỏ đúng SHA) | [ĐIỀN] |
 | Ghi chú thay đổi từ v0.3 | [release-notes.md](./release-notes.md) |
 | CI / E2E / UAT | [regression-round-3.md](../testing/regression-round-3.md) |
 | Sơ đồ FE–API–DB | [deployment.md](../deployment.md), [architecture.md](../architecture.md) |
-| Vận hành, theo dõi health/log | [ĐIỀN] |
+| Vận hành, theo dõi health/log | Health: `https://studysync-backend-prod.onrender.com/health` (kỳ vọng 200, `database: connected`). Log BE: Render → service `studysync-backend-prod` → Logs; log FE: Vercel → project `studysync-frontend-prod` → Deployments/Logs; CSDL: Supabase `studysync-prod` |
 | Backup / restore | Mục 3, 4 của biên bản này |
-| Người liên hệ & quyền dự phòng | [ĐIỀN] |
+| Người liên hệ & quyền dự phòng | Thư H.A. (chủ production, DevOps). Quyền dự phòng cho Hưng: [ĐIỀN: chờ mời vào Render/Vercel/Supabase] |
 
 - Bản đóng băng v0.3 giữ ở tag `v0.3.0`, không di chuyển.
 - Bí mật chỉ cấp qua kênh quản lý quyền của dịch vụ, không đưa vào repo.
