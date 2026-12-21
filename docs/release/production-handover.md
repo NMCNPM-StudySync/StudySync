@@ -70,7 +70,7 @@ Thứ tự: migration đã review → BE → FE.
 
 Đối chiếu sau triển khai:
 
-- [x] SHA từng deploy (`63e5498`) hiển thị trên Render. SHA nghiệm thu `5973bf8`, SHA deploy `63e5498` (Kiên chốt trên PR; diff chỉ gồm `docs/testing/integration-tests.md` và `docs/testing/regression-round-3.md`). Cả hai nền tảng cần đối chiếu lại bằng ảnh dashboard: [ĐIỀN: link/ảnh Render và Vercel]
+- [x] SHA từng deploy (`63e5498`) hiển thị trên Render. SHA nghiệm thu `5973bf8`, SHA deploy `63e5498` (Kiên chốt trên PR; diff chỉ gồm `docs/testing/integration-tests.md` và `docs/testing/regression-round-3.md`). Render: dashboard 22:35 ngày 21/12/2026 hiển thị `63e5498` ở trạng thái Live (ảnh chụp màn hình). Vercel: [ĐIỀN: link/ảnh deploy production của FE]
 - [x] CORS origin khớp đúng 1 origin FE chính thức: preflight từ `https://study-sync-phi-dusky.vercel.app` được phép; origin lạ không nhận header allow-origin (kiểm bằng `curl` 21/12/2026 ~15:47)
 - [x] BE kết nối DB production (`/health` báo `database: connected`, 15:47)
 - [x] HTTPS hợp lệ cho FE và API (cả hai URL dùng HTTPS)
@@ -130,7 +130,7 @@ Lượt smoke đã có: chạy bằng **script gọi API production** (không ph
 
 - Vercel (Git integration) tự deploy lại FE production mỗi khi `main` có thay đổi trong `frontend/`. Để bản bàn giao đứng yên tại SHA đã nghiệm thu, cần ngắt kết nối Git của project `studysync-frontend-prod` hoặc đặt Ignored Build Step: [ĐIỀN: đã xử lý / chưa].
 - Vercel: lúc 16:25 (21/12/2026) Thư H.A. đã ngắt kết nối GitHub (`NMCNPM-StudySync`) ở cấp team (thông báo "disconnected"), nên push lên `main` không còn tự deploy FE production. Muốn deploy lại phải làm thủ công. Cần xác nhận thêm ở Settings → Git của project.
-- Render: [ĐIỀN: xác nhận Auto-Deploy đã đặt Off].
+- Render: đã xác nhận trên dashboard lúc 22:35 (21/12/2026): service `studysync-backend-prod` → Settings → Deploy → **Auto-Deploy = Off**. Cùng trang cho thấy repo `NMCNPM-StudySync/StudySync`, nhánh `main`, commit `63e5498`, trạng thái Live (ảnh chụp màn hình).
 - Lần deploy BE đầu tiên lỗi do `JWT_SECRET` < 32 ký tự (ứng dụng chủ động từ chối khởi động, không có dữ liệu bị ảnh hưởng). Đã sửa bằng chuỗi 32 ký tự.
 - Mật khẩu CSDL production và `JWT_SECRET` từng hiển thị ngoài kênh quản lý quyền khi cấu hình. **Đã xử lý ngày 21/12/2026 (khoảng 21:50–21:58):** Thư H.A. đặt lại mật khẩu CSDL trên Supabase, cập nhật `DATABASE_URL` và `JWT_SECRET` mới trên Render. `/health` lúc 21:58 trả 200 `status: ok`, `database: connected`. Mật khẩu mới không ghi vào tài liệu hay repo. Đăng nhập lại qua giao diện: [ĐIỀN: kết quả smoke giao diện].
 
