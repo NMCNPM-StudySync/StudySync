@@ -14,7 +14,8 @@
 | :--- | :--- |
 | URL FE chính thức (HTTPS) | [ĐIỀN] |
 | URL API mà FE thực gọi | [ĐIỀN] |
-| SHA / tag phát hành | [ĐIỀN] (ứng viên từ #286: `5973bf8`) |
+| SHA / tag phát hành | [ĐIỀN] (ứng viên từ #286: `5973bf8`; `main` hiện ở `63e5498`, chỉ thêm tài liệu) |
+| Bản đóng băng cũ | `v0.3.0` → `a7b3a2f` (15/12/2026) |
 | Thời điểm cutover (UTC+7) | [ĐIỀN] |
 | Kết luận smoke production | [ĐIỀN: Đạt / Không đạt] |
 | Kết luận restore | [ĐIỀN: Đạt / Không đạt] |
@@ -22,11 +23,13 @@
 
 ## 2. Danh mục môi trường production (theo #256)
 
+> Theo `docs/deployment.md`, repo hiện chỉ ghi nhận môi trường **staging**. Chưa thấy tài liệu nào xác nhận production riêng, nên cần tạo hoặc xác nhận hạ tầng production tách biệt (FE, BE, CSDL) bằng hạ tầng nhóm đã duyệt trước khi cutover.
+
 | Thành phần | Nền tảng | Định danh (đã ẩn nhạy cảm) | Chủ sở hữu | Nơi quản lý cấu hình |
 | :--- | :--- | :--- | :--- | :--- |
-| Frontend | [ĐIỀN] | [ĐIỀN] | Thư H.A. | [ĐIỀN] |
-| Backend | [ĐIỀN] | [ĐIỀN] | Thư H.A. | [ĐIỀN] |
-| CSDL | [ĐIỀN] | `[project-ref]` ẩn; khu vực [ĐIỀN] | Thư H.A. | [ĐIỀN] |
+| Frontend | Vercel (Hobby) – hiện chỉ thấy staging `https://studysync-frontend-zeta.vercel.app` | [ĐIỀN project production] | Thư H.A. | Vercel Dashboard |
+| Backend | Render (Free) – hiện chỉ thấy staging `https://studysync-backend-staging.onrender.com` | [ĐIỀN service production] | Thư H.A. | Render Dashboard |
+| CSDL | Supabase (Free), Singapore – staging đang dùng chung cả nhóm | `[project-ref]` ẩn; [ĐIỀN project production tách riêng] | Thư H.A. | Supabase Dashboard |
 
 - Production tách khỏi dữ liệu staging và tách khỏi lệnh reset test: [ĐIỀN: xác nhận + cách tách].
 - Trạng thái migration hiện tại: [ĐIỀN: phiên bản mới nhất đã áp dụng].
