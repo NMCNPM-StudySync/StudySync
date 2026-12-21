@@ -70,7 +70,7 @@ Thứ tự: migration đã review → BE → FE.
 
 Đối chiếu sau triển khai:
 
-- [x] SHA từng deploy (`63e5498`) hiển thị trên Render. SHA nghiệm thu `5973bf8`, SHA deploy `63e5498` (Kiên chốt trên PR; diff chỉ gồm `docs/testing/integration-tests.md` và `docs/testing/regression-round-3.md`). Render: dashboard 22:35 ngày 21/12/2026 hiển thị `63e5498` ở trạng thái Live (ảnh chụp màn hình). Vercel: [ĐIỀN: link/ảnh deploy production của FE]
+- [x] SHA từng deploy (`63e5498`) hiển thị trên Render. SHA nghiệm thu `5973bf8`, SHA deploy `63e5498` (Kiên chốt trên PR; diff chỉ gồm `docs/testing/integration-tests.md` và `docs/testing/regression-round-3.md`). Render: dashboard 22:35 ngày 21/12/2026 hiển thị `63e5498` ở trạng thái Live (ảnh chụp màn hình). Vercel: dashboard 22:40 ngày 21/12/2026, project `study-sync` → Deployments: một deploy **Production** duy nhất, commit `63e5498`, nhánh `main`, trạng thái Ready, tạo khoảng 15:40 (ảnh chụp màn hình); các deploy còn lại đều là Preview của nhánh `docs/287-bien-ban-production`, không phải production. FE và BE cùng chạy `63e5498`
 - [x] CORS origin khớp đúng 1 origin FE chính thức: preflight từ `https://study-sync-phi-dusky.vercel.app` được phép; origin lạ không nhận header allow-origin (kiểm bằng `curl` 21/12/2026 ~15:47)
 - [x] BE kết nối DB production (`/health` báo `database: connected`, 15:47)
 - [x] HTTPS hợp lệ cho FE và API (cả hai URL dùng HTTPS)
