@@ -45,6 +45,7 @@
 | Phiên bản FE/BE đang phục vụ trước cutover | [ĐIỀN] |
 | Phiên bản schema trước cutover | [ĐIỀN] |
 | Thời điểm sao lưu (UTC+7) | 21/12/2026 15:52:02–15:52:05 (lần 1, CSDL trống, chỉ có `pgmigrations` 2 dòng). Sau đó: 15:59:17–15:59:19 (lần 2, có dữ liệu smoke: 3 users, 2 groups, 1 task...; 4 migration) và 16:08:28–16:08:29 (lần 3, bản bàn giao sau dọn dẹp, DB trống + `pgmigrations` 4 dòng) |
+| Lệnh sao lưu / khôi phục | [backup-restore-runbook.md](./backup-restore-runbook.md) (script ở `docs/release/ops/`) |
 | Nơi lưu bản sao lưu (hạn chế quyền) | Thư mục cục bộ ngoài repo trên máy Thư H.A. (`StudySync-backups/prod-20261221-1552`, `prod-20261221-1559`, `prod-final-20261221-1608`), kèm `manifest.json` (số bản ghi, SHA-256 từng bảng, danh sách migration). Hình thức: sao lưu logic NDJSON qua giao dịch chỉ đọc; gói Supabase Free không có backup tải về và máy chưa có `pg_dump` |
 | Người có thể phục hồi | [ĐIỀN] |
 
