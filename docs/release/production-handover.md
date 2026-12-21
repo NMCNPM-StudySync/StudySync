@@ -111,12 +111,17 @@ Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ �
 
 **Quay về bản tương thích:**
 
-1. FE: redeploy bản trước đó ([ĐIỀN: bản/SHA] qua [ĐIỀN: cách làm trên nền tảng]).
-2. BE: redeploy bản trước đó ([ĐIỀN]).
+1. FE: trên Vercel, project `studysync-frontend-prod` → Deployments → chọn bản Production trước đó → Promote/Instant Rollback. Hiện production mới có một bản FE (SHA `63e5498`), nên chưa có bản cũ hơn để quay về; nếu cần, redeploy lại đúng SHA đã nghiệm thu. Chưa thử trên nền tảng thật (tránh làm hỏng production).
+2. BE: trên Render, service `studysync-backend-prod` → Events/Deploys → bản Live trước đó → Rollback (hoặc Manual Deploy đúng SHA đã nghiệm thu). Chưa thử trên nền tảng thật vì lý do trên.
 3. Migration (chỉ đi chiều thuận trên CSDL dùng chung, `migrate:down` bị chặn bởi `safe-migrate.mjs`):
-   - Chưa có dữ liệu mới ghi vào cấu trúc mới: [ĐIỀN: cách xử lý].
-   - Đã có dữ liệu mới: khôi phục từ bản sao lưu mục 3 hoặc viết migration sửa theo chiều thuận: [ĐIỀN].
-4. Thử quy trình quay lui trên môi trường cô lập: kết quả [ĐIỀN], đường dẫn [ĐIỀN], người quyết định [ĐIỀN].
+   - Chưa có dữ liệu mới ghi vào cấu trúc mới: chỉ dùng được khi thật sự cần, và phải làm từ máy có quyền, sau khi sao lưu: `migrate:down` bị chặn trên host cloud, nên cách an toàn là khôi phục từ bản sao lưu (dòng dưới). `migrate:down` chỉ dùng để thử trên PostgreSQL localhost.
+   - Đã có dữ liệu mới: khôi phục từ bản sao lưu mục 3 vào CSDL mới (chạy migration của repo đến đúng phiên bản cũ, nạp NDJSON, trỏ `DATABASE_URL` của BE sang CSDL đó) hoặc viết migration sửa theo chiều thuận. Dữ liệu ghi sau thời điểm sao lưu sẽ mất; phải chốt với Nhi/Kiên trước.
+4. Thử quy trình quay lui trên môi trường cô lập (PostgreSQL cục bộ cổng 54329, DB `rb_test`/`rb_restore`, 21/12/2026 16:12–16:16): **Đạt**.
+   - Dựng trạng thái trước cutover (3 migration, 1 user), sao lưu logic, cutover `migrate:up` (4 migration), ghi dữ liệu mới (user có `token_version`/`phone`, 1 notification).
+   - Chặn: `migrate:down` với host không phải localhost bị `safe-migrate.mjs` từ chối (kiểm bằng host giả, không kết nối).
+   - Quay lui cách 1 (`migrate:down` trên localhost, 16:16:10): schema về `1796486731791`, cột `token_version`/`phone` biến mất, 2 user vẫn còn.
+   - Quay lui cách 2 (khôi phục từ bản sao lưu trước cutover vào DB mới, 16:16:12–16:16:22): schema `1796486731791`, số bản ghi khớp manifest (users 1/1), `ok = true`.
+   - Đường dẫn bằng chứng: kết quả lệnh chạy trong phiên làm việc, bản sao lưu thử `StudySync-backups` không áp dụng (dữ liệu thử xóa sau khi chạy). Người quyết định quay lui trên production: Thư H.A. cùng Kiên/Nhi.
 
 **Rủi ro đã biết:**
 
