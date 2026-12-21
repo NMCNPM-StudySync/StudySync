@@ -149,7 +149,7 @@ Lượt smoke đã có: chạy bằng **script gọi API production** (không ph
 | Sơ đồ FE–API–DB | [deployment.md](../deployment.md), [architecture.md](../architecture.md) |
 | Vận hành, theo dõi health/log | Health: `https://studysync-backend-prod.onrender.com/health` (kỳ vọng 200, `database: connected`). Log BE: Render → service `studysync-backend-prod` → Logs; log FE: Vercel → project `study-sync` → Deployments/Logs; CSDL: Supabase `studysync-prod` |
 | Backup / restore | Mục 3, 4 của biên bản này |
-| Người liên hệ & quyền dự phòng | Thư H.A. (chủ production, DevOps). Quyền dự phòng cho Hưng: [ĐIỀN: chờ mời vào Render/Vercel/Supabase] |
+| Người liên hệ & quyền dự phòng | Thư H.A. (chủ production, DevOps). Quyền dự phòng cho Hưng: Supabase đã mời Hưng vào tổ chức chứa `studysync-prod` bằng email cá nhân của Hưng (không ghi vào tài liệu) lúc 22:48 ngày 21/12/2026, vai trò Developer, trạng thái Invited chờ Hưng chấp nhận (ảnh chụp màn hình); Vercel và Render: [ĐIỀN: chưa mời / kết quả] |
 
 - Bản đóng băng v0.3 giữ ở tag `v0.3.0`, không di chuyển.
 - Bí mật chỉ cấp qua kênh quản lý quyền của dịch vụ, không đưa vào repo.
