@@ -76,7 +76,7 @@ Thứ tự: migration đã review → BE → FE.
 - [x] HTTPS hợp lệ cho FE và API (cả hai URL dùng HTTPS)
 - [x] Link con `/calendar` trả 200 khi mở trực tiếp (kiểm bằng `curl`); [ĐIỀN: refresh các link khác từ trình duyệt mới]
 - [x] Production dùng cấu hình riêng (CSDL, `JWT_SECRET`, `CORS_ORIGIN`, `VITE_API_URL` đều của production)
-- [ ] Log và thư mục bàn giao không chứa bí mật: [ĐIỀN: xác nhận sau khi rà soát]. Ghi chú: mật khẩu CSDL production đã xuất hiện trong một cuộc trao đổi nội bộ khi cấu hình; khuyến nghị đổi mật khẩu và `JWT_SECRET` sau buổi bảo vệ (xem mục 7)
+- [ ] Log và thư mục bàn giao không chứa bí mật: [ĐIỀN: xác nhận sau khi rà soát]. Ghi chú: mật khẩu CSDL production đã xuất hiện trong một cuộc trao đổi nội bộ khi cấu hình; đã đổi mật khẩu và `JWT_SECRET` ngày 21/12/2026 (xem mục 7)
 
 ## 6. Smoke test production
 
@@ -132,7 +132,7 @@ Lượt smoke đã có: chạy bằng **script gọi API production** (không ph
 - Vercel: lúc 16:25 (21/12/2026) Thư H.A. đã ngắt kết nối GitHub (`NMCNPM-StudySync`) ở cấp team (thông báo "disconnected"), nên push lên `main` không còn tự deploy FE production. Muốn deploy lại phải làm thủ công. Cần xác nhận thêm ở Settings → Git của project.
 - Render: [ĐIỀN: xác nhận Auto-Deploy đã đặt Off].
 - Lần deploy BE đầu tiên lỗi do `JWT_SECRET` < 32 ký tự (ứng dụng chủ động từ chối khởi động, không có dữ liệu bị ảnh hưởng). Đã sửa bằng chuỗi 32 ký tự.
-- Mật khẩu CSDL production và `JWT_SECRET` từng hiển thị ngoài kênh quản lý quyền khi cấu hình. Việc cần làm sau buổi bảo vệ: reset mật khẩu CSDL, cập nhật `DATABASE_URL` và `DIRECT_URL` trên Render, tạo `JWT_SECRET` mới (người dùng phải đăng nhập lại).
+- Mật khẩu CSDL production và `JWT_SECRET` từng hiển thị ngoài kênh quản lý quyền khi cấu hình. **Đã xử lý ngày 21/12/2026 (khoảng 21:50–21:58):** Thư H.A. đặt lại mật khẩu CSDL trên Supabase, cập nhật `DATABASE_URL` và `JWT_SECRET` mới trên Render. `/health` lúc 21:58 trả 200 `status: ok`, `database: connected`. Mật khẩu mới không ghi vào tài liệu hay repo. Đăng nhập lại qua giao diện: [ĐIỀN: kết quả smoke giao diện].
 
 **Nếu smoke production lỗi:** dừng bàn giao → khôi phục dịch vụ nếu cần → sửa qua bug → nghiệm thu lại SHA → smoke lại. Issue #287 giữ mở.
 
