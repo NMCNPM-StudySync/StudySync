@@ -80,7 +80,7 @@ Thứ tự: migration đã review → BE → FE.
 
 ## 6. Smoke test production
 
-Lượt smoke đã có: chạy bằng **script gọi API production** (không phải cửa sổ trình duyệt), 15:58:59–15:59:06, nhóm giả riêng. Lượt smoke bằng giao diện trình duyệt (cửa sổ ẩn danh) chưa thực hiện: [ĐIỀN giờ bắt đầu – kết thúc, ảnh, lỗi console]. Người thực hiện: Thư H.A.
+Lượt smoke đã có: chạy bằng **script gọi API production** (không phải cửa sổ trình duyệt), 15:58:59–15:59:06, nhóm giả riêng. Lượt smoke bằng giao diện trình duyệt thực hiện 21/12/2026 22:02–22:19 (tài khoản `smoke.ui.2112a@` và `smoke.ui.2112b@`, nhóm `TEST-UI-2112`), kết quả theo bảng dưới; các bước chưa có bằng chứng được ghi rõ. Người thực hiện: Thư H.A.
 
 > **Ghi chú đối chiếu (21/12/2026 15:52):** lần smoke test đầu được báo là đạt, nhưng đối chiếu CSDL production ngay sau đó thấy **mọi bảng nghiệp vụ trống** (`users` = 0). Một lượt đăng ký thử qua API production sau đó ghi được vào đúng CSDL này (HTTP 201), nên backend không có lỗi ghi dữ liệu. Kết luận: lần chạy đầu không tác động vào production (nhiều khả năng đã chạy trên URL staging hoặc cửa sổ trình duyệt khác), vì vậy **không dùng làm bằng chứng nghiệm thu**. Đã chạy lại bằng script gọi API production (không qua trình duyệt) và đối chiếu dữ liệu trong CSDL (bản sao lưu 15:59).
 >
@@ -88,19 +88,19 @@ Lượt smoke đã có: chạy bằng **script gọi API production** (không ph
 
 | # | Phân hệ | Kịch bản | Thời điểm | Kết quả | Bằng chứng |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Đăng nhập | Đăng ký/đăng nhập, tải lại vẫn giữ phiên | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
-| 2 | Lịch cá nhân | Tạo/sửa/xóa khung, tải lại đối chiếu | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
-| 3 | Đề xuất / xác nhận | Một lượt đề xuất và xác nhận | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
-| 4 | Họp / RSVP | Hai phiên, RSVP và đối chiếu giữa hai phía | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
-| 5 | Kanban | Tạo thẻ, chuyển cột, tải lại | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
-| 6 | Thống kê | Số giờ tuần khớp dữ liệu | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
+| 1 | Đăng nhập | Đăng ký/đăng nhập, tải lại vẫn giữ phiên | 22:04 | Đạt (giao diện): đăng ký xong, tải lại trang vẫn đăng nhập, vào được `/calendar`; API 25/25 lúc 15:59 | Ảnh 22:04 |
+| 2 | Lịch cá nhân | Tạo/sửa/xóa khung, tải lại đối chiếu | 22:06 | Đạt (giao diện): tạo việc "Học HDH" (hạn 17:00 22/12), hiện trên lịch tuần sau khi tải lại. Chưa thử sửa/xóa trên giao diện | Ảnh 22:06 |
+| 3 | Đề xuất / xác nhận | Một lượt đề xuất và xác nhận | 22:11–22:13 | Đạt (giao diện): đề xuất Thứ Ba 07:00–09:00 (120 phút), xác nhận → "Đã xếp 1", khung xuất hiện trên Lịch ngày 22/12 07:00–09:00 | Ảnh 22:11, 22:12, 22:13 |
+| 4 | Họp / RSVP | Hai phiên, RSVP và đối chiếu giữa hai phía | 22:18 | Một phần (giao diện): nhóm `TEST-UI-2112` có 2 thành viên (Test T, test 2) và trang Tìm giờ họp mở được. **Chưa có bằng chứng giao diện** cho gửi lời mời, RSVP và đối chiếu hai phía; phần này đạt ở API (15:59: tạo đề xuất, B thấy lời mời, B RSVP, A thấy B đã RSVP) | Ảnh 22:18; API ở mục trên |
+| 5 | Kanban | Tạo thẻ, chuyển cột, tải lại | 22:19 | Đạt một phần (giao diện): thẻ "Hop chốt đề tài" (hạn 17:00 22/12) nằm ở cột Đang làm, nhóm 2 thành viên. Chưa có ảnh sau khi tải lại | Ảnh 22:19 |
+| 6 | Thống kê | Số giờ tuần khớp dữ liệu | 22:19 | Đạt (giao diện): thực tế 0 giờ (chưa có buổi học hoàn thành), cột "Dự kiến" 120 phút ở T3 22/12 khớp khung vừa xếp | Ảnh 22:19 |
 
 | Chỉ số quan sát | Kết quả |
 | :--- | :--- |
 | Cold start BE | Đo 21/12/2026 16:27:24 sau ≥15 phút không có request (request cuối 16:08): `/health` trả 200 sau **13,9 giây**; lần gọi kế tiếp 0,85 giây. Tài liệu staging ghi 30–50 giây |
-| Lỗi API / console | Lỗi 500 `POST /api/tasks` ở lần chạy 15:55 (thiếu migration, đã xử lý); lần chạy 15:59 không lỗi. Console trình duyệt: [ĐIỀN] |
+| Lỗi API / console | Lỗi 500 `POST /api/tasks` ở lần chạy 15:55 (thiếu migration, đã xử lý); lần chạy 15:59 không lỗi. Console trình duyệt (22:02–22:19): không thấy lỗi đỏ trong các ảnh; bảng Issues tăng từ 0 lên 7 mục thông tin, chưa mở xem nội dung [ĐIỀN: nếu kiểm] |
 | Log dịch vụ trong cửa sổ quan sát | [ĐIỀN] |
-| Dọn dữ liệu kiểm thử đã tạo (liệt kê đúng những gì đã tạo) | Đã dọn 16:08: 3 tài khoản (`kiemtra.ghi.db@`, `testa.bangiao@`, `testb.bangiao@` `example.com`), 2 nhóm (gồm `TEST-BANGIAO-2112`) và toàn bộ dữ liệu liên quan; DB trước khi dọn chỉ chứa dữ liệu test (đã xác nhận danh sách email). Sau dọn: 0 dòng nghiệp vụ, `pgmigrations` 4 dòng |
+| Dọn dữ liệu kiểm thử đã tạo (liệt kê đúng những gì đã tạo) | Lượt giao diện 22:02–22:19 tạo thêm 2 tài khoản (`smoke.ui.2112a/b@example.com`) và nhóm `TEST-UI-2112` cùng việc, thẻ, đề xuất: [ĐIỀN: chưa dọn]. Lượt API: đã dọn 16:08: 3 tài khoản (`kiemtra.ghi.db@`, `testa.bangiao@`, `testb.bangiao@` `example.com`), 2 nhóm (gồm `TEST-BANGIAO-2112`) và toàn bộ dữ liệu liên quan; DB trước khi dọn chỉ chứa dữ liệu test (đã xác nhận danh sách email). Sau dọn: 0 dòng nghiệp vụ, `pgmigrations` 4 dòng |
 
 ## 7. Điều kiện dừng phát hành và quay lui
 
