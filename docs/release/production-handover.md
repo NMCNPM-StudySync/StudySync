@@ -6,7 +6,7 @@
 - **Hạn:** nộp 21/12/2026 17:00 · Done 21/12/2026 22:00 (UTC+7)
 
 > **Quy ước điền:** mọi ô `[ĐIỀN]` phải lấy từ kết quả chạy thật kèm đường dẫn bằng chứng. Không dán bí mật (mật khẩu, JWT_SECRET, chuỗi kết nối đầy đủ) vào tài liệu này. Link staging hoặc riêng `/health` chưa đủ nghiệm thu.
-> **Trạng thái biên bản:** ĐANG THỰC HIỆN (cập nhật 21/12/2026). Đã có: hạ tầng production, migration, deploy BE/FE, kiểm tra `/health` và CORS, smoke test sáu phân hệ (kết quả do Thư H.A. xác nhận, giờ từng bước còn trống). Chưa có: sao lưu, khôi phục cô lập, thử quay lui, release, xác nhận của Nhi và Hưng.
+> **Trạng thái biên bản:** ĐANG THỰC HIỆN (cập nhật 21/12/2026). Đã có: hạ tầng production, migration, deploy BE/FE, kiểm tra `/health` và CORS, một bản sao lưu logic lúc 15:52 (CSDL còn trống). Chưa có: **smoke test sáu phân hệ trên production** (lần chạy đầu không để lại dữ liệu trong CSDL production nên không được ghi nhận, xem mục 6), khôi phục cô lập có dữ liệu, thử quay lui, release, xác nhận của Nhi và Hưng.
 
 ## 1. Tóm tắt kết luận
 
@@ -17,7 +17,7 @@
 | SHA / tag phát hành | [ĐIỀN] (ứng viên từ #286: `5973bf8`; `main` hiện ở `63e5498`, chỉ thêm tài liệu) |
 | Bản đóng băng cũ | `v0.3.0` → `a7b3a2f` (15/12/2026) |
 | Thời điểm cutover (UTC+7) | BE Live 15:46:39, FE Ready khoảng 15:42, ngày 21/12/2026 |
-| Kết luận smoke production | Đạt 6/6 phân hệ (Thư H.A. xác nhận; giờ và ảnh chụp từng bước: xem mục 6) |
+| Kết luận smoke production | CHƯA CÓ: cần chạy lại trên URL production (xem mục 6) |
 | Kết luận restore | [ĐIỀN: Đạt / Không đạt] |
 | Reviewer (Nhi) – ngày duyệt | [ĐIỀN] |
 
@@ -42,8 +42,8 @@
 | :--- | :--- |
 | Phiên bản FE/BE đang phục vụ trước cutover | [ĐIỀN] |
 | Phiên bản schema trước cutover | [ĐIỀN] |
-| Thời điểm sao lưu (UTC+7) | [ĐIỀN] |
-| Nơi lưu bản sao lưu (hạn chế quyền) | [ĐIỀN: vị trí, không ghi đường dẫn nhạy cảm] |
+| Thời điểm sao lưu (UTC+7) | 21/12/2026 15:52:02–15:52:05 (lần 1, CSDL trống, chỉ có `pgmigrations` 2 dòng). Cần sao lưu lại sau khi smoke test có dữ liệu thật |
+| Nơi lưu bản sao lưu (hạn chế quyền) | Thư mục cục bộ ngoài repo trên máy Thư H.A. (`StudySync-backups/prod-20261221-1552`), kèm `manifest.json` (số bản ghi, SHA-256 từng bảng, danh sách migration). Hình thức: sao lưu logic NDJSON qua giao dịch chỉ đọc; gói Supabase Free không có backup tải về và máy chưa có `pg_dump` |
 | Người có thể phục hồi | [ĐIỀN] |
 
 ## 4. Kiểm tra khôi phục vào CSDL cô lập
@@ -77,16 +77,18 @@ Thứ tự: migration đã review → BE → FE.
 
 ## 6. Smoke test production
 
-Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ ẩn danh và nhóm giả riêng. Cửa sổ quan sát: [ĐIỀN giờ bắt đầu – kết thúc]. Người thực hiện: Thư H.A. Kết quả "Đạt" dưới đây do người thực hiện xác nhận; cột giờ và bằng chứng cần bổ sung.
+Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ ẩn danh và nhóm giả riêng. Cửa sổ quan sát: [ĐIỀN giờ bắt đầu – kết thúc]. Người thực hiện: Thư H.A.
+
+> **Ghi chú đối chiếu (21/12/2026 15:52):** lần smoke test đầu được báo là đạt, nhưng đối chiếu CSDL production ngay sau đó thấy **mọi bảng nghiệp vụ trống** (`users` = 0). Một lượt đăng ký thử qua API production sau đó ghi được vào đúng CSDL này (HTTP 201), nên backend không có lỗi ghi dữ liệu. Kết luận: lần chạy đầu không tác động vào production (nhiều khả năng đã chạy trên URL staging hoặc cửa sổ trình duyệt khác), vì vậy **không dùng làm bằng chứng nghiệm thu**. Cần chạy lại và đối chiếu dữ liệu trong CSDL. Có một tài khoản dò do kiểm tra này tạo (`kiemtra.ghi.db@example.com`), phải dọn khi kết thúc.
 
 | # | Phân hệ | Kịch bản | Thời điểm | Kết quả | Bằng chứng |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Đăng nhập | Đăng ký/đăng nhập, tải lại vẫn giữ phiên | [ĐIỀN] | Đạt | [ĐIỀN] |
-| 2 | Lịch cá nhân | Tạo/sửa/xóa khung, tải lại đối chiếu | [ĐIỀN] | Đạt | [ĐIỀN] |
-| 3 | Đề xuất / xác nhận | Một lượt đề xuất và xác nhận | [ĐIỀN] | Đạt | [ĐIỀN] |
-| 4 | Họp / RSVP | Hai phiên, RSVP và đối chiếu giữa hai phía | [ĐIỀN] | Đạt | [ĐIỀN] |
-| 5 | Kanban | Tạo thẻ, chuyển cột, tải lại | [ĐIỀN] | Đạt | [ĐIỀN] |
-| 6 | Thống kê | Số giờ tuần khớp dữ liệu | [ĐIỀN] | Đạt | [ĐIỀN] |
+| 1 | Đăng nhập | Đăng ký/đăng nhập, tải lại vẫn giữ phiên | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
+| 2 | Lịch cá nhân | Tạo/sửa/xóa khung, tải lại đối chiếu | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
+| 3 | Đề xuất / xác nhận | Một lượt đề xuất và xác nhận | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
+| 4 | Họp / RSVP | Hai phiên, RSVP và đối chiếu giữa hai phía | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
+| 5 | Kanban | Tạo thẻ, chuyển cột, tải lại | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
+| 6 | Thống kê | Số giờ tuần khớp dữ liệu | [ĐIỀN] | [ĐIỀN: chạy lại] | [ĐIỀN] |
 
 | Chỉ số quan sát | Kết quả |
 | :--- | :--- |
