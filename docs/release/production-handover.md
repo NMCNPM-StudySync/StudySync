@@ -29,7 +29,7 @@
 
 | Thành phần | Nền tảng | Định danh (đã ẩn nhạy cảm) | Chủ sở hữu | Nơi quản lý cấu hình |
 | :--- | :--- | :--- | :--- | :--- |
-| Frontend | Vercel (Hobby), project `studysync-frontend-prod` (tách khỏi staging `studysync-frontend-zeta`) | `https://study-sync-phi-dusky.vercel.app` | Thư H.A. | Vercel Dashboard (Environment Variables: `VITE_API_URL`) |
+| Frontend | Vercel (Hobby), project `study-sync` (tách khỏi staging `studysync-frontend-zeta`) | `https://study-sync-phi-dusky.vercel.app` | Thư H.A. | Vercel Dashboard (Environment Variables: `VITE_API_URL`) |
 | Backend | Render (Free), Singapore, service `studysync-backend-prod` (workspace của Thư H.A., tách khỏi staging) | `https://studysync-backend-prod.onrender.com` (service `srv-dcke…7mag`) | Thư H.A. | Render Dashboard → Environment |
 | CSDL | Supabase (Free), Singapore (`ap-southeast-1`), project `studysync-prod` riêng, không dùng chung với staging | project-ref `iywu…obrr` (đã ẩn một phần); kết nối qua Transaction Pooler (6543) cho app và Session Pooler (5432) cho migration | Thư H.A. | Supabase Dashboard; chuỗi kết nối lưu ở biến môi trường Render, không đưa vào repo |
 
@@ -114,7 +114,7 @@ Lượt smoke đã có: chạy bằng **script gọi API production** (không ph
 
 **Quay về bản tương thích:**
 
-1. FE: trên Vercel, project `studysync-frontend-prod` → Deployments → chọn bản Production trước đó → Promote/Instant Rollback. Hiện production mới có một bản FE (SHA `63e5498`), nên chưa có bản cũ hơn để quay về; nếu cần, redeploy lại đúng SHA đã nghiệm thu. Chưa thử trên nền tảng thật (tránh làm hỏng production).
+1. FE: trên Vercel, project `study-sync` → Deployments → chọn bản Production trước đó → Promote/Instant Rollback. Hiện production mới có một bản FE (SHA `63e5498`), nên chưa có bản cũ hơn để quay về; nếu cần, redeploy lại đúng SHA đã nghiệm thu. Chưa thử trên nền tảng thật (tránh làm hỏng production).
 2. BE: trên Render, service `studysync-backend-prod` → Events/Deploys → bản Live trước đó → Rollback (hoặc Manual Deploy đúng SHA đã nghiệm thu). Chưa thử trên nền tảng thật vì lý do trên.
 3. Migration (chỉ đi chiều thuận trên CSDL dùng chung, `migrate:down` bị chặn bởi `safe-migrate.mjs`):
    - Chưa có dữ liệu mới ghi vào cấu trúc mới: chỉ dùng được khi thật sự cần, và phải làm từ máy có quyền, sau khi sao lưu: `migrate:down` bị chặn trên host cloud, nên cách an toàn là khôi phục từ bản sao lưu (dòng dưới). `migrate:down` chỉ dùng để thử trên PostgreSQL localhost.
@@ -128,7 +128,7 @@ Lượt smoke đã có: chạy bằng **script gọi API production** (không ph
 
 **Rủi ro đã biết:**
 
-- Vercel (Git integration) tự deploy lại FE production mỗi khi `main` có thay đổi trong `frontend/`. Để bản bàn giao đứng yên tại SHA đã nghiệm thu, cần ngắt kết nối Git của project `studysync-frontend-prod` hoặc đặt Ignored Build Step: [ĐIỀN: đã xử lý / chưa].
+- Vercel (Git integration) tự deploy lại FE production mỗi khi `main` có thay đổi trong `frontend/`. Để bản bàn giao đứng yên tại SHA đã nghiệm thu, cần ngắt kết nối Git của project `study-sync` hoặc đặt Ignored Build Step: [ĐIỀN: đã xử lý / chưa].
 - Vercel: lúc 16:25 (21/12/2026) Thư H.A. đã ngắt kết nối GitHub (`NMCNPM-StudySync`) ở cấp team (thông báo "disconnected"), nên push lên `main` không còn tự deploy FE production. Muốn deploy lại phải làm thủ công. Cần xác nhận thêm ở Settings → Git của project.
 - Render: đã xác nhận trên dashboard lúc 22:35 (21/12/2026): service `studysync-backend-prod` → Settings → Deploy → **Auto-Deploy = Off**. Cùng trang cho thấy repo `NMCNPM-StudySync/StudySync`, nhánh `main`, commit `63e5498`, trạng thái Live (ảnh chụp màn hình).
 - Lần deploy BE đầu tiên lỗi do `JWT_SECRET` < 32 ký tự (ứng dụng chủ động từ chối khởi động, không có dữ liệu bị ảnh hưởng). Đã sửa bằng chuỗi 32 ký tự.
@@ -146,7 +146,7 @@ Lượt smoke đã có: chạy bằng **script gọi API production** (không ph
 | Ghi chú thay đổi từ v0.3 | [release-notes.md](./release-notes.md) |
 | CI / E2E / UAT | [regression-round-3.md](../testing/regression-round-3.md) |
 | Sơ đồ FE–API–DB | [deployment.md](../deployment.md), [architecture.md](../architecture.md) |
-| Vận hành, theo dõi health/log | Health: `https://studysync-backend-prod.onrender.com/health` (kỳ vọng 200, `database: connected`). Log BE: Render → service `studysync-backend-prod` → Logs; log FE: Vercel → project `studysync-frontend-prod` → Deployments/Logs; CSDL: Supabase `studysync-prod` |
+| Vận hành, theo dõi health/log | Health: `https://studysync-backend-prod.onrender.com/health` (kỳ vọng 200, `database: connected`). Log BE: Render → service `studysync-backend-prod` → Logs; log FE: Vercel → project `study-sync` → Deployments/Logs; CSDL: Supabase `studysync-prod` |
 | Backup / restore | Mục 3, 4 của biên bản này |
 | Người liên hệ & quyền dự phòng | Thư H.A. (chủ production, DevOps). Quyền dự phòng cho Hưng: [ĐIỀN: chờ mời vào Render/Vercel/Supabase] |
 
