@@ -17,8 +17,8 @@
 | SHA / tag phát hành | [ĐIỀN] (ứng viên từ #286: `5973bf8`; `main` hiện ở `63e5498`, chỉ thêm tài liệu) |
 | Bản đóng băng cũ | `v0.3.0` → `a7b3a2f` (15/12/2026) |
 | Thời điểm cutover (UTC+7) | BE Live 15:46:39, FE Ready khoảng 15:42, ngày 21/12/2026 |
-| Kết luận smoke production | CHƯA CÓ: cần chạy lại trên URL production (xem mục 6) |
-| Kết luận restore | [ĐIỀN: Đạt / Không đạt] |
+| Kết luận smoke production | Đạt 25/25 bước qua API production lúc 15:59 (sau khi bổ sung migration); chưa có smoke qua giao diện trình duyệt |
+| Kết luận restore | Đạt (16:02, mục 3) |
 | Reviewer (Nhi) – ngày duyệt | [ĐIỀN] |
 
 ## 2. Danh mục môi trường production (theo #256)
@@ -33,7 +33,7 @@
 
 - Production tách khỏi dữ liệu staging: CSDL, JWT_SECRET, service Render và project Vercel đều là tài nguyên mới. Biến `DEMO_DATABASE_URL`, `DEMO_USER_PASSWORD` (dành cho seed/reset demo cục bộ) **không** cấu hình trên production.
 - Data API (PostgREST) của Supabase đã **tắt** lúc ~15:14 (thông báo "Data API disabled"), vì backend kết nối thẳng PostgreSQL và các bảng chưa bật RLS.
-- Trạng thái migration hiện tại: `1795016290231_create-remaining-tables` (mới nhất), đã ghi trong bảng `pgmigrations`.
+- Trạng thái migration hiện tại: `1796657286295_add-user-profile-and-token-version` (mới nhất, đủ 4/4 migration của commit `63e5498`), ghi trong bảng `pgmigrations`. Lưu ý: ban đầu production chỉ chạy 2 migration (thiếu `notifications` và cột hồ sơ/`token_version`), được phát hiện qua smoke test (xem mục 4 và 6).
 - Xác minh quyền trước cutover: Thư H.A. là chủ tài khoản Supabase, Render, Vercel của production. Quyền dự phòng cho Hưng: [ĐIỀN: chưa mời / đã mời ngày ...].
 
 ## 3. Phiên bản đang phục vụ và sao lưu trước thay đổi
@@ -42,18 +42,18 @@
 | :--- | :--- |
 | Phiên bản FE/BE đang phục vụ trước cutover | [ĐIỀN] |
 | Phiên bản schema trước cutover | [ĐIỀN] |
-| Thời điểm sao lưu (UTC+7) | 21/12/2026 15:52:02–15:52:05 (lần 1, CSDL trống, chỉ có `pgmigrations` 2 dòng). Cần sao lưu lại sau khi smoke test có dữ liệu thật |
-| Nơi lưu bản sao lưu (hạn chế quyền) | Thư mục cục bộ ngoài repo trên máy Thư H.A. (`StudySync-backups/prod-20261221-1552`), kèm `manifest.json` (số bản ghi, SHA-256 từng bảng, danh sách migration). Hình thức: sao lưu logic NDJSON qua giao dịch chỉ đọc; gói Supabase Free không có backup tải về và máy chưa có `pg_dump` |
+| Thời điểm sao lưu (UTC+7) | 21/12/2026 15:52:02–15:52:05 (lần 1, CSDL trống, chỉ có `pgmigrations` 2 dòng). Sau đó: 15:59:17–15:59:19 (lần 2, có dữ liệu smoke: 3 users, 2 groups, 1 task...; 4 migration) và 16:08:28–16:08:29 (lần 3, bản bàn giao sau dọn dẹp, DB trống + `pgmigrations` 4 dòng) |
+| Nơi lưu bản sao lưu (hạn chế quyền) | Thư mục cục bộ ngoài repo trên máy Thư H.A. (`StudySync-backups/prod-20261221-1552`, `prod-20261221-1559`, `prod-final-20261221-1608`), kèm `manifest.json` (số bản ghi, SHA-256 từng bảng, danh sách migration). Hình thức: sao lưu logic NDJSON qua giao dịch chỉ đọc; gói Supabase Free không có backup tải về và máy chưa có `pg_dump` |
 | Người có thể phục hồi | [ĐIỀN] |
 
 ## 4. Kiểm tra khôi phục vào CSDL cô lập
 
 | Bước | Kết quả | Thời gian | Bằng chứng |
 | :--- | :--- | :--- | :--- |
-| Khôi phục vào CSDL cô lập | [ĐIỀN] | [ĐIỀN] | [ĐIỀN] |
-| Phiên bản schema sau restore khớp bản gốc | [ĐIỀN] | | |
-| Đối chiếu số bản ghi (các bảng chính) | [ĐIỀN] | | |
-| Một lần đọc/ghi bằng app trên bản khôi phục | [ĐIỀN] | | |
+| Khôi phục vào CSDL cô lập | Đạt | 16:02:19–16:02:23 | PostgreSQL cục bộ cô lập (cổng 54329, DB mới `studysync_restore2`): chạy migration của repo rồi nạp NDJSON bản 15:59 |
+| Phiên bản schema sau restore khớp bản gốc | Đạt: `1796657286295_add-user-profile-and-token-version` | | |
+| Đối chiếu số bản ghi (các bảng chính) | Đạt: 15/15 bảng khớp manifest (users 3, groups 2, group_members 4, tasks 1, kanban_cards 2, meeting_proposals 2, ...) | | |
+| Một lần đọc/ghi bằng app trên bản khôi phục | Đạt: backend `63e5498` chạy cục bộ trên bản khôi phục, đăng nhập tài khoản khôi phục (đọc, mật khẩu băm khớp) và bộ smoke 25/25 (ghi) | 16:08:06–16:08:07 | Log cục bộ có cảnh báo mã hóa WIN1252 của PostgreSQL nhúng (chỉ ở môi trường thử, không phải production) |
 
 ## 5. Triển khai
 
@@ -61,7 +61,7 @@ Thứ tự: migration đã review → BE → FE.
 
 | Bước | SHA/phiên bản | Thời điểm | Kết quả |
 | :--- | :--- | :--- | :--- |
-| Migration (`npm run migrate:up`, chiều thuận, chạy từ máy cá nhân qua `DIRECT_URL`) | `1794574466995_init-tv1-tables`, `1795016290231_create-remaining-tables` | ~15:11 | `Migrations complete!`; Table Editor thấy đủ bảng (`groups`, `kanban_cards`, `meeting_*`, `tasks`, `pgmigrations`, ...) |
+| Migration (`npm run migrate:up`, chiều thuận, chạy từ máy cá nhân qua `DIRECT_URL`) | Đợt 1: `1794574466995_init-tv1-tables`, `1795016290231_create-remaining-tables`; đợt 2 (bổ sung): `1796486731791_create-notifications-table`, `1796657286295_add-user-profile-and-token-version` | ~15:11; đợt 2: 15:58:47–15:58:53 | `Migrations complete!`; Table Editor thấy đủ bảng (`groups`, `kanban_cards`, `meeting_*`, `tasks`, `pgmigrations`, ...) |
 | Deploy BE | `63e5498` | Lần 1: 15:24:04 (**lỗi**: `JWT_SECRET` ngắn hơn 32 ký tự, app dừng khi khởi động). Lần 2: 15:33 (Manual Deploy, Live). Lần 3: 15:45:56 (cập nhật `CORS_ORIGIN`, Live 15:46:39) | Live; `/health` 200 `database: connected` (15:47, 0,34 giây) |
 | Deploy FE | `63e5498` (nhánh `main`, Root Directory `frontend`, preset Vite) | ~15:42 | "Deployed to Production" sau ~1 phút; bản build trỏ đúng `https://studysync-backend-prod.onrender.com/api` |
 
@@ -79,7 +79,9 @@ Thứ tự: migration đã review → BE → FE.
 
 Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ ẩn danh và nhóm giả riêng. Cửa sổ quan sát: [ĐIỀN giờ bắt đầu – kết thúc]. Người thực hiện: Thư H.A.
 
-> **Ghi chú đối chiếu (21/12/2026 15:52):** lần smoke test đầu được báo là đạt, nhưng đối chiếu CSDL production ngay sau đó thấy **mọi bảng nghiệp vụ trống** (`users` = 0). Một lượt đăng ký thử qua API production sau đó ghi được vào đúng CSDL này (HTTP 201), nên backend không có lỗi ghi dữ liệu. Kết luận: lần chạy đầu không tác động vào production (nhiều khả năng đã chạy trên URL staging hoặc cửa sổ trình duyệt khác), vì vậy **không dùng làm bằng chứng nghiệm thu**. Cần chạy lại và đối chiếu dữ liệu trong CSDL. Có một tài khoản dò do kiểm tra này tạo (`kiemtra.ghi.db@example.com`), phải dọn khi kết thúc.
+> **Ghi chú đối chiếu (21/12/2026 15:52):** lần smoke test đầu được báo là đạt, nhưng đối chiếu CSDL production ngay sau đó thấy **mọi bảng nghiệp vụ trống** (`users` = 0). Một lượt đăng ký thử qua API production sau đó ghi được vào đúng CSDL này (HTTP 201), nên backend không có lỗi ghi dữ liệu. Kết luận: lần chạy đầu không tác động vào production (nhiều khả năng đã chạy trên URL staging hoặc cửa sổ trình duyệt khác), vì vậy **không dùng làm bằng chứng nghiệm thu**. Đã chạy lại bằng script gọi API production (không qua trình duyệt) và đối chiếu dữ liệu trong CSDL (bản sao lưu 15:59).
+>
+> **Lỗi phát hiện khi smoke (15:55):** `POST /api/tasks` trả HTTP 500 do production thiếu 2 migration so với `63e5498`. Đã chạy `migrate:up` (chiều thuận) bổ sung lúc 15:58:47–15:58:53; chạy lại smoke lúc 15:58:59–15:59:06 đạt **25/25** bước (đăng nhập A/B và giữ phiên, 401 khi thiếu token, khung lịch, nhóm + liên kết mời, việc + auto-plan + xác nhận, tìm giờ họp + RSVP hai phiên, Kanban đồng bộ hai phiên, thống kê). Độ trễ: đăng ký/đăng nhập 0,66–0,85 s, các API còn lại ~0,1–0,35 s. Lưu ý: smoke bằng API thay cho thao tác giao diện; người dùng cần tự bấm lại các luồng chính trên trình duyệt nếu Nhi yêu cầu. Có một tài khoản dò do kiểm tra này tạo (`kiemtra.ghi.db@example.com`), phải dọn khi kết thúc.
 
 | # | Phân hệ | Kịch bản | Thời điểm | Kết quả | Bằng chứng |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -93,9 +95,9 @@ Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ �
 | Chỉ số quan sát | Kết quả |
 | :--- | :--- |
 | Cold start BE | [ĐIỀN: đo khi BE đã ngủ ≥15 phút; tài liệu staging ghi 30–50 giây] |
-| Lỗi API / console | [ĐIỀN] |
+| Lỗi API / console | Lỗi 500 `POST /api/tasks` ở lần chạy 15:55 (thiếu migration, đã xử lý); lần chạy 15:59 không lỗi. Console trình duyệt: [ĐIỀN] |
 | Log dịch vụ trong cửa sổ quan sát | [ĐIỀN] |
-| Dọn dữ liệu kiểm thử đã tạo (liệt kê đúng những gì đã tạo) | [ĐIỀN: chưa dọn; xem danh sách tài khoản/nhóm `TEST-BANGIAO-2112`] |
+| Dọn dữ liệu kiểm thử đã tạo (liệt kê đúng những gì đã tạo) | Đã dọn 16:08: 3 tài khoản (`kiemtra.ghi.db@`, `testa.bangiao@`, `testb.bangiao@` `example.com`), 2 nhóm (gồm `TEST-BANGIAO-2112`) và toàn bộ dữ liệu liên quan; DB trước khi dọn chỉ chứa dữ liệu test (đã xác nhận danh sách email). Sau dọn: 0 dòng nghiệp vụ, `pgmigrations` 4 dòng |
 
 ## 7. Điều kiện dừng phát hành và quay lui
 
