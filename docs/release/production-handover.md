@@ -91,14 +91,14 @@ Lượt smoke đã có: chạy bằng **script gọi API production** (không ph
 | 1 | Đăng nhập | Đăng ký/đăng nhập, tải lại vẫn giữ phiên | 22:04 | Đạt (giao diện): đăng ký xong, tải lại trang vẫn đăng nhập, vào được `/calendar`; API 25/25 lúc 15:59 | Ảnh 22:04 |
 | 2 | Lịch cá nhân | Tạo/sửa/xóa khung, tải lại đối chiếu | 22:06 | Đạt (giao diện): tạo việc "Học HDH" (hạn 17:00 22/12), hiện trên lịch tuần sau khi tải lại. Chưa thử sửa/xóa trên giao diện | Ảnh 22:06 |
 | 3 | Đề xuất / xác nhận | Một lượt đề xuất và xác nhận | 22:11–22:13 | Đạt (giao diện): đề xuất Thứ Ba 07:00–09:00 (120 phút), xác nhận → "Đã xếp 1", khung xuất hiện trên Lịch ngày 22/12 07:00–09:00 | Ảnh 22:11, 22:12, 22:13 |
-| 4 | Họp / RSVP | Hai phiên, RSVP và đối chiếu giữa hai phía | 22:18 | Một phần (giao diện): nhóm `TEST-UI-2112` có 2 thành viên (Test T, test 2) và trang Tìm giờ họp mở được. **Chưa có bằng chứng giao diện** cho gửi lời mời, RSVP và đối chiếu hai phía; phần này đạt ở API (15:59: tạo đề xuất, B thấy lời mời, B RSVP, A thấy B đã RSVP) | Ảnh 22:18; API ở mục trên |
-| 5 | Kanban | Tạo thẻ, chuyển cột, tải lại | 22:19 | Đạt một phần (giao diện): thẻ "Hop chốt đề tài" (hạn 17:00 22/12) nằm ở cột Đang làm, nhóm 2 thành viên. Chưa có ảnh sau khi tải lại | Ảnh 22:19 |
+| 4 | Họp / RSVP | Hai phiên, RSVP và đối chiếu giữa hai phía | 22:23–22:25 | Đạt (giao diện, hai trình duyệt): A (Test T, trưởng nhóm) gửi lời mời "Họp chốt đồ án" 08:00–09:00 24/12; B (test 2) thấy lời mời "Chờ phản hồi", bấm Xác nhận tham gia lúc 22:25; màn hình chi tiết buổi họp báo "Đủ người, 2/2 đã xác nhận", B ghi nhận 22:25 21/12/2026. Ảnh chi tiết cuối được cắt, không thấy rõ là phiên của A hay B | Ảnh 22:23, 22:25 (4 ảnh) |
+| 5 | Kanban | Tạo thẻ, chuyển cột, tải lại | 22:19–22:21 | Đạt (giao diện): thẻ "Hop chốt đề tài" ở cột Đang làm; sau khi tải lại (F5, 22:21) thẻ vẫn ở cột Đang làm | Ảnh 22:19, 22:21 |
 | 6 | Thống kê | Số giờ tuần khớp dữ liệu | 22:19 | Đạt (giao diện): thực tế 0 giờ (chưa có buổi học hoàn thành), cột "Dự kiến" 120 phút ở T3 22/12 khớp khung vừa xếp | Ảnh 22:19 |
 
 | Chỉ số quan sát | Kết quả |
 | :--- | :--- |
 | Cold start BE | Đo 21/12/2026 16:27:24 sau ≥15 phút không có request (request cuối 16:08): `/health` trả 200 sau **13,9 giây**; lần gọi kế tiếp 0,85 giây. Tài liệu staging ghi 30–50 giây |
-| Lỗi API / console | Lỗi 500 `POST /api/tasks` ở lần chạy 15:55 (thiếu migration, đã xử lý); lần chạy 15:59 không lỗi. Console trình duyệt (22:02–22:19): không thấy lỗi đỏ trong các ảnh; bảng Issues tăng từ 0 lên 7 mục thông tin, chưa mở xem nội dung [ĐIỀN: nếu kiểm] |
+| Lỗi API / console | Lỗi 500 `POST /api/tasks` ở lần chạy 15:55 (thiếu migration, đã xử lý); lần chạy 15:59 không lỗi. Console trình duyệt (22:02–22:25): không có lỗi ứng dụng; bảng Issues có 3–7 mục mức thông tin. Một dòng lỗi đỏ `Uncaught SyntaxError: Unexpected identifier 'issues'` lúc 22:21 do người thực hiện gõ nhầm chữ vào ô lệnh Console, không phải lỗi của ứng dụng |
 | Log dịch vụ trong cửa sổ quan sát | [ĐIỀN] |
 | Dọn dữ liệu kiểm thử đã tạo (liệt kê đúng những gì đã tạo) | Lượt giao diện 22:02–22:19 tạo thêm 2 tài khoản (`smoke.ui.2112a/b@example.com`) và nhóm `TEST-UI-2112` cùng việc, thẻ, đề xuất: [ĐIỀN: chưa dọn]. Lượt API: đã dọn 16:08: 3 tài khoản (`kiemtra.ghi.db@`, `testa.bangiao@`, `testb.bangiao@` `example.com`), 2 nhóm (gồm `TEST-BANGIAO-2112`) và toàn bộ dữ liệu liên quan; DB trước khi dọn chỉ chứa dữ liệu test (đã xác nhận danh sách email). Sau dọn: 0 dòng nghiệp vụ, `pgmigrations` 4 dòng |
 
