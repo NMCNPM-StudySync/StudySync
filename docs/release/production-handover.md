@@ -6,7 +6,7 @@
 - **Hạn:** nộp 21/12/2026 17:00 · Done 21/12/2026 22:00 (UTC+7)
 
 > **Quy ước điền:** mọi ô `[ĐIỀN]` phải lấy từ kết quả chạy thật kèm đường dẫn bằng chứng. Không dán bí mật (mật khẩu, JWT_SECRET, chuỗi kết nối đầy đủ) vào tài liệu này. Link staging hoặc riêng `/health` chưa đủ nghiệm thu.
-> **Trạng thái biên bản:** ĐANG THỰC HIỆN (cập nhật 21/12/2026). Đã có: hạ tầng production, migration, deploy BE/FE, kiểm tra `/health` và CORS, một bản sao lưu logic lúc 15:52 (CSDL còn trống). Chưa có: **smoke test sáu phân hệ trên production** (lần chạy đầu không để lại dữ liệu trong CSDL production nên không được ghi nhận, xem mục 6), khôi phục cô lập có dữ liệu, thử quay lui, release, xác nhận của Nhi và Hưng.
+> **Trạng thái biên bản:** cập nhật 21/12/2026 sau review của Nhi. Đã có bằng chứng: hạ tầng production, 4/4 migration, deploy BE/FE, `/health`, CORS; smoke **bằng script gọi API** đạt 25/25 (15:59, sau khi bổ sung 2 migration thiếu); sao lưu logic 3 lần; khôi phục cô lập đạt (16:02); quay lui thử trên môi trường cô lập đạt (16:16); dữ liệu test đã dọn. Chưa có: smoke bằng giao diện trình duyệt, xác nhận Render Auto-Deploy Off, quyền và xác nhận của Hưng, tag/release, kết luận của Nhi. Đích bàn giao đang chờ Kiên chốt giữa cụm production này và staging (xem comment của Nhi và Kiên trên PR).
 
 ## 1. Tóm tắt kết luận
 
@@ -14,7 +14,9 @@
 | :--- | :--- |
 | URL FE chính thức (HTTPS) | `https://study-sync-phi-dusky.vercel.app` |
 | URL API mà FE thực gọi | `https://studysync-backend-prod.onrender.com/api` (đã đối chiếu trong bản build FE) |
-| SHA / tag phát hành | [ĐIỀN] (ứng viên từ #286: `5973bf8`; `main` hiện ở `63e5498`, chỉ thêm tài liệu) |
+| SHA nghiệm thu #286 | `5973bf8` (`5973bf872c3c4d7ff8bda9569f795d05da36287b`) |
+| SHA đang deploy (theo Kiên) | `63e5498` (`63e5498f96e56ae3e4c97c8152e55769a82a329d`); diff `5973bf8...63e5498` chỉ gồm 2 tệp tài liệu kiểm thử |
+| Tag phát hành | `v1.0.0` trên `63e5498` (theo Kiên): [ĐIỀN: chưa tạo] |
 | Bản đóng băng cũ | `v0.3.0` → `a7b3a2f` (15/12/2026) |
 | Thời điểm cutover (UTC+7) | BE Live 15:46:39, FE Ready khoảng 15:42, ngày 21/12/2026 |
 | Kết luận smoke production | Đạt 25/25 bước qua API production lúc 15:59 (sau khi bổ sung migration); chưa có smoke qua giao diện trình duyệt |
@@ -67,7 +69,7 @@ Thứ tự: migration đã review → BE → FE.
 
 Đối chiếu sau triển khai:
 
-- [x] SHA từng deploy (`63e5498`) hiển thị trên Render. SHA phát hành cuối cùng do #286 chốt: [ĐIỀN: xác nhận `5973bf8` hay `63e5498`; `63e5498` chỉ thêm tài liệu lên trên `5973bf8`]
+- [x] SHA từng deploy (`63e5498`) hiển thị trên Render. SHA nghiệm thu `5973bf8`, SHA deploy `63e5498` (Kiên chốt trên PR; diff chỉ gồm `docs/testing/integration-tests.md` và `docs/testing/regression-round-3.md`). Cả hai nền tảng cần đối chiếu lại bằng ảnh dashboard: [ĐIỀN: link/ảnh Render và Vercel]
 - [x] CORS origin khớp đúng 1 origin FE chính thức: preflight từ `https://study-sync-phi-dusky.vercel.app` được phép; origin lạ không nhận header allow-origin (kiểm bằng `curl` 21/12/2026 ~15:47)
 - [x] BE kết nối DB production (`/health` báo `database: connected`, 15:47)
 - [x] HTTPS hợp lệ cho FE và API (cả hai URL dùng HTTPS)
@@ -77,7 +79,7 @@ Thứ tự: migration đã review → BE → FE.
 
 ## 6. Smoke test production
 
-Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ ẩn danh và nhóm giả riêng. Cửa sổ quan sát: [ĐIỀN giờ bắt đầu – kết thúc]. Người thực hiện: Thư H.A.
+Lượt smoke đã có: chạy bằng **script gọi API production** (không phải cửa sổ trình duyệt), 15:58:59–15:59:06, nhóm giả riêng. Lượt smoke bằng giao diện trình duyệt (cửa sổ ẩn danh) chưa thực hiện: [ĐIỀN giờ bắt đầu – kết thúc, ảnh, lỗi console]. Người thực hiện: Thư H.A.
 
 > **Ghi chú đối chiếu (21/12/2026 15:52):** lần smoke test đầu được báo là đạt, nhưng đối chiếu CSDL production ngay sau đó thấy **mọi bảng nghiệp vụ trống** (`users` = 0). Một lượt đăng ký thử qua API production sau đó ghi được vào đúng CSDL này (HTTP 201), nên backend không có lỗi ghi dữ liệu. Kết luận: lần chạy đầu không tác động vào production (nhiều khả năng đã chạy trên URL staging hoặc cửa sổ trình duyệt khác), vì vậy **không dùng làm bằng chứng nghiệm thu**. Đã chạy lại bằng script gọi API production (không qua trình duyệt) và đối chiếu dữ liệu trong CSDL (bản sao lưu 15:59).
 >

@@ -1,8 +1,8 @@
 # StudySync v1.0 – Bản ổn định bàn giao (NHÁP)
 
-Sprint [ĐIỀN] · Ngày phát hành: [ĐIỀN dd/mm/yyyy] · Người phát hành: Lê Huỳnh Anh Thư
-Bản chạy thật: [ĐIỀN URL FE production]
-Mã nguồn: tag [ĐIỀN] trỏ SHA [ĐIỀN] (ứng viên từ #286: `5973bf8`). So với bản đóng băng `v0.3.0`.
+Sprint [ĐIỀN] · Ngày phát hành: [ĐIỀN dd/mm/yyyy, sau khi tạo tag] · Người phát hành: Lê Huỳnh Anh Thư
+Bản chạy thật: https://study-sync-phi-dusky.vercel.app (API: https://studysync-backend-prod.onrender.com/api) — đích bàn giao chờ Kiên chốt
+Mã nguồn: tag `v1.0.0` (theo Kiên, [ĐIỀN: chưa tạo]) trỏ `63e5498` (SHA deploy). SHA nghiệm thu #286: `5973bf8`; [diff](https://github.com/NMCNPM-StudySync/StudySync/compare/5973bf8...63e5498) chỉ gồm tài liệu kiểm thử. So với bản đóng băng `v0.3.0`.
 
 > Nháp theo [release-note-mau.md](../release-note-mau.md). Danh sách dưới đây phải được đối chiếu với lịch sử PR từ `v0.3.0` đến SHA phát hành (`git log v0.3.0..<SHA>`) trước khi chốt.
 
