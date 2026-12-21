@@ -94,7 +94,7 @@ Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ �
 
 | Chỉ số quan sát | Kết quả |
 | :--- | :--- |
-| Cold start BE | [ĐIỀN: đo khi BE đã ngủ ≥15 phút; tài liệu staging ghi 30–50 giây] |
+| Cold start BE | Đo 21/12/2026 16:27:24 sau ≥15 phút không có request (request cuối 16:08): `/health` trả 200 sau **13,9 giây**; lần gọi kế tiếp 0,85 giây. Tài liệu staging ghi 30–50 giây |
 | Lỗi API / console | Lỗi 500 `POST /api/tasks` ở lần chạy 15:55 (thiếu migration, đã xử lý); lần chạy 15:59 không lỗi. Console trình duyệt: [ĐIỀN] |
 | Log dịch vụ trong cửa sổ quan sát | [ĐIỀN] |
 | Dọn dữ liệu kiểm thử đã tạo (liệt kê đúng những gì đã tạo) | Đã dọn 16:08: 3 tài khoản (`kiemtra.ghi.db@`, `testa.bangiao@`, `testb.bangiao@` `example.com`), 2 nhóm (gồm `TEST-BANGIAO-2112`) và toàn bộ dữ liệu liên quan; DB trước khi dọn chỉ chứa dữ liệu test (đã xác nhận danh sách email). Sau dọn: 0 dòng nghiệp vụ, `pgmigrations` 4 dòng |
@@ -126,6 +126,7 @@ Thực hiện từ `https://study-sync-phi-dusky.vercel.app` bằng cửa sổ �
 **Rủi ro đã biết:**
 
 - Vercel (Git integration) tự deploy lại FE production mỗi khi `main` có thay đổi trong `frontend/`. Để bản bàn giao đứng yên tại SHA đã nghiệm thu, cần ngắt kết nối Git của project `studysync-frontend-prod` hoặc đặt Ignored Build Step: [ĐIỀN: đã xử lý / chưa].
+- Vercel: lúc 16:25 (21/12/2026) Thư H.A. đã ngắt kết nối GitHub (`NMCNPM-StudySync`) ở cấp team (thông báo "disconnected"), nên push lên `main` không còn tự deploy FE production. Muốn deploy lại phải làm thủ công. Cần xác nhận thêm ở Settings → Git của project.
 - Render: [ĐIỀN: xác nhận Auto-Deploy đã đặt Off].
 - Lần deploy BE đầu tiên lỗi do `JWT_SECRET` < 32 ký tự (ứng dụng chủ động từ chối khởi động, không có dữ liệu bị ảnh hưởng). Đã sửa bằng chuỗi 32 ký tự.
 - Mật khẩu CSDL production và `JWT_SECRET` từng hiển thị ngoài kênh quản lý quyền khi cấu hình. Việc cần làm sau buổi bảo vệ: reset mật khẩu CSDL, cập nhật `DATABASE_URL` và `DIRECT_URL` trên Render, tạo `JWT_SECRET` mới (người dùng phải đăng nhập lại).
