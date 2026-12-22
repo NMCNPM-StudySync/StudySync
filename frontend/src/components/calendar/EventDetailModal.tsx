@@ -25,7 +25,12 @@ import {
 } from '../../utils/vietnam-time';
 import { formatVnTime } from '../../utils/calendar-layout';
 import { Button } from '../ui';
-import { MISSED_BADGE_CLASS, OVERLAP_BANNER_CLASS, RESCHEDULE_BADGE_CLASS } from './calendarTheme';
+import {
+  MISSED_BADGE_CLASS,
+  NEUTRAL_INFO_BANNER_CLASS,
+  OVERLAP_BANNER_CLASS,
+  RESCHEDULE_BADGE_CLASS,
+} from './calendarTheme';
 import { toUserErrorMessage } from '../../utils/api-error-message';
 import { isSafeHttpUrl } from '../../utils/meetings-helpers';
 import { shortenNoticeEntityTitle } from '../../utils/name-validation';
@@ -1217,10 +1222,12 @@ function FixedEventCenteredModal({
             </div>
           </div>
 
-          {/* Cảnh báo trùng giờ khớp màu tím của nhãn "Trùng" */}
+          {/* Cảnh báo trùng giờ: chỉ nổi màu tím khi thực sự trùng giờ */}
           <div
             role={hasOverlapAlert ? 'alert' : undefined}
-            className={`rounded-xl px-4 py-3 text-xs leading-relaxed ${OVERLAP_BANNER_CLASS}`}
+            className={`rounded-xl px-4 py-3 text-xs leading-relaxed ${
+              hasOverlapAlert ? OVERLAP_BANNER_CLASS : NEUTRAL_INFO_BANNER_CLASS
+            }`}
           >
             <div className="font-bold">
               {displayedOverlaps.length > 0
@@ -1620,7 +1627,7 @@ function StudySlotDetailModal({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-xl bg-brand-warning px-4 py-2.5 text-xs font-semibold text-brand-warningText"
+              className="rounded-xl border border-brand-alertText/30 bg-brand-alert px-4 py-2.5 text-xs font-semibold text-brand-alertText"
             >
               {errorMsg}
             </div>

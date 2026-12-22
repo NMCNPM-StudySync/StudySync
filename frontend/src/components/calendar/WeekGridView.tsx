@@ -16,6 +16,7 @@ import {
 import {
   CATEGORY_STYLES,
   MISSED_BADGE_CLASS,
+  NEUTRAL_INFO_BANNER_CLASS,
   OVERLAP_BADGE_CLASS,
   OVERLAP_BANNER_CLASS,
   RESCHEDULE_BADGE_CLASS,
@@ -56,9 +57,9 @@ export function CalendarColorLegend() {
         />
         Lịch thi
       </span>
-      <span className="inline-flex items-center gap-1.5 text-brand-mintText">
+      <span className="inline-flex items-center gap-1.5 text-brand-studyText">
         <span
-          className="h-3 w-3 rounded-[3px] border border-brand-mintText/30 bg-brand-mint"
+          className="h-3 w-3 rounded-[3px] border border-brand-studyText/30 bg-brand-study"
           aria-hidden="true"
         />
         Giờ học
@@ -621,10 +622,12 @@ export function WeekGridView({
       {/* Chú thích phân loại màu sắc dưới chân lưới */}
       <CalendarColorLegend />
 
-      {/* Dải thông báo trùng giờ khớp màu tím của nhãn "Trùng" */}
+      {/* Dải thông báo trùng giờ: tím khi có trùng lịch, trung tính khi không có trùng lịch */}
       <div
         role="status"
-        className={`rounded-lg px-4 py-2 text-xs font-medium ${OVERLAP_BANNER_CLASS}`}
+        className={`rounded-lg px-4 py-2 text-xs font-medium ${
+          hasAnyOverlap ? OVERLAP_BANNER_CLASS : NEUTRAL_INFO_BANNER_CLASS
+        }`}
       >
         {hasAnyOverlap
           ? 'Phát hiện sự kiện cố định trùng khung giờ: hệ thống vẫn lưu và hiển thị cạnh nhau kèm nhãn tím "Trùng".'

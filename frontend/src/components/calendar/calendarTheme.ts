@@ -22,19 +22,22 @@ export const MISSED_BADGE_CLASS =
 export const OVERLAP_BANNER_CLASS =
   'border border-brand-overlapText/25 bg-brand-overlap text-brand-overlapText';
 
+export const NEUTRAL_INFO_BANNER_CLASS =
+  'border border-brand-borderDefault/70 bg-brand-bg/70 text-brand-slate';
+
 export function getCalendarItemStatusRingClass(item: {
   hasOverlap?: boolean;
   needsReschedule?: boolean;
   studyStatus?: string;
 }): string {
   if (item.hasOverlap) {
-    return 'ring-1 ring-brand-overlapText/75';
+    return 'ring-1 ring-brand-overlapText/85 ring-offset-1 ring-offset-brand-surfaceCard';
   }
   if (item.needsReschedule) {
-    return 'ring-1 ring-brand-rescheduleText/75';
+    return 'ring-1 ring-brand-rescheduleText/80 ring-offset-1 ring-offset-brand-surfaceCard';
   }
   if (item.studyStatus === 'missed') {
-    return 'border-dashed ring-1 ring-brand-missedText/60';
+    return 'border-dashed ring-1 ring-brand-missedText/65 ring-offset-1 ring-offset-brand-surfaceCard';
   }
   return '';
 }
@@ -72,9 +75,9 @@ export const CATEGORY_STYLES: Record<CalendarItemCategory, CategoryStyleConfig> 
   },
   study_slot: {
     label: 'Giờ học',
-    blockClass: `bg-brand-mint border border-brand-mintText/30 text-brand-mintText ${CARD_SHADOW}`,
-    dotClass: 'bg-brand-mintText',
-    badgeVariant: 'success',
+    blockClass: `bg-brand-study border border-brand-studyText/30 text-brand-studyText ${CARD_SHADOW}`,
+    dotClass: 'bg-brand-studyText',
+    badgeVariant: 'default',
   },
   group_meeting: {
     label: 'Họp nhóm',

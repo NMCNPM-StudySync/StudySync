@@ -64,7 +64,7 @@ describe('LandingPage (Figma 01 · Landing)', () => {
     expect(screen.getByText('Khung giờ cả nhóm cùng rảnh')).toBeInTheDocument();
   });
 
-  it('hiển thị danh sách lịch tuần mobile không cắt chữ nhãn Lịch học và Giờ nhóm', () => {
+  it('hiển thị danh sách lịch tuần mobile không cắt chữ nhãn Lịch học và Giờ nhóm, hai nút CTA nằm chung một hàng', () => {
     render(
       <MemoryRouter>
         <AuthProvider>
@@ -72,6 +72,13 @@ describe('LandingPage (Figma 01 · Landing)', () => {
         </AuthProvider>
       </MemoryRouter>,
     );
+
+    const primaryCta = screen.getByRole('link', { name: 'Vào StudySync' });
+    const secondaryCta = screen.getByRole('link', { name: 'Xem không gian nhóm' });
+    expect(primaryCta).toHaveClass('whitespace-nowrap');
+    expect(secondaryCta).toHaveClass('whitespace-nowrap');
+    expect(primaryCta.parentElement).toBe(secondaryCta.parentElement);
+    expect(primaryCta.parentElement).toHaveClass('flex-nowrap');
 
     const mobilePreview = screen.getByRole('list', {
       name: 'Xem trước lịch tuần trên điện thoại',
