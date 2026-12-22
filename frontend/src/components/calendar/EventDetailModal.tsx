@@ -28,6 +28,12 @@ import { Button } from '../ui';
 import { toUserErrorMessage } from '../../utils/api-error-message';
 import { isSafeHttpUrl } from '../../utils/meetings-helpers';
 import { shortenNoticeEntityTitle } from '../../utils/name-validation';
+import {
+  requestProposal,
+  toErrorMessage as toProposalErrorMessage,
+  useProposalReview,
+} from '../../pages/scheduler/components/ProposalReview';
+import type { ReplanNotice } from '../../pages/scheduler/components/ProposalReview';
 
 export type CalendarModalState =
   | { kind: 'item'; item: CalendarGridItem }
@@ -1520,21 +1526,63 @@ function StudySlotDetailModal({
   const hasStarted = new Date(item.startsAt).getTime() <= openedAtMs;
   // Cùng điều kiện với POST /api/scheduler/completed-session; backend vẫn kiểm lại
   const canMarkStudied = status === 'scheduled' && hasStarted && !needsReschedule;
+  // Báo bỏ lỡ (buổi đã đến giờ) hoặc tìm lại khung bù (buổi đã bỏ lỡ): cùng POST /api/scheduler/missed-session
+  const canReportMissed = status === 'scheduled' && hasStarted && !needsReschedule;
+  const canFindMakeup = status === 'missed';
+
+  // Kết thúc luồng mà không lưu khung bù: đóng hộp thoại, tải lại tuần (buổi có thể vừa thành "Bỏ lỡ")
+  const handleReviewNotice = (notice: ReplanNotice) => {
+    onSaved(
+      notice.text,
+      notice.tone === 'success' ? 'success' : notice.tone === 'info' ? 'info' : 'warning',
+    );
+  };
+  const review = useProposalReview({
+    taskById: new Map(),
+    onNotice: handleReviewNotice,
+    onAccepted: (message, tone) => onSaved(message, tone),
+  });
 
   let hint: string;
   if (status === 'studied') {
     hint = 'Buổi học này đã được tính vào thống kê giờ học.';
   } else if (status === 'missed') {
-    hint = 'Buổi học đã được ghi nhận bỏ lỡ. Mở trang Xếp lịch để chọn khung giờ bù.';
+    hint = 'Buổi học đã được ghi nhận bỏ lỡ. Bấm "Tìm khung giờ bù" để xem tối đa 2 khung giờ bù.';
   } else if (needsReschedule) {
     hint =
       'Khung giờ này trùng sự kiện cố định hoặc vượt hạn chót. Mở trang Xếp lịch để tái xếp lịch.';
   } else if (hasStarted) {
     hint =
-      'Đánh dấu đã học để tính thời lượng vào thống kê. Nếu bạn đã lỡ buổi này, mở trang Xếp lịch để báo lỡ và nhận khung giờ bù.';
+      'Đánh dấu đã học để tính thời lượng vào thống kê. Nếu bạn đã lỡ buổi này, bấm "Báo bỏ lỡ & tìm giờ bù" để xem khung giờ bù.';
   } else {
     hint = 'Buổi học chưa bắt đầu. Bạn có thể đánh dấu đã học từ giờ bắt đầu.';
   }
+
+  const handleFindMakeup = async () => {
+    if (isSubmitting || !(canReportMissed || canFindMakeup)) return;
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const outcome = await requestProposal({ kind: 'missed', slotId: resolveRawId(item) });
+      if (outcome.kind === 'done') {
+        // Đã ghi nhận bỏ lỡ nhưng không còn khung bù (NO_MAKEUP_SLOT)
+        onSaved(outcome.notice.text, 'warning');
+        return;
+      }
+      review.present(outcome);
+      setIsSubmitting(false);
+    } catch (err: unknown) {
+      setErrorMsg(
+        toProposalErrorMessage(
+          err,
+          status === 'missed'
+            ? 'Không thể tìm khung giờ bù. Vui lòng thử lại.'
+            : 'Không thể báo bỏ lỡ buổi học. Vui lòng thử lại.',
+        ),
+      );
+      setIsSubmitting(false);
+    }
+  };
 
   const handleMarkStudied = async () => {
     if (isSubmitting) return;
@@ -1548,6 +1596,9 @@ function StudySlotDetailModal({
       setIsSubmitting(false);
     }
   };
+
+  // Hộp xem trước khung bù thay thế chi tiết buổi học cho đến khi xác nhận hoặc hủy
+  if (review.isOpen) return <>{review.modal}</>;
 
   return (
     <div
@@ -1626,6 +1677,26 @@ function StudySlotDetailModal({
               Mở trang Xếp lịch
             </Button>
           )}
+          {canReportMissed && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleFindMakeup()}
+              disabled={isSubmitting}
+            >
+              Báo bỏ lỡ & tìm giờ bù
+            </Button>
+          )}
+          {canFindMakeup && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => void handleFindMakeup()}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Đang tìm...' : 'Tìm khung giờ bù'}
+            </Button>
+          )}
           {canMarkStudied ? (
             <Button
               variant="primary"
@@ -1634,6 +1705,10 @@ function StudySlotDetailModal({
               disabled={isSubmitting}
             >
               {isSubmitting ? 'Đang lưu...' : 'Đánh dấu đã học'}
+            </Button>
+          ) : canFindMakeup ? (
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
+              Đóng
             </Button>
           ) : (
             <Button variant="secondary" size="sm" onClick={onClose}>
