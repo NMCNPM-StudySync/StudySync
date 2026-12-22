@@ -34,6 +34,17 @@ Sau đó chạy BE cục bộ trỏ vào DB khôi phục (`DATABASE_URL` cục b
 - Trên CSDL dùng chung: không lùi migration. Khôi phục từ bản sao lưu vào CSDL mới (mục 2), rồi trỏ `DATABASE_URL` của BE sang CSDL đó, hoặc viết migration sửa theo chiều thuận.
 - BE/FE: Render → Deploys → Rollback; Vercel → Deployments → Promote/Instant Rollback.
 
-## 4. Ai làm được
+## 4. Làm mới bản sao lưu trước buổi bảo vệ
 
-Người có chuỗi kết nối Session Pooler và Node 24: Thư H.A. (đã chạy), Hưng (sau khi được cấp quyền). Đã thử thực tế ngày 21/12/2026: sao lưu 15:59 → khôi phục 16:02 đạt; quay lui cô lập 16:16 đạt (xem biên bản mục 3, 4, 7).
+Trước buổi bảo vệ (hoặc ngay sau khi thay đổi dữ liệu demo trên production), chạy lại bước 1 vào một thư mục mới:
+
+```bash
+cd backend
+DIRECT_URL='<chuỗi Session Pooler>' OUT_DIR='../StudySync-backups/prod-pre-defense-YYYYMMDD-HHMM' node ../docs/release/ops/logical-backup.mjs
+```
+
+Đối chiếu `lastMigration` và số bản ghi trong `manifest.json`, sau đó cập nhật bản sao lưu mới lên thư mục Google Drive chia sẻ cho Hưng (không đưa vào repo).
+
+## 5. Ai làm được
+
+Người có chuỗi kết nối Session Pooler và Node 24: Thư H.A. (đã chạy thực tế), Hưng (đã có quyền Developer vào Supabase `studysync-prod`). Đã thử thực tế ngày 21/12/2026: sao lưu 15:59 → khôi phục 16:02 đạt; quay lui cô lập 16:16 đạt; bản bàn giao sạch sau dọn dữ liệu tạo lúc 22:31 và tải lên Drive lúc 22:59 (xem biên bản mục 3, 4, 7).
