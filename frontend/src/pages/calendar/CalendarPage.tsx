@@ -363,6 +363,11 @@ export function CalendarPage() {
     [normalizedItems],
   );
 
+  const taskById = useMemo(
+    () => new Map((schedule?.tasks ?? []).map((task) => [task.id, task])),
+    [schedule],
+  );
+
   const overlappingItemsForModal = useMemo(() => {
     if (modalState?.kind !== 'item' || modalState.item.itemType !== 'fixed_event') {
       return [];
@@ -723,6 +728,7 @@ export function CalendarPage() {
         modalState={modalState}
         overlappingItems={overlappingItemsForModal}
         existingFixedEvents={existingFixedEvents}
+        taskById={taskById}
         onClose={() => setModalState(null)}
         onChangeModalState={setModalState}
         onSaved={handleModalSaved}

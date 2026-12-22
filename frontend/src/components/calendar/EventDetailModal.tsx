@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MutableRefObject } from 'react';
 import { calendarApi, schedulerApi } from '../../services';
 import type {
   CalendarGridItem,
@@ -7,6 +8,7 @@ import type {
   TaskDifficulty,
   TaskPriority,
 } from '../../types/calendar';
+import type { SchedulerTask } from '../../types/scheduler';
 import {
   countTitleCodePoints,
   DEFAULT_TASK_DURATION_MINUTES,
@@ -51,12 +53,15 @@ interface EventDetailModalProps {
   modalState: CalendarModalState;
   overlappingItems?: CalendarGridItem[];
   existingFixedEvents?: CalendarGridItem[];
+  taskById?: ReadonlyMap<string, SchedulerTask>;
   onClose: () => void;
   onChangeModalState: (next: CalendarModalState) => void;
   onSaved: (notice?: string, tone?: NoticeTone) => void;
   onOpenMeetingGroup?: (groupId: string) => void;
   onOpenScheduler?: () => void;
 }
+
+const EMPTY_TASK_MAP: ReadonlyMap<string, SchedulerTask> = new Map();
 
 const PRIORITY_OPTIONS: Array<{ key: TaskPriority; label: string }> = [
   { key: 'low', label: 'Thấp' },
@@ -1508,18 +1513,23 @@ const STUDY_STATUS_LABELS = {
 
 function StudySlotDetailModal({
   item,
+  taskById = EMPTY_TASK_MAP,
+  escapeBlockedRef,
   onClose,
   onSaved,
   onOpenScheduler,
 }: {
   item: CalendarGridItem;
+  taskById?: ReadonlyMap<string, SchedulerTask>;
+  escapeBlockedRef?: MutableRefObject<boolean>;
   onClose: () => void;
   onSaved: (notice?: string, tone?: NoticeTone) => void;
   onOpenScheduler?: () => void;
 }) {
   const [openedAtMs] = useState(() => Date.now());
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<'studied' | 'missed' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const isSubmitting = submittingAction !== null;
 
   const status = item.studyStatus ?? 'scheduled';
   const needsReschedule = status === 'scheduled' && Boolean(item.needsReschedule);
@@ -1538,10 +1548,19 @@ function StudySlotDetailModal({
     );
   };
   const review = useProposalReview({
-    taskById: new Map(),
+    taskById,
     onNotice: handleReviewNotice,
     onAccepted: (message, tone) => onSaved(message, tone),
   });
+
+  useEffect(() => {
+    if (!escapeBlockedRef) return;
+    // Nhường quyền xử lý Escape cho ReplanPreviewModal (<Modal>) và chặn đóng khi đang gửi API
+    escapeBlockedRef.current = isSubmitting || review.isOpen;
+    return () => {
+      escapeBlockedRef.current = false;
+    };
+  }, [escapeBlockedRef, isSubmitting, review.isOpen]);
 
   let hint: string;
   if (status === 'studied') {
@@ -1560,17 +1579,14 @@ function StudySlotDetailModal({
 
   const handleFindMakeup = async () => {
     if (isSubmitting || !(canReportMissed || canFindMakeup)) return;
-    setIsSubmitting(true);
+    setSubmittingAction('missed');
     setErrorMsg(null);
     try {
       const outcome = await requestProposal({ kind: 'missed', slotId: resolveRawId(item) });
-      if (outcome.kind === 'done') {
-        // Đã ghi nhận bỏ lỡ nhưng không còn khung bù (NO_MAKEUP_SLOT)
-        onSaved(outcome.notice.text, 'warning');
-        return;
-      }
       review.present(outcome);
-      setIsSubmitting(false);
+      if (outcome.kind === 'preview') {
+        setSubmittingAction(null);
+      }
     } catch (err: unknown) {
       setErrorMsg(
         toProposalErrorMessage(
@@ -1580,20 +1596,20 @@ function StudySlotDetailModal({
             : 'Không thể báo bỏ lỡ buổi học. Vui lòng thử lại.',
         ),
       );
-      setIsSubmitting(false);
+      setSubmittingAction(null);
     }
   };
 
   const handleMarkStudied = async () => {
     if (isSubmitting) return;
-    setIsSubmitting(true);
+    setSubmittingAction('studied');
     setErrorMsg(null);
     try {
       await schedulerApi.markCompleted(resolveRawId(item));
       onSaved(`Đã đánh dấu đã học "${shortenNoticeEntityTitle(item.title)}".`, 'success');
     } catch (err: unknown) {
       setErrorMsg(extractErrorMessage(err, 'Không thể đánh dấu đã học. Vui lòng thử lại.'));
-      setIsSubmitting(false);
+      setSubmittingAction(null);
     }
   };
 
@@ -1684,7 +1700,7 @@ function StudySlotDetailModal({
               onClick={() => void handleFindMakeup()}
               disabled={isSubmitting}
             >
-              Báo bỏ lỡ & tìm giờ bù
+              {submittingAction === 'missed' ? 'Đang tìm...' : 'Báo bỏ lỡ & tìm giờ bù'}
             </Button>
           )}
           {canFindMakeup && (
@@ -1694,7 +1710,7 @@ function StudySlotDetailModal({
               onClick={() => void handleFindMakeup()}
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Đang tìm...' : 'Tìm khung giờ bù'}
+              {submittingAction === 'missed' ? 'Đang tìm...' : 'Tìm khung giờ bù'}
             </Button>
           )}
           {canMarkStudied ? (
@@ -1704,14 +1720,10 @@ function StudySlotDetailModal({
               onClick={() => void handleMarkStudied()}
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Đang lưu...' : 'Đánh dấu đã học'}
-            </Button>
-          ) : canFindMakeup ? (
-            <Button variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
-              Đóng
+              {submittingAction === 'studied' ? 'Đang lưu...' : 'Đánh dấu đã học'}
             </Button>
           ) : (
-            <Button variant="secondary" size="sm" onClick={onClose}>
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
               Đóng
             </Button>
           )}
@@ -1725,16 +1737,19 @@ export function EventDetailModal({
   modalState,
   overlappingItems = [],
   existingFixedEvents = [],
+  taskById = EMPTY_TASK_MAP,
   onClose,
   onChangeModalState,
   onSaved,
   onOpenMeetingGroup,
   onOpenScheduler,
 }: EventDetailModalProps) {
+  const escapeBlockedRef = useRef(false);
+
   useEffect(() => {
     if (!modalState) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !escapeBlockedRef.current) {
         onClose();
       }
     };
@@ -1795,6 +1810,8 @@ export function EventDetailModal({
       <StudySlotDetailModal
         key={`item-slot-${item.id}`}
         item={item}
+        taskById={taskById}
+        escapeBlockedRef={escapeBlockedRef}
         onClose={onClose}
         onSaved={onSaved}
         onOpenScheduler={onOpenScheduler}

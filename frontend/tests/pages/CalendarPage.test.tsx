@@ -1243,6 +1243,56 @@ describe('CalendarPage', () => {
         expect(posts(fetchMock, '/scheduler/confirm')).toHaveLength(1);
       },
     );
+
+    it('lỗi mạng khi xác nhận khung bù: giữ hộp xem trước, báo lỗi tiếng Việt và cho thử lại', async () => {
+      setNow(slotStartMs());
+      renderSlot({}, { confirm: () => Promise.reject(new TypeError('Failed to fetch')) });
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận thay đổi' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Không kết nối được máy chủ/);
+      expect(screen.getByText('Xem trước thay đổi')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Chấp nhận thay đổi' })).toBeEnabled();
+    });
+
+    it('đang gửi báo bỏ lỡ: chỉ nút báo bỏ lỡ hiện Đang tìm..., Đánh dấu đã học giữ nhãn cũ và Escape không đóng hộp thoại', async () => {
+      setNow(slotStartMs());
+      renderSlot({}, { missed: () => new Promise<Response>(() => undefined) });
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+
+      expect(within(dialog).getByRole('button', { name: 'Đang tìm...' })).toBeDisabled();
+      expect(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' })).toBeDisabled();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('đang xác nhận khung bù: nhấn Escape không đóng hộp xem trước giữa chừng', async () => {
+      setNow(slotStartMs());
+      renderSlot({}, { confirm: () => new Promise<Response>(() => undefined) });
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận thay đổi' }));
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      expect(screen.getByText('Xem trước thay đổi')).toBeInTheDocument();
+    });
+
+    it('hiện nhãn Hạn của việc trong tuần cạnh khung giờ bù trên hộp xem trước', async () => {
+      setNow(slotStartMs());
+      renderSlot({});
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      const options = screen.getAllByRole('radio', { name: /Khung giờ bù/ });
+      expect(options[0]).toHaveTextContent(/120 phút · Hạn \d{2}\/\d{2}/);
+    });
   });
 
   it('hiển thị sự kiện ngoài khung 07:00-22:00 (05:30-06:30, 22:00-23:30) và tách hàng Cả ngày ở cả hai chế độ xem', async () => {
