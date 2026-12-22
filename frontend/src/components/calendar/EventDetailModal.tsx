@@ -25,6 +25,7 @@ import {
 } from '../../utils/vietnam-time';
 import { formatVnTime } from '../../utils/calendar-layout';
 import { Button } from '../ui';
+import { MISSED_BADGE_CLASS, OVERLAP_BANNER_CLASS, RESCHEDULE_BADGE_CLASS } from './calendarTheme';
 import { toUserErrorMessage } from '../../utils/api-error-message';
 import { isSafeHttpUrl } from '../../utils/meetings-helpers';
 import { shortenNoticeEntityTitle } from '../../utils/name-validation';
@@ -1216,10 +1217,10 @@ function FixedEventCenteredModal({
             </div>
           </div>
 
-          {/* Cảnh báo trùng giờ màu vàng mềm */}
+          {/* Cảnh báo trùng giờ khớp màu tím của nhãn "Trùng" */}
           <div
             role={hasOverlapAlert ? 'alert' : undefined}
-            className="rounded-xl bg-brand-warning px-4 py-3 text-xs leading-relaxed text-brand-warningText"
+            className={`rounded-xl px-4 py-3 text-xs leading-relaxed ${OVERLAP_BANNER_CLASS}`}
           >
             <div className="font-bold">
               {displayedOverlaps.length > 0
@@ -1233,7 +1234,7 @@ function FixedEventCenteredModal({
                   ? 'Sự kiện đang trùng khung giờ trên lịch cá nhân'
                   : 'Sự kiện trùng giờ vẫn được lưu'}
             </div>
-            <p className="mt-0.5">Sự kiện cố định trùng giờ vẫn được lưu kèm nhãn cảnh báo vàng.</p>
+            <p className="mt-0.5">Sự kiện cố định trùng giờ vẫn được lưu kèm nhãn tím "Trùng".</p>
           </div>
 
           {errorMsg && (
@@ -1467,7 +1468,7 @@ function GroupMeetingDetailModal({
           {item.hasOverlap && (
             <div
               role="alert"
-              className="rounded-xl bg-brand-warning px-4 py-2.5 text-xs font-semibold text-brand-warningText"
+              className={`rounded-xl px-4 py-2.5 text-xs font-semibold ${OVERLAP_BANNER_CLASS}`}
             >
               Cuộc họp này trùng khung giờ với một sự kiện khác trên lịch cá nhân của bạn.
             </div>
@@ -1603,9 +1604,15 @@ function StudySlotDetailModal({
 
           <div className="space-y-1">
             <p className="text-xs font-bold text-brand-navy">Trạng thái</p>
-            <p className="text-sm text-brand-slate">
-              {needsReschedule ? 'Cần xếp lại' : STUDY_STATUS_LABELS[status]}
-            </p>
+            {needsReschedule ? (
+              <span className={`inline-block ${RESCHEDULE_BADGE_CLASS}`}>Cần xếp lại</span>
+            ) : status === 'missed' ? (
+              <span className={`inline-block ${MISSED_BADGE_CLASS}`}>
+                {STUDY_STATUS_LABELS[status]}
+              </span>
+            ) : (
+              <p className="text-sm text-brand-slate">{STUDY_STATUS_LABELS[status]}</p>
+            )}
           </div>
 
           <p className="text-xs text-brand-muted">{hint}</p>

@@ -11,7 +11,33 @@ const CARD_SHADOW =
   'shadow-[0_2px_6px_rgba(16,38,76,0.08)] hover:shadow-[0_4px_12px_rgba(16,38,76,0.14)] hover:-translate-y-[1px]';
 
 export const OVERLAP_BADGE_CLASS =
-  'rounded border border-brand-alertText/45 bg-brand-surfaceCard px-1.5 py-[1px] text-xs font-bold leading-tight text-brand-alertText shadow-sm';
+  'rounded border border-brand-overlapText/60 bg-brand-overlap px-1.5 py-[1px] text-xs font-bold leading-tight text-brand-overlapText shadow-sm';
+
+export const RESCHEDULE_BADGE_CLASS =
+  'rounded border border-brand-rescheduleText/50 bg-brand-reschedule px-1.5 py-[1px] text-xs font-bold leading-tight text-brand-rescheduleText shadow-sm';
+
+export const MISSED_BADGE_CLASS =
+  'rounded border border-dashed border-brand-missedText/55 bg-brand-missed px-1.5 py-[1px] text-xs font-bold leading-tight text-brand-missedText shadow-sm';
+
+export const OVERLAP_BANNER_CLASS =
+  'border border-brand-overlapText/25 bg-brand-overlap text-brand-overlapText';
+
+export function getCalendarItemStatusRingClass(item: {
+  hasOverlap?: boolean;
+  needsReschedule?: boolean;
+  studyStatus?: string;
+}): string {
+  if (item.hasOverlap) {
+    return 'ring-1 ring-brand-overlapText/75';
+  }
+  if (item.needsReschedule) {
+    return 'ring-1 ring-brand-rescheduleText/75';
+  }
+  if (item.studyStatus === 'missed') {
+    return 'border-dashed ring-1 ring-brand-missedText/60';
+  }
+  return '';
+}
 
 export const CATEGORY_STYLES: Record<CalendarItemCategory, CategoryStyleConfig> = {
   fixed_class: {

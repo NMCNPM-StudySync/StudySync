@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../src/App';
@@ -62,5 +62,26 @@ describe('LandingPage (Figma 01 · Landing)', () => {
     expect(screen.getByText('Lịch tuần và buổi học')).toBeInTheDocument();
     expect(screen.getByText('Người phụ trách và deadline')).toBeInTheDocument();
     expect(screen.getByText('Khung giờ cả nhóm cùng rảnh')).toBeInTheDocument();
+  });
+
+  it('hiển thị danh sách lịch tuần mobile không cắt chữ nhãn Lịch học và Giờ nhóm', () => {
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <LandingPage />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    const mobilePreview = screen.getByRole('list', {
+      name: 'Xem trước lịch tuần trên điện thoại',
+    });
+    expect(mobilePreview).toHaveClass('sm:hidden');
+    expect(within(mobilePreview).getAllByText('Lịch học')).toHaveLength(4);
+    expect(within(mobilePreview).getByText('Giờ nhóm')).toBeInTheDocument();
+    expect(within(mobilePreview).getByText('08:30')).toBeInTheDocument();
+    for (const label of within(mobilePreview).getAllByText(/Lịch học|Giờ nhóm/)) {
+      expect(label).not.toHaveClass('truncate');
+    }
   });
 });

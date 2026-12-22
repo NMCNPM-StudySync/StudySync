@@ -13,7 +13,14 @@ import {
   formatVnTime,
   getVnDateParts,
 } from '../../utils/calendar-layout';
-import { CATEGORY_STYLES, OVERLAP_BADGE_CLASS } from './calendarTheme';
+import {
+  CATEGORY_STYLES,
+  MISSED_BADGE_CLASS,
+  OVERLAP_BADGE_CLASS,
+  OVERLAP_BANNER_CLASS,
+  RESCHEDULE_BADGE_CLASS,
+  getCalendarItemStatusRingClass,
+} from './calendarTheme';
 
 interface WeekGridViewProps {
   days: VietnamDayInfo[];
@@ -83,6 +90,31 @@ export function CalendarColorLegend() {
           aria-hidden="true"
         />
         Họp nhóm
+      </span>
+      <span
+        className="hidden h-3.5 w-px bg-brand-borderDefault sm:inline-block"
+        aria-hidden="true"
+      />
+      <span className="inline-flex items-center gap-1.5 text-brand-overlapText">
+        <span
+          className="h-3 w-3 rounded-[3px] border border-brand-overlapText/60 bg-brand-overlap"
+          aria-hidden="true"
+        />
+        Trùng
+      </span>
+      <span className="inline-flex items-center gap-1.5 text-brand-rescheduleText">
+        <span
+          className="h-3 w-3 rounded-[3px] border border-brand-rescheduleText/50 bg-brand-reschedule"
+          aria-hidden="true"
+        />
+        Cần xếp lại
+      </span>
+      <span className="inline-flex items-center gap-1.5 text-brand-missedText">
+        <span
+          className="h-3 w-3 rounded-[3px] border border-dashed border-brand-missedText/55 bg-brand-missed"
+          aria-hidden="true"
+        />
+        Bỏ lỡ
       </span>
     </div>
   );
@@ -490,13 +522,8 @@ export function WeekGridView({
                             isOverlappingCluster ? 'px-1.5 py-1 shadow-md' : 'px-2 py-1',
                             style.blockClass,
                             entry.isOutsideGridHours ? 'border-dashed' : '',
-                            entry.item.hasOverlap
-                              ? 'ring-1 ring-brand-warningText/70'
-                              : entry.item.needsReschedule
-                                ? 'ring-1 ring-brand-alertText/70'
-                                : isOverlappingCluster
-                                  ? 'ring-1 ring-brand-surfaceCard/90'
-                                  : '',
+                            getCalendarItemStatusRingClass(entry.item) ||
+                              (isOverlappingCluster ? 'ring-1 ring-brand-surfaceCard/90' : ''),
                             entry.item.isDone ? 'opacity-70' : '',
                           ]
                             .filter(Boolean)
@@ -512,7 +539,7 @@ export function WeekGridView({
                           )}
                           {entry.item.needsReschedule && entry.totalColumns > 1 && (
                             <span
-                              className={`mb-0.5 inline-block self-start ${OVERLAP_BADGE_CLASS}`}
+                              className={`mb-0.5 inline-block self-start ${RESCHEDULE_BADGE_CLASS}`}
                               aria-label="Cần xếp lại"
                             >
                               Cần xếp lại
@@ -520,7 +547,7 @@ export function WeekGridView({
                           )}
                           {isMissed && entry.totalColumns > 1 && (
                             <span
-                              className={`mb-0.5 inline-block self-start ${OVERLAP_BADGE_CLASS}`}
+                              className={`mb-0.5 inline-block self-start ${MISSED_BADGE_CLASS}`}
                             >
                               Bỏ lỡ
                             </span>
@@ -553,14 +580,14 @@ export function WeekGridView({
                             )}
                             {entry.item.needsReschedule && entry.totalColumns === 1 && (
                               <span
-                                className={`shrink-0 ${OVERLAP_BADGE_CLASS}`}
+                                className={`shrink-0 ${RESCHEDULE_BADGE_CLASS}`}
                                 aria-label="Cần xếp lại"
                               >
                                 Cần xếp lại
                               </span>
                             )}
                             {isMissed && entry.totalColumns === 1 && (
-                              <span className={`shrink-0 ${OVERLAP_BADGE_CLASS}`}>Bỏ lỡ</span>
+                              <span className={`shrink-0 ${MISSED_BADGE_CLASS}`}>Bỏ lỡ</span>
                             )}
                           </div>
                           {(!isCompact || entry.isOutsideGridHours) && (
@@ -594,14 +621,14 @@ export function WeekGridView({
       {/* Chú thích phân loại màu sắc dưới chân lưới */}
       <CalendarColorLegend />
 
-      {/* Dải thông báo vàng dưới đáy giống prototype */}
+      {/* Dải thông báo trùng giờ khớp màu tím của nhãn "Trùng" */}
       <div
         role="status"
-        className="rounded-lg bg-brand-warning px-4 py-2 text-xs font-medium text-brand-warningText"
+        className={`rounded-lg px-4 py-2 text-xs font-medium ${OVERLAP_BANNER_CLASS}`}
       >
         {hasAnyOverlap
-          ? 'Phát hiện sự kiện cố định trùng khung giờ: hệ thống vẫn lưu và hiển thị cạnh nhau kèm nhãn cảnh báo vàng.'
-          : 'Sự kiện cố định trùng giờ vẫn được lưu kèm nhãn cảnh báo vàng.'}
+          ? 'Phát hiện sự kiện cố định trùng khung giờ: hệ thống vẫn lưu và hiển thị cạnh nhau kèm nhãn tím "Trùng".'
+          : 'Sự kiện cố định trùng giờ vẫn được lưu kèm nhãn tím "Trùng".'}
       </div>
     </div>
   );

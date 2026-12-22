@@ -68,7 +68,7 @@ export function LandingPage() {
 
       <main className="mx-auto w-full max-w-6xl space-y-8 px-4 pt-6 pb-12 sm:space-y-12 sm:px-6 sm:pt-8">
         {/* Khối Hero chính */}
-        <section className="rounded-3xl bg-brand-navy p-6 text-brand-textInverse shadow-prototype sm:p-10 lg:p-12">
+        <section className="rounded-3xl bg-brand-navy p-5 text-brand-textInverse shadow-prototype sm:p-10 lg:p-12">
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
             <div className="min-w-0 space-y-5 lg:col-span-6">
               <h1 className="font-heading text-3xl font-black leading-[1.1] tracking-tight sm:text-5xl">
@@ -117,50 +117,89 @@ export function LandingPage() {
                   </span>
                 </div>
 
-                <div className="overflow-x-auto px-3 py-4 sm:px-5">
-                  <div className="min-w-[260px]">
-                    <div className="grid grid-cols-[28px_repeat(5,minmax(0,1fr))] gap-1 pb-2 text-center text-[11px] font-bold text-brand-slate">
-                      <span />
-                      {PREVIEW_DAYS.map((day) => (
-                        <span key={day}>{day}</span>
-                      ))}
-                    </div>
-
-                    <div className="space-y-1">
-                      {PREVIEW_HOURS.map((hour, rowIndex) => (
-                        <div
-                          key={hour}
-                          className="grid grid-cols-[28px_repeat(5,minmax(0,1fr))] gap-1"
+                <div className="px-3.5 py-3.5 sm:px-5 sm:py-4">
+                  {/* Danh sách lịch tuần gọn cho mobile (<640px) để đọc trọn chữ, không tràn ngang */}
+                  <ul
+                    className="space-y-2 sm:hidden"
+                    aria-label="Xem trước lịch tuần trên điện thoại"
+                  >
+                    {PREVIEW_DAYS.map((day, dayIndex) => {
+                      const block = PREVIEW_BLOCKS.find((item) => item.dayIndex === dayIndex);
+                      return (
+                        <li
+                          key={`mobile-preview-${day}`}
+                          className="flex items-center gap-2.5 rounded-lg border border-brand-borderDefault/50 bg-brand-bg/45 px-2.5 py-2"
                         >
-                          <span className="pr-1 pt-1 text-right text-[10px] font-medium text-brand-muted">
-                            {hour}
+                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-surfaceCard text-[11px] font-bold text-brand-slate">
+                            {day}
                           </span>
-                          {PREVIEW_DAYS.map((day, dayIndex) => {
-                            const block = PREVIEW_BLOCKS.find(
-                              (item) => item.dayIndex === dayIndex && item.rowIndex === rowIndex,
-                            );
-                            return (
-                              <div
-                                key={`${hour}-${day}`}
-                                className="min-h-[42px] rounded-md border border-brand-borderDefault/40 bg-brand-bg/35 p-1"
-                              >
-                                {block && (
-                                  <div
-                                    className={`rounded-md px-1.5 py-1 text-[10px] leading-tight ${
-                                      block.highlighted
-                                        ? 'bg-brand-primary text-brand-textInverse shadow-sm'
-                                        : 'border border-brand-borderDefault/70 bg-brand-surface text-brand-navy'
-                                    }`}
-                                  >
-                                    <div className="font-bold">{block.time}</div>
-                                    <div className="truncate opacity-90">{block.label}</div>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ))}
+                          {block ? (
+                            <div
+                              className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs leading-tight ${
+                                block.highlighted
+                                  ? 'bg-brand-primary text-brand-textInverse shadow-sm'
+                                  : 'border border-brand-borderDefault/70 bg-brand-surface text-brand-navy'
+                              }`}
+                            >
+                              <span className="font-semibold">{block.label}</span>
+                              <span className="shrink-0 font-bold tabular-nums opacity-95">
+                                {block.time}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-brand-muted">Trống</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {/* Lưới 5 cột cho tablet & desktop (>=640px) */}
+                  <div className="hidden overflow-x-auto sm:block">
+                    <div className="min-w-[260px]">
+                      <div className="grid grid-cols-[28px_repeat(5,minmax(0,1fr))] gap-1 pb-2 text-center text-[11px] font-bold text-brand-slate">
+                        <span />
+                        {PREVIEW_DAYS.map((day) => (
+                          <span key={day}>{day}</span>
+                        ))}
+                      </div>
+
+                      <div className="space-y-1">
+                        {PREVIEW_HOURS.map((hour, rowIndex) => (
+                          <div
+                            key={hour}
+                            className="grid grid-cols-[28px_repeat(5,minmax(0,1fr))] gap-1"
+                          >
+                            <span className="pr-1 pt-1 text-right text-[10px] font-medium text-brand-muted">
+                              {hour}
+                            </span>
+                            {PREVIEW_DAYS.map((day, dayIndex) => {
+                              const block = PREVIEW_BLOCKS.find(
+                                (item) => item.dayIndex === dayIndex && item.rowIndex === rowIndex,
+                              );
+                              return (
+                                <div
+                                  key={`${hour}-${day}`}
+                                  className="min-h-[42px] rounded-md border border-brand-borderDefault/40 bg-brand-bg/35 p-1"
+                                >
+                                  {block && (
+                                    <div
+                                      className={`rounded-md px-1.5 py-1 text-[10px] leading-tight ${
+                                        block.highlighted
+                                          ? 'bg-brand-primary text-brand-textInverse shadow-sm'
+                                          : 'border border-brand-borderDefault/70 bg-brand-surface text-brand-navy'
+                                      }`}
+                                    >
+                                      <div className="font-bold">{block.time}</div>
+                                      <div className="truncate opacity-90">{block.label}</div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>

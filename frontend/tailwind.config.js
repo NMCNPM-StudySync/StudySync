@@ -26,8 +26,14 @@ export default {
           mintText: '#0D4433', // Màu chữ tương phản trạng thái thành công
           alert: '#FBE0E7', // Cảnh báo quá hạn, lỗi (nền pastel)
           alertText: '#7A1538', // Màu chữ tương phản cảnh báo lỗi
-          warning: '#FDEBD0', // Cảnh báo trùng lặp mềm BR-01 (nền pastel)
-          warningText: '#6B3200', // Màu chữ tương phản cảnh báo trùng
+          warning: '#FDEBD0', // Cảnh báo mềm / thẻ Làm thêm (nền pastel)
+          warningText: '#6B3200', // Màu chữ tương phản cảnh báo mềm / thẻ Làm thêm
+          overlap: '#EFEAFE', // Nhãn cảnh báo Trùng giờ (tím violet, tách khỏi Lịch thi & Làm thêm)
+          overlapText: '#4C1D95', // Màu chữ tương phản nhãn Trùng giờ (9.32:1)
+          reschedule: '#FEF08A', // Nhãn Cần xếp lại (vàng tươi, tách khỏi Làm thêm pastel)
+          rescheduleText: '#422006', // Màu chữ tương phản nhãn Cần xếp lại (12.52:1)
+          missed: '#E5E7EB', // Nhãn Bỏ lỡ (xám trung tính)
+          missedText: '#1F2937', // Màu chữ tương phản nhãn Bỏ lỡ (11.86:1)
         },
       },
       boxShadow: {
