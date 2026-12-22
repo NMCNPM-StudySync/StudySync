@@ -856,10 +856,18 @@ describe('CalendarPage', () => {
       async (status) => {
         setNow(slotStartMs() + 3600_000);
         renderWithSlot({ status });
-        await screen.findAllByRole('button', { name: /Ôn tập React & Tailwind/i });
-        expect(screen.queryByText(/Bỏ lỡ/)).not.toBeInTheDocument();
+        // Chỉ kiểm tra trên thẻ buổi học vì chú thích màu (CalendarColorLegend) luôn liệt kê nhãn "Bỏ lỡ"
+        const inHourView = await screen.findAllByRole('button', {
+          name: /Ôn tập React & Tailwind/i,
+        });
+        expect(inHourView).toHaveLength(2);
+        for (const button of inHourView) expect(button).not.toHaveTextContent('Bỏ lỡ');
         fireEvent.click(screen.getByRole('button', { name: 'Theo buổi' }));
-        expect(screen.queryByText(/Bỏ lỡ/)).not.toBeInTheDocument();
+        const inSessionView = screen.getAllByRole('button', {
+          name: /Ôn tập React & Tailwind/i,
+        });
+        expect(inSessionView).toHaveLength(2);
+        for (const button of inSessionView) expect(button).not.toHaveTextContent('Bỏ lỡ');
       },
     );
 
@@ -1730,6 +1738,15 @@ describe('CalendarPage', () => {
           status: 'scheduled',
           needsReschedule: true,
         },
+        {
+          id: 'slot-missed',
+          taskId: 'task-2',
+          taskTitle: 'Đọc chương 4',
+          startsAt: isoAtOffset(3, 9, 0),
+          endsAt: isoAtOffset(3, 11, 0),
+          status: 'missed',
+          needsReschedule: false,
+        },
       ],
     };
 
@@ -1750,24 +1767,105 @@ describe('CalendarPage', () => {
       expect(screen.getAllByText('Lớp Thực hành CNPM').length).toBeGreaterThanOrEqual(1);
     });
 
-    // Cảnh báo trùng lịch trên sự kiện cố định và dải trạng thái lưới
-    expect(screen.getAllByLabelText('Trùng giờ').length).toBeGreaterThanOrEqual(2);
-    expect(
-      screen.getByText(
-        'Phát hiện sự kiện cố định trùng khung giờ: hệ thống vẫn lưu và hiển thị cạnh nhau kèm nhãn cảnh báo vàng.',
-      ),
-    ).toBeInTheDocument();
+    // Cảnh báo trùng lịch trên sự kiện cố định và dải trạng thái lưới khớp màu tím
+    const overlapBadges = screen.getAllByLabelText('Trùng giờ');
+    expect(overlapBadges.length).toBeGreaterThanOrEqual(2);
+    for (const badge of overlapBadges) {
+      expect(badge).toHaveClass('bg-brand-overlap', 'text-brand-overlapText');
+      expect(badge.className).not.toMatch(/brand-alertText|brand-warning/);
+    }
 
-    // Nhãn "Cần xếp lại" trên khung giờ học tương ứng
+    const overlapBanner = screen.getByRole('status');
+    expect(overlapBanner).toHaveTextContent(
+      'Phát hiện sự kiện cố định trùng khung giờ: hệ thống vẫn lưu và hiển thị cạnh nhau kèm nhãn tím "Trùng".',
+    );
+    expect(overlapBanner).toHaveClass('bg-brand-overlap', 'text-brand-overlapText');
+    expect(overlapBanner.className).not.toMatch(/brand-warning|BR-01/);
+
+    // 8 tab lọc loại mục lịch dùng 8 nền màu riêng biệt, không trùng giữa Lớp học và Giờ học hay Tất cả và Họp nhóm
+    const filterGroup = screen.getByRole('group', { name: 'Lọc loại mục lịch' });
+    const filterButtons = within(filterGroup).getAllByRole('button');
+    expect(filterButtons).toHaveLength(8);
+    const bgTokens = filterButtons.map((btn) => {
+      const match = btn.className.match(/\bbg-brand-[a-zA-Z]+(?:\/\d+)?\b/);
+      return match ? match[0] : btn.className;
+    });
+    expect(new Set(bgTokens).size).toBe(8);
+
+    // Nhãn "Cần xếp lại" trên khung giờ học tương ứng dùng bảng màu riêng + ring-offset trắng
     const wedColumn = screen.getByTestId(
       `day-column-${getWeekDaysInVietnam(currentWeekStart)[2]!.dayKey}`,
     );
-    expect(within(wedColumn).getByLabelText('Cần xếp lại')).toHaveTextContent('Cần xếp lại');
+    const rescheduleBadge = within(wedColumn).getByLabelText('Cần xếp lại');
+    expect(rescheduleBadge).toHaveTextContent('Cần xếp lại');
+    expect(rescheduleBadge).toHaveClass('bg-brand-reschedule', 'text-brand-rescheduleText');
+    expect(rescheduleBadge.className).not.toMatch(/brand-alertText|brand-warning/);
+    expect(rescheduleBadge.closest('button')).toHaveClass(
+      'bg-brand-study',
+      'text-brand-studyText',
+      'ring-1',
+      'ring-brand-rescheduleText/80',
+      'ring-offset-1',
+      'ring-offset-brand-surfaceCard',
+    );
 
-    // Chuyển sang chế độ Theo buổi vẫn giữ nhãn Trùng và Cần xếp lại
+    // Nhãn "Bỏ lỡ" trên khung giờ học dùng màu xám trung tính viền nét đứt + ring-offset trắng
+    const thuColumn = screen.getByTestId(
+      `day-column-${getWeekDaysInVietnam(currentWeekStart)[3]!.dayKey}`,
+    );
+    const missedBadge = within(thuColumn).getByText('Bỏ lỡ');
+    expect(missedBadge).toHaveClass('bg-brand-missed', 'text-brand-missedText', 'border-dashed');
+    expect(missedBadge.className).not.toMatch(/brand-alertText|brand-warning/);
+    expect(missedBadge.closest('button')).toHaveClass(
+      'border-dashed',
+      'ring-1',
+      'ring-brand-missedText/65',
+      'ring-offset-1',
+      'ring-offset-brand-surfaceCard',
+    );
+
+    // Chú thích CalendarColorLegend liệt kê đủ 3 nhãn mới và không chứa mã BR-xx
+    expect(screen.getAllByText('Trùng').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText('Cần xếp lại').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Bỏ lỡ').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/BR-\d{2}/)).not.toBeInTheDocument();
+
+    // Chuyển sang chế độ Theo buổi vẫn giữ đủ 3 nhãn và đồng bộ viền phụ + ring-offset
     fireEvent.click(screen.getByRole('button', { name: 'Theo buổi' }));
-    expect(screen.getAllByText('Cần xếp lại').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Trùng').length).toBeGreaterThanOrEqual(2);
+    const sessionOverlapCard = screen
+      .getAllByRole('button', { name: /Lớp Thực hành CNPM/i })
+      .find((btn) => btn.className.includes('ring-brand-overlapText/85'));
+    expect(sessionOverlapCard).toBeDefined();
+    expect(sessionOverlapCard).toHaveClass('ring-offset-1', 'ring-offset-brand-surfaceCard');
+    expect(within(sessionOverlapCard!).getByText('Trùng')).toHaveClass(
+      'bg-brand-overlap',
+      'text-brand-overlapText',
+    );
+
+    const sessionRescheduleCard = screen
+      .getAllByRole('button', { name: /Ôn thi CSDL/i })
+      .find((btn) => btn.className.includes('ring-brand-rescheduleText/80'));
+    expect(sessionRescheduleCard).toBeDefined();
+    expect(sessionRescheduleCard).toHaveClass('ring-offset-1', 'ring-offset-brand-surfaceCard');
+    expect(within(sessionRescheduleCard!).getByText('Cần xếp lại')).toHaveClass(
+      'bg-brand-reschedule',
+      'text-brand-rescheduleText',
+    );
+
+    const sessionMissedCard = screen
+      .getAllByRole('button', { name: /Đọc chương 4/i })
+      .find((btn) => btn.className.includes('ring-brand-missedText/65'));
+    expect(sessionMissedCard).toBeDefined();
+    expect(sessionMissedCard).toHaveClass(
+      'border-dashed',
+      'ring-offset-1',
+      'ring-offset-brand-surfaceCard',
+    );
+    expect(within(sessionMissedCard!).getByText('Bỏ lỡ')).toHaveClass(
+      'bg-brand-missed',
+      'text-brand-missedText',
+      'border-dashed',
+    );
   });
 
   it('TC-121 (BR-04 - TaskForm): chặn submit khi thiếu hạn chót và cho phép lưu kèm cảnh báo tiếng Việt khi hạn chót đã qua', async () => {
