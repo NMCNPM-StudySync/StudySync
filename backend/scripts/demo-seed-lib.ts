@@ -25,6 +25,7 @@ export const REQUIRED_DEMO_TABLES = [
   'reminders',
   'notifications',
   'kanban_cards',
+  'auth_tokens',
 ] as const;
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -145,6 +146,7 @@ export interface DemoDataset {
 
 export interface DemoCountsSummary {
   users: number;
+  verifiedUsers: number;
   leaders: number;
   members: number;
   groups: number;
@@ -164,10 +166,12 @@ export interface DemoCountsSummary {
   notifications: number;
   meetingProposals: number;
   scheduleProposals: number;
+  authTokens: number;
 }
 
 export const EXPECTED_DEMO_COUNTS = {
   users: 5,
+  verifiedUsers: 5,
   leaders: 1,
   members: 4,
   groups: 2,
@@ -186,6 +190,7 @@ export const EXPECTED_DEMO_COUNTS = {
   notifications: 2,
   meetingProposals: 0,
   scheduleProposals: 0,
+  authTokens: 0,
 } as const;
 
 function fingerprint(rawUrl: string | undefined): string | null {
