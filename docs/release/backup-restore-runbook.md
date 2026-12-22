@@ -47,4 +47,4 @@ DIRECT_URL='<chuỗi Session Pooler>' OUT_DIR='../StudySync-backups/prod-pre-def
 
 ## 5. Ai làm được
 
-Người có chuỗi kết nối Session Pooler và Node 24: Thư H.A. (đã chạy thực tế), Hưng (đã có quyền Developer vào Supabase `studysync-prod`). Đã thử thực tế ngày 21/12/2026: sao lưu 15:59 → khôi phục 16:02 đạt; quay lui cô lập 16:16 đạt; bản bàn giao sạch sau dọn dữ liệu tạo lúc 22:31 và tải lên Drive lúc 22:59 (xem biên bản mục 3, 4, 7).
+Người có chuỗi kết nối Session Pooler (`DIRECT_URL`) và Node 24: **hiện tại là Thư H.A.** (đã chạy thực tế). Hưng (`@Neqqipy`) đã có quyền Developer vào Supabase `studysync-prod` và quyền vào thư mục Drive sao lưu, nhưng quyền Developer trên Supabase không xem được mật khẩu DB — chỉ tự chạy được sao lưu/khôi phục sau khi nhận mật khẩu DB mới qua kênh riêng (hiện tại chưa cấp, sẽ gửi riêng sau). Đã thử thực tế ngày 21/12/2026: sao lưu 15:59 → khôi phục 16:02 đạt; quay lui cô lập 16:16 đạt; bản bàn giao sạch sau dọn dữ liệu tạo lúc 22:31 và tải lên Drive lúc 22:59 (đã chuyển sang chế độ hạn chế ngày 22/12; xem biên bản mục 3, 4, 7).
