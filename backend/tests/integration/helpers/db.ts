@@ -64,6 +64,7 @@ export async function cleanupTestData(): Promise<void> {
     await client.query(`DELETE FROM imported_files WHERE user_id IN ${ids}`, p);
     await client.query(`DELETE FROM recurring_rules WHERE user_id IN ${ids}`, p);
     await client.query(`DELETE FROM group_members WHERE user_id IN ${ids}`, p);
+    await client.query(`DELETE FROM auth_tokens WHERE user_id IN ${ids}`, p);
     await client.query(`DELETE FROM users WHERE email ILIKE $1`, p);
     await client.query('COMMIT');
   } catch (error) {

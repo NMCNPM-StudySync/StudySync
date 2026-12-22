@@ -2383,3 +2383,81 @@ describe('API-IT-10: xóa việc cần làm xuyên module (TV2 + TV3 + TV5)', ()
     expect(stats.body.data.topics).toEqual([{ taskId: null, title: 'Việc đã xóa', minutes }]);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// API-IT-11 (Issue #309): lược đồ 16 bảng, Google OAuth nullable password_hash và auth_tokens
+// ---------------------------------------------------------------------------------------------
+describe('API-IT-11: lược đồ Auth mở rộng (Issue #309)', () => {
+  it('users cho phép password_hash NULL, unique google_id và auth_tokens cascade + CHECK type', async () => {
+    const pool = getTestPool();
+    const googleEmail1 = `it-${RUN_ID}-google-1@it.studysync-test.example.com`;
+    const googleEmail2 = `it-${RUN_ID}-google-2@it.studysync-test.example.com`;
+    const googleId = `google-sub-${RUN_ID}`;
+
+    const u1 = await pool.query<{
+      id: string;
+      password_hash: string | null;
+      google_id: string | null;
+      email_verified_at: Date | null;
+    }>(
+      `INSERT INTO users (email, password_hash, display_name, google_id, email_verified_at)
+       VALUES ($1, NULL, $2, $3, now())
+       RETURNING id, password_hash, google_id, email_verified_at`,
+      [googleEmail1, 'Google User', googleId],
+    );
+    const userId = u1.rows[0]!.id;
+    expect(u1.rows[0]?.password_hash).toBeNull();
+    expect(u1.rows[0]?.google_id).toBe(googleId);
+    expect(u1.rows[0]?.email_verified_at).toBeInstanceOf(Date);
+
+    // Trùng google_id phải bị từ chối bởi uq_users_google_id
+    await expect(
+      pool.query(
+        `INSERT INTO users (email, password_hash, display_name, google_id)
+         VALUES ($1, NULL, $2, $3)`,
+        [googleEmail2, 'Duplicate Google', googleId],
+      ),
+    ).rejects.toMatchObject({ code: '23505', constraint: 'uq_users_google_id' });
+
+    // Nhiều tài khoản không có google_id (NULL) vẫn được phép
+    const u2 = await pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, display_name)
+       VALUES ($1, NULL, $2)
+       RETURNING id`,
+      [googleEmail2, 'Second Null Google'],
+    );
+    expect(u2.rows[0]?.id).toBeTruthy();
+
+    // auth_tokens chấp nhận verify_email & reset_password, từ chối type lạ
+    await expect(
+      pool.query(
+        `INSERT INTO auth_tokens (user_id, token_hash, type, expires_at)
+         VALUES ($1, $2, $3, now() + interval '1 hour')`,
+        [userId, 'hash-invalid', 'magic_link'],
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'ck_auth_tokens_type' });
+
+    await pool.query(
+      `INSERT INTO auth_tokens (user_id, token_hash, type, expires_at)
+       VALUES ($1, $2, 'verify_email', now() + interval '24 hours'),
+              ($1, $3, 'reset_password', now() + interval '30 minutes')`,
+      [userId, `hash-verify-${RUN_ID}`, `hash-reset-${RUN_ID}`],
+    );
+
+    // Kiểm tra index theo (token_hash) và (user_id, type) đã được tạo
+    const idxRes = await pool.query<{ indexname: string }>(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'auth_tokens'`,
+    );
+    const idxNames = idxRes.rows.map((r) => r.indexname);
+    expect(idxNames).toContain('idx_auth_tokens_token_hash');
+    expect(idxNames).toContain('idx_auth_tokens_user_id_type');
+
+    // Xóa user phải tự động xóa auth_tokens theo ON DELETE CASCADE
+    await pool.query(`DELETE FROM users WHERE id = $1`, [userId]);
+    const remaining = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM auth_tokens WHERE user_id = $1`,
+      [userId],
+    );
+    expect(Number(remaining.rows[0]?.n ?? -1)).toBe(0);
+  });
+});
