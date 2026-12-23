@@ -101,6 +101,7 @@ export type CalendarItemCategory =
 export interface CalendarGridItem {
   id: string;
   rawId?: string;
+  taskId?: string | null;
   itemType: 'fixed_event' | 'task_deadline' | 'study_slot';
   category: CalendarItemCategory;
   title: string;

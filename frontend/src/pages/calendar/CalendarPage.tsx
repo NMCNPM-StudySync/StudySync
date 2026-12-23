@@ -363,6 +363,8 @@ export function CalendarPage() {
     [normalizedItems],
   );
 
+  // Chỉ chứa các việc có hạn trong tuần đang xem (GET /api/schedule/week) để tránh gọi thêm API;
+  // nếu việc có hạn ở tuần khác thì hộp xem trước tự ẩn phần "· Hạn dd/mm".
   const taskById = useMemo(
     () => new Map((schedule?.tasks ?? []).map((task) => [task.id, task])),
     [schedule],
@@ -395,11 +397,13 @@ export function CalendarPage() {
   }, []);
 
   const noticeToneClass =
-    actionNotice?.tone === 'warning'
-      ? 'border-brand-warningText/30 bg-brand-warning text-brand-warningText'
-      : actionNotice?.tone === 'success'
-        ? 'border-brand-mintText/25 bg-brand-mint text-brand-mintText'
-        : 'border-brand-borderDefault bg-brand-surfaceCard text-brand-slate';
+    actionNotice?.tone === 'error'
+      ? 'border-brand-alertText/30 bg-brand-alert text-brand-alertText'
+      : actionNotice?.tone === 'warning'
+        ? 'border-brand-warningText/30 bg-brand-warning text-brand-warningText'
+        : actionNotice?.tone === 'success'
+          ? 'border-brand-mintText/25 bg-brand-mint text-brand-mintText'
+          : 'border-brand-borderDefault bg-brand-surfaceCard text-brand-slate';
 
   return (
     <div className="space-y-5 pb-6">
@@ -436,7 +440,7 @@ export function CalendarPage() {
       {/* Thông báo kết quả thao tác */}
       {actionNotice && (
         <div
-          role="status"
+          role={actionNotice.tone === 'error' ? 'alert' : 'status'}
           className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-sm ${noticeToneClass}`}
         >
           <span

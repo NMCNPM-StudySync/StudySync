@@ -10,17 +10,17 @@
  */
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, Modal } from '../../../components/ui';
-import { ApiError } from '../../../services/apiClient';
-import { getProposalConflictIssue, schedulerApi } from '../../../services/schedulerApi';
-import type { ApiResponse } from '../../../types/api';
+import { Button, Modal } from '../ui';
+import { ApiError } from '../../services/apiClient';
+import { getProposalConflictIssue, schedulerApi } from '../../services/schedulerApi';
+import type { ApiResponse } from '../../types/api';
 import type {
   ConfirmAction,
   Proposal,
   ProposalSlot,
   SchedulerTask,
   StudySlot,
-} from '../../../types/scheduler';
+} from '../../types/scheduler';
 import {
   buildChangeRows,
   describeAcceptResult,
@@ -30,9 +30,9 @@ import {
   slotMinutes,
   splitTaskResults,
   summarizeChanges,
-} from '../scheduler-view-model';
-import type { ChangeRow } from '../scheduler-view-model';
-import { InfoIcon, SlotTag } from './ProposalPreview';
+} from '../../utils/scheduler-view-model';
+import type { ChangeRow } from '../../utils/scheduler-view-model';
+import { InfoIcon, SlotTag } from './SchedulerPrimitives';
 
 const NETWORK_ERROR_MESSAGE =
   'Không kết nối được máy chủ. Vui lòng kiểm tra kết nối mạng hoặc thử lại sau.';
@@ -319,14 +319,25 @@ export function useProposalReview({ taskById, onNotice, onAccepted }: UseProposa
         // Lượt đã cũ, server không lưu gì: tự tính lại và hiện đề xuất mới trên cùng màn hình
         await recompute(source, {
           tone: 'info',
-          text: toErrorMessage(error, 'Lịch đã thay đổi, đề xuất đã được cập nhật'),
+          text: toErrorMessage(
+            error,
+            issue === 'proposal_expired'
+              ? 'Đề xuất đã hết hạn, đề xuất đã được cập nhật'
+              : 'Lịch đã thay đổi, đề xuất đã được cập nhật',
+          ),
         });
       } else if (isClosed) {
         setPreview(null);
         onNotice(
           action === 'reject'
             ? keptNotice(source, 'Đề xuất đã đóng.')
-            : { tone: 'error', text: 'Lượt đề xuất này đã đóng. Vui lòng báo lại việc phát sinh.' },
+            : {
+                tone: 'error',
+                text:
+                  source.kind === 'missed'
+                    ? 'Lượt đề xuất này đã đóng. Vui lòng tìm lại khung giờ bù.'
+                    : 'Lượt đề xuất này đã đóng. Vui lòng báo lại việc phát sinh.',
+              },
         );
       } else {
         setPreviewNotice({
@@ -438,6 +449,7 @@ export function ReplanPreviewModal({
       size="lg"
       closeOnBackdropClick={!isBusy}
       closeOnEsc={!isBusy}
+      disableCloseButton={isBusy}
       footer={
         <>
           <Button

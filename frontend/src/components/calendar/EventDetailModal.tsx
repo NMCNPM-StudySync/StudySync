@@ -34,8 +34,8 @@ import {
   requestProposal,
   toErrorMessage as toProposalErrorMessage,
   useProposalReview,
-} from '../../pages/scheduler/components/ProposalReview';
-import type { ReplanNotice } from '../../pages/scheduler/components/ProposalReview';
+} from '../scheduler/ProposalReview';
+import type { ReplanNotice } from '../scheduler/ProposalReview';
 
 export type CalendarModalState =
   | { kind: 'item'; item: CalendarGridItem }
@@ -47,7 +47,7 @@ export type CalendarModalState =
     }
   | null;
 
-export type NoticeTone = 'info' | 'success' | 'warning';
+export type NoticeTone = 'info' | 'success' | 'warning' | 'error';
 
 interface EventDetailModalProps {
   modalState: CalendarModalState;
@@ -1534,18 +1534,19 @@ function StudySlotDetailModal({
   const status = item.studyStatus ?? 'scheduled';
   const needsReschedule = status === 'scheduled' && Boolean(item.needsReschedule);
   const hasStarted = new Date(item.startsAt).getTime() <= openedAtMs;
+  const linkedTask = item.taskId ? taskById.get(item.taskId) : undefined;
+  // Đồng bộ với missableSlots() bên /scheduler: ẩn nút nếu việc đã bị xóa (taskId === null) hoặc đã hoàn thành
+  const taskUnavailable = item.taskId === null || linkedTask?.isDone === true;
   // Cùng điều kiện với POST /api/scheduler/completed-session; backend vẫn kiểm lại
   const canMarkStudied = status === 'scheduled' && hasStarted && !needsReschedule;
   // Báo bỏ lỡ (buổi đã đến giờ) hoặc tìm lại khung bù (buổi đã bỏ lỡ): cùng POST /api/scheduler/missed-session
-  const canReportMissed = status === 'scheduled' && hasStarted && !needsReschedule;
-  const canFindMakeup = status === 'missed';
+  const canReportMissed =
+    status === 'scheduled' && hasStarted && !needsReschedule && !taskUnavailable;
+  const canFindMakeup = status === 'missed' && !taskUnavailable;
 
   // Kết thúc luồng mà không lưu khung bù: đóng hộp thoại, tải lại tuần (buổi có thể vừa thành "Bỏ lỡ")
   const handleReviewNotice = (notice: ReplanNotice) => {
-    onSaved(
-      notice.text,
-      notice.tone === 'success' ? 'success' : notice.tone === 'info' ? 'info' : 'warning',
-    );
+    onSaved(notice.text, notice.tone);
   };
   const review = useProposalReview({
     taskById,
@@ -1566,13 +1567,16 @@ function StudySlotDetailModal({
   if (status === 'studied') {
     hint = 'Buổi học này đã được tính vào thống kê giờ học.';
   } else if (status === 'missed') {
-    hint = 'Buổi học đã được ghi nhận bỏ lỡ. Bấm "Tìm khung giờ bù" để xem tối đa 2 khung giờ bù.';
+    hint = taskUnavailable
+      ? 'Buổi học đã được ghi nhận bỏ lỡ. Việc gắn với buổi này đã hoàn thành hoặc không còn tồn tại.'
+      : 'Buổi học đã được ghi nhận bỏ lỡ. Bấm "Tìm khung giờ bù" để xem tối đa 2 khung giờ bù.';
   } else if (needsReschedule) {
     hint =
       'Khung giờ này trùng sự kiện cố định hoặc vượt hạn chót. Mở trang Xếp lịch để tái xếp lịch.';
   } else if (hasStarted) {
-    hint =
-      'Đánh dấu đã học để tính thời lượng vào thống kê. Nếu bạn đã lỡ buổi này, bấm "Báo bỏ lỡ & tìm giờ bù" để xem khung giờ bù.';
+    hint = taskUnavailable
+      ? 'Đánh dấu đã học để tính thời lượng vào thống kê.'
+      : 'Đánh dấu đã học để tính thời lượng vào thống kê. Nếu bạn đã lỡ buổi này, bấm "Báo bỏ lỡ & tìm giờ bù" để xem khung giờ bù.';
   } else {
     hint = 'Buổi học chưa bắt đầu. Bạn có thể đánh dấu đã học từ giờ bắt đầu.';
   }
@@ -1589,11 +1593,13 @@ function StudySlotDetailModal({
       }
     } catch (err: unknown) {
       setErrorMsg(
-        toProposalErrorMessage(
-          err,
-          status === 'missed'
-            ? 'Không thể tìm khung giờ bù. Vui lòng thử lại.'
-            : 'Không thể báo bỏ lỡ buổi học. Vui lòng thử lại.',
+        stripInternalRuleCodes(
+          toProposalErrorMessage(
+            err,
+            status === 'missed'
+              ? 'Không thể tìm khung giờ bù. Vui lòng thử lại.'
+              : 'Không thể báo bỏ lỡ buổi học. Vui lòng thử lại.',
+          ),
         ),
       );
       setSubmittingAction(null);

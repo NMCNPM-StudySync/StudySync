@@ -32,10 +32,14 @@ import {
   validateBusyForm,
 } from '../scheduler-view-model';
 import { toVietnamDateString } from '../../../utils/vietnam-time';
-import { requestProposal, toErrorMessage, useProposalReview } from './ProposalReview';
-import type { ReplanNotice, Source } from './ProposalReview';
+import {
+  requestProposal,
+  toErrorMessage,
+  useProposalReview,
+} from '../../../components/scheduler/ProposalReview';
+import type { ReplanNotice, Source } from '../../../components/scheduler/ProposalReview';
 
-export type { ReplanNotice, ReplanNoticeTone } from './ProposalReview';
+export type { ReplanNotice, ReplanNoticeTone } from '../../../components/scheduler/ProposalReview';
 
 type Mode = 'busy' | 'missed';
 
@@ -238,6 +242,7 @@ export function ReplanFlow({
         size="md"
         closeOnBackdropClick={!submitting}
         closeOnEsc={!submitting}
+        disableCloseButton={submitting}
         footer={
           <>
             <Button variant="secondary" onClick={closeReport} disabled={submitting}>

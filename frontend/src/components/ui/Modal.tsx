@@ -23,6 +23,7 @@ export interface ModalProps {
   size?: ModalSize;
   closeOnBackdropClick?: boolean;
   closeOnEsc?: boolean;
+  disableCloseButton?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
   returnFocusRef?: RefObject<HTMLElement | null>;
   className?: string;
@@ -60,6 +61,7 @@ export function Modal({
   size = 'md',
   closeOnBackdropClick = true,
   closeOnEsc = true,
+  disableCloseButton = false,
   initialFocusRef,
   returnFocusRef,
   className = '',
@@ -190,8 +192,9 @@ export function Modal({
             <button
               type="button"
               onClick={onClose}
+              disabled={disableCloseButton}
               aria-label="Đóng hộp thoại"
-              className="shrink-0 rounded-lg p-1 text-brand-muted hover:bg-brand-surface/60 hover:text-brand-navy transition-colors cursor-pointer"
+              className="shrink-0 rounded-lg p-1 text-brand-muted hover:bg-brand-surface/60 hover:text-brand-navy transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg
                 className="h-5 w-5"
