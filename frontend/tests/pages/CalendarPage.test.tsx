@@ -920,6 +920,436 @@ describe('CalendarPage', () => {
     });
   });
 
+  describe('Issue #315: báo bỏ lỡ và chọn khung giờ bù trực tiếp trên Lịch tuần', () => {
+    const jsonRes = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+    const slotStartMs = () =>
+      new Date(getVietnamWeekStartIso()).getTime() + (4 * 24 + 19) * 3600_000;
+    const setNow = (ms: number) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(ms);
+    };
+
+    const makeupProposal = () => {
+      const weekStart = new Date(getVietnamWeekStartIso()).getTime();
+      const at = (day: number, hour: number) =>
+        new Date(weekStart + (day * 24 + hour) * 3600_000).toISOString();
+      return {
+        id: 'makeup-1',
+        kind: 'makeup',
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        slots: [
+          {
+            id: 'mk-a',
+            taskId: 'task-1',
+            taskTitle: 'Ôn tập React & Tailwind',
+            startsAt: at(5, 9),
+            endsAt: at(5, 11),
+            replacesSlot: null,
+          },
+          {
+            id: 'mk-b',
+            taskId: 'task-1',
+            taskTitle: 'Ôn tập React & Tailwind',
+            startsAt: at(6, 9),
+            endsAt: at(6, 11),
+            replacesSlot: null,
+          },
+        ],
+        taskResults: [],
+        removedSlots: [],
+        missedSlotId: 'slot-1',
+      };
+    };
+
+    type Handlers = {
+      missed?: () => Promise<Response>;
+      confirm?: (body: Record<string, unknown>) => Promise<Response>;
+      taskPatch?: Partial<WeekScheduleData['tasks'][number]>;
+    };
+
+    function renderSlot(patch: Record<string, unknown>, handlers: Handlers = {}) {
+      const data = createSampleSchedule(getVietnamWeekStartIso());
+      if (handlers.taskPatch) {
+        data.tasks = [{ ...data.tasks[0]!, ...handlers.taskPatch }];
+      }
+      const slot = { ...data.studySlots[0]!, needsReschedule: false, ...patch };
+      data.studySlots = [slot as WeekScheduleData['studySlots'][number]];
+      const fetchMock = vi
+        .fn()
+        .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.endsWith('/scheduler/missed-session') && init?.method === 'POST') {
+            return (
+              handlers.missed?.() ??
+              Promise.resolve(
+                jsonRes(200, {
+                  data: {
+                    missedSlot: { ...slot, status: 'missed', needsReschedule: false },
+                    proposal: makeupProposal(),
+                  },
+                  warnings: [],
+                }),
+              )
+            );
+          }
+          if (url.endsWith('/scheduler/confirm') && init?.method === 'POST') {
+            const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+            return (
+              handlers.confirm?.(body) ??
+              Promise.resolve(
+                jsonRes(200, {
+                  data: {
+                    proposalId: 'makeup-1',
+                    status: body.action === 'accept' ? 'accepted' : 'rejected',
+                    savedSlots: body.action === 'accept' ? [{ id: body.slotId }] : [],
+                    removedSlotIds: [],
+                  },
+                }),
+              )
+            );
+          }
+          return Promise.resolve(jsonRes(200, { data }));
+        });
+      globalThis.fetch = fetchMock;
+      render(
+        <MemoryRouter initialEntries={['/calendar']}>
+          <Routes>
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/scheduler" element={<div>Trang Xếp lịch</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      return fetchMock;
+    }
+
+    async function openSlot() {
+      const buttons = await screen.findAllByRole('button', { name: /Ôn tập React & Tailwind/i });
+      fireEvent.click(buttons[0]!);
+      return screen.getByRole('dialog');
+    }
+
+    const posts = (fetchMock: ReturnType<typeof vi.fn>, suffix: string) =>
+      fetchMock.mock.calls.filter(
+        ([url, init]) => String(url).endsWith(suffix) && init?.method === 'POST',
+      );
+
+    it('buổi đã đến giờ: hiện nút báo bỏ lỡ bên cạnh Đánh dấu đã học', async () => {
+      setNow(slotStartMs());
+      renderSlot({});
+      const dialog = await openSlot();
+      expect(
+        within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }),
+      ).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' })).toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Tìm khung giờ bù' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['chưa đến giờ', () => slotStartMs() - 1, {}],
+      ['đã học', () => slotStartMs() + 3600_000, { status: 'studied' }],
+      ['cần xếp lại', () => slotStartMs() + 3600_000, { needsReschedule: true }],
+    ])('buổi %s: ẩn nút báo bỏ lỡ và nút tìm khung bù', async (_name, now, patch) => {
+      setNow(now());
+      renderSlot(patch);
+      const dialog = await openSlot();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Tìm khung giờ bù' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('buổi đã bỏ lỡ: chỉ hiện nút Tìm khung giờ bù', async () => {
+      setNow(slotStartMs() + 3600_000);
+      renderSlot({ status: 'missed' });
+      const dialog = await openSlot();
+      expect(within(dialog).getByRole('button', { name: 'Tìm khung giờ bù' })).toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('báo bỏ lỡ mở thẳng hộp xem trước 2 khung bù; chưa xác nhận thì lưới không thêm khung và không gọi confirm (BR-03)', async () => {
+      setNow(slotStartMs());
+      const fetchMock = renderSlot({});
+      const slotButtonCount = (
+        await screen.findAllByRole('button', { name: /Ôn tập React & Tailwind/i })
+      ).length;
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+
+      expect(await screen.findByText('Xem trước thay đổi')).toBeInTheDocument();
+      const options = screen.getAllByRole('radio', { name: /Khung giờ bù/ });
+      expect(options).toHaveLength(2);
+      expect(options[0]).toHaveAttribute('aria-checked', 'true');
+      const missedPosts = posts(fetchMock, '/scheduler/missed-session');
+      expect(missedPosts).toHaveLength(1);
+      expect(JSON.parse(String(missedPosts[0]![1].body))).toEqual({ slotId: 'slot-1' });
+      expect(posts(fetchMock, '/scheduler/confirm')).toHaveLength(0);
+      expect(
+        screen.getAllByRole('button', { name: /Ôn tập React & Tailwind/i, hidden: true }),
+      ).toHaveLength(slotButtonCount);
+    });
+
+    it('xác nhận lưu đúng 1 khung bù đã chọn, đóng hộp thoại và báo thành công', async () => {
+      setNow(slotStartMs());
+      const fetchMock = renderSlot({});
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      fireEvent.click(screen.getAllByRole('radio', { name: /Khung giờ bù/ })[1]!);
+      fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận thay đổi' }));
+
+      expect(
+        await screen.findByText(/Đã áp dụng lịch mới: lưu 1 khung giờ học/),
+      ).toBeInTheDocument();
+      const confirmPosts = posts(fetchMock, '/scheduler/confirm');
+      expect(confirmPosts).toHaveLength(1);
+      expect(JSON.parse(String(confirmPosts[0]![1].body))).toEqual({
+        proposalId: 'makeup-1',
+        action: 'accept',
+        slotId: 'mk-b',
+      });
+      expect(screen.queryByText('Xem trước thay đổi')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('Hủy bỏ: gọi confirm reject, không lưu khung bù, buổi giữ Bỏ lỡ', async () => {
+      setNow(slotStartMs());
+      const fetchMock = renderSlot({});
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Hủy bỏ' }));
+
+      expect(await screen.findByText(/Buổi học vẫn ở trạng thái "Bỏ lỡ"/)).toBeInTheDocument();
+      const confirmPosts = posts(fetchMock, '/scheduler/confirm');
+      expect(confirmPosts).toHaveLength(1);
+      expect(JSON.parse(String(confirmPosts[0]![1].body))).toEqual({
+        proposalId: 'makeup-1',
+        action: 'reject',
+      });
+    });
+
+    it('đóng hộp xem trước (Esc): không gọi confirm, lượt vẫn chờ', async () => {
+      setNow(slotStartMs());
+      const fetchMock = renderSlot({});
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      expect(await screen.findByText(/Chưa áp dụng đề xuất/)).toBeInTheDocument();
+      expect(posts(fetchMock, '/scheduler/confirm')).toHaveLength(0);
+    });
+
+    it('buổi bỏ lỡ: Tìm khung giờ bù gọi lại missed-session và mở hộp xem trước', async () => {
+      setNow(slotStartMs() + 3600_000);
+      const fetchMock = renderSlot({ status: 'missed' });
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tìm khung giờ bù' }));
+
+      expect(await screen.findByText('Xem trước thay đổi')).toBeInTheDocument();
+      expect(posts(fetchMock, '/scheduler/missed-session')).toHaveLength(1);
+    });
+
+    it('NO_MAKEUP_SLOT: báo không còn khung bù, không mở hộp xem trước', async () => {
+      setNow(slotStartMs());
+      renderSlot(
+        {},
+        {
+          missed: () =>
+            Promise.resolve(
+              jsonRes(200, {
+                data: {
+                  missedSlot: {
+                    ...createSampleSchedule(getVietnamWeekStartIso()).studySlots[0],
+                    status: 'missed',
+                  },
+                  proposal: null,
+                },
+                warnings: [
+                  { code: 'NO_MAKEUP_SLOT', message: 'Không còn khung giờ bù trước hạn chót' },
+                ],
+              }),
+            ),
+        },
+      );
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+
+      expect(await screen.findByText(/Không còn khung giờ bù trước hạn chót/)).toBeInTheDocument();
+      expect(screen.queryByText('Xem trước thay đổi')).not.toBeInTheDocument();
+    });
+
+    it('lỗi mạng khi báo bỏ lỡ: giữ hộp thoại, hiện lỗi tiếng Việt và cho thử lại', async () => {
+      setNow(slotStartMs());
+      renderSlot({}, { missed: () => Promise.reject(new TypeError('Failed to fetch')) });
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        /Không kết nối được máy chủ/,
+      );
+      expect(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' })).toBeEnabled();
+    });
+
+    it.each([
+      ['proposal_expired', 'Đề xuất đã hết hạn, đề xuất đã được cập nhật'],
+      ['schedule_changed', 'Lịch đã thay đổi, đề xuất đã được cập nhật'],
+    ] as const)(
+      '409 %s khi chấp nhận: tự tính lại và hiện đề xuất mới, chưa lưu khung nào',
+      async (issue, expectedMessage) => {
+        setNow(slotStartMs());
+        let missedCalls = 0;
+        const fetchMock = renderSlot(
+          {},
+          {
+            missed: () => {
+              missedCalls += 1;
+              return Promise.resolve(
+                jsonRes(200, {
+                  data: {
+                    missedSlot: {
+                      ...createSampleSchedule(getVietnamWeekStartIso()).studySlots[0],
+                      status: 'missed',
+                    },
+                    proposal: makeupProposal(),
+                  },
+                  warnings: [],
+                }),
+              );
+            },
+            confirm: () =>
+              Promise.resolve(
+                jsonRes(409, {
+                  error: {
+                    code: 'CONFLICT',
+                    message: expectedMessage,
+                    details: [{ field: 'proposalId', issue }],
+                  },
+                }),
+              ),
+          },
+        );
+        const dialog = await openSlot();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+        await screen.findByText('Xem trước thay đổi');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận thay đổi' }));
+
+        await waitFor(() => expect(missedCalls).toBe(2));
+        expect(await screen.findByText(expectedMessage)).toBeInTheDocument();
+        expect(screen.getByText('Xem trước thay đổi')).toBeInTheDocument();
+        expect(posts(fetchMock, '/scheduler/confirm')).toHaveLength(1);
+      },
+    );
+
+    it('lượt đề xuất đã đóng (404) khi xác nhận từ /calendar: hiện banner lỗi phù hợp ngữ cảnh tìm khung bù', async () => {
+      setNow(slotStartMs());
+      renderSlot(
+        {},
+        {
+          confirm: () =>
+            Promise.resolve(
+              jsonRes(404, {
+                error: { code: 'NOT_FOUND', message: 'Không tìm thấy đề xuất' },
+              }),
+            ),
+        },
+      );
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận thay đổi' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Lượt đề xuất này đã đóng. Vui lòng tìm lại khung giờ bù.',
+      );
+      expect(screen.queryByText('Xem trước thay đổi')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['việc đã bị xóa (taskId = null)', { taskId: null }, undefined],
+      ['việc đã hoàn thành (isDone = true)', {}, { isDone: true }],
+      ['buổi missed có việc đã hoàn thành', { status: 'missed' }, { isDone: true }],
+    ])('%s: ẩn nút báo bỏ lỡ và tìm khung giờ bù', async (_label, patch, taskPatch) => {
+      setNow(slotStartMs() + 3600_000);
+      renderSlot(patch, { taskPatch });
+      const dialog = await openSlot();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Tìm khung giờ bù' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('lỗi mạng khi xác nhận khung bù: giữ hộp xem trước, báo lỗi tiếng Việt và cho thử lại', async () => {
+      setNow(slotStartMs());
+      renderSlot({}, { confirm: () => Promise.reject(new TypeError('Failed to fetch')) });
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận thay đổi' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Không kết nối được máy chủ/);
+      expect(screen.getByText('Xem trước thay đổi')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Chấp nhận thay đổi' })).toBeEnabled();
+    });
+
+    it('đang gửi báo bỏ lỡ: chỉ nút báo bỏ lỡ hiện Đang tìm..., Đánh dấu đã học giữ nhãn cũ và Escape không đóng hộp thoại', async () => {
+      setNow(slotStartMs());
+      renderSlot({}, { missed: () => new Promise<Response>(() => undefined) });
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+
+      expect(within(dialog).getByRole('button', { name: 'Đang tìm...' })).toBeDisabled();
+      expect(within(dialog).getByRole('button', { name: 'Đánh dấu đã học' })).toBeDisabled();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('đang xác nhận khung bù: nút X bị vô hiệu hóa và nhấn Escape không đóng hộp xem trước giữa chừng', async () => {
+      setNow(slotStartMs());
+      renderSlot({}, { confirm: () => new Promise<Response>(() => undefined) });
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận thay đổi' }));
+      expect(screen.getByRole('button', { name: 'Đóng hộp thoại' })).toBeDisabled();
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      expect(screen.getByText('Xem trước thay đổi')).toBeInTheDocument();
+    });
+
+    it('hiện nhãn Hạn của việc trong tuần cạnh khung giờ bù trên hộp xem trước', async () => {
+      setNow(slotStartMs());
+      renderSlot({});
+      const dialog = await openSlot();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }));
+      await screen.findByText('Xem trước thay đổi');
+
+      const options = screen.getAllByRole('radio', { name: /Khung giờ bù/ });
+      expect(options[0]).toHaveTextContent(/120 phút · Hạn \d{2}\/\d{2}/);
+    });
+  });
+
   it('hiển thị sự kiện ngoài khung 07:00-22:00 (05:30-06:30, 22:00-23:30) và tách hàng Cả ngày ở cả hai chế độ xem', async () => {
     const currentWeekStart = getVietnamWeekStartIso();
     const startMs = new Date(currentWeekStart).getTime();
