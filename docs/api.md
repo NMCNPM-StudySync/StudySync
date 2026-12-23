@@ -22,7 +22,7 @@
 
 Mọi response của backend, gồm response lỗi, có các header `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-XSS-Protection: 0`, `Permissions-Policy` và `Content-Security-Policy`. HTTPS được kết thúc tại reverse proxy của Render.
 
-`POST /api/auth/login` mặc định được giới hạn 10 request mỗi IP trong 15 phút; `POST /api/auth/register` mặc định được giới hạn 5 request mỗi IP trong 1 giờ. Có thể cấu hình bằng biến môi trường `AUTH_RATE_LIMIT_LOGIN_MAX`, `AUTH_RATE_LIMIT_LOGIN_WINDOW_MS`, `AUTH_RATE_LIMIT_REGISTER_MAX`, `AUTH_RATE_LIMIT_REGISTER_WINDOW_MS` (xem `backend/README.md`). Khi vượt ngưỡng, API trả `429` với `{ "error": { "code": "RATE_LIMITED", "message": "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút." } }`, kèm `Retry-After` (giây) và `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. Bộ đếm hiện lưu trong bộ nhớ của từng tiến trình.
+`POST /api/auth/login` mặc định được giới hạn 10 request mỗi IP trong 15 phút; `POST /api/auth/register` mặc định được giới hạn 5 request mỗi IP trong 1 giờ; `POST /api/auth/google` có bộ đếm riêng, mặc định 10 request mỗi IP trong 15 phút. Có thể cấu hình bằng biến môi trường `AUTH_RATE_LIMIT_LOGIN_MAX`, `AUTH_RATE_LIMIT_LOGIN_WINDOW_MS`, `AUTH_RATE_LIMIT_REGISTER_MAX`, `AUTH_RATE_LIMIT_REGISTER_WINDOW_MS`, `AUTH_RATE_LIMIT_GOOGLE_MAX`, `AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS` (xem `backend/README.md`). Khi vượt ngưỡng, API trả `429` với `{ "error": { "code": "RATE_LIMITED", "message": "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút." } }`, kèm `Retry-After` (giây) và `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. Bộ đếm hiện lưu trong bộ nhớ của từng tiến trình.
 
 ## Dạng phản hồi thành công
 
@@ -111,6 +111,7 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | 422 | FILE_INVALID | File import sai định dạng hoặc có dòng không hợp lệ (kể cả tên việc quá 200 ký tự, BR-08); trả kèm tối đa 20 dòng lỗi đầu tiên (BR-06); với .ics báo theo sự kiện kèm số dòng bắt đầu khối VEVENT; lỗi gồm thiếu tên hoặc giờ bắt đầu, giờ kết thúc không sau giờ bắt đầu, TZID không nhận ra được, tệp không có sự kiện nào; mỗi phần tử details có dạng `{line?, issue}`: `line` bỏ trống khi lỗi cấp tệp (tệp rỗng, không có sự kiện, sai định dạng, ảnh), còn lỗi trong một VEVENT vẫn có `line` là dòng bắt đầu khối |
 | 429 | RATE_LIMITED | Gửi yêu cầu đăng nhập hoặc đăng ký quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ, không lộ chi tiết kỹ thuật cho người dùng |
+| 503 | FEATURE_DISABLED | Tính năng đang tắt theo cấu hình máy chủ (ví dụ `GOOGLE_AUTH_ENABLED=false`) |
 
 ## Danh sách endpoint theo module
 
@@ -126,6 +127,8 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV1 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | Đã làm |
 | TV1 | POST /api/auth/change-password | Đổi mật khẩu và thu hồi toàn bộ phiên cũ | Đã làm |
 | TV1 | POST /api/auth/logout-all | Đăng xuất khỏi tất cả thiết bị | Đã làm |
+| TV1 | POST /api/auth/google | Đăng nhập hoặc tạo tài khoản bằng Google ID token | Đã làm (v1.1.0) |
+| TV1 | POST /api/auth/set-password | Đặt mật khẩu lần đầu cho tài khoản tạo từ Google | Đã làm (v1.1.0) |
 | TV1 | POST /api/groups | Tạo nhóm đồ án mới | Đã làm |
 | TV1 | GET /api/groups | Danh sách nhóm của người dùng | Đã làm |
 | TV1 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | Đã làm |
@@ -249,9 +252,12 @@ User:
   "displayName": "Nguyễn Văn An",
   "phone": null,
   "avatarUrl": null,
+  "hasPassword": true,
   "createdAt": "2026-11-05T13:00:00.000Z"
 }
 ```
+
+`hasPassword` (từ v1.1.0) cho biết tài khoản đã có mật khẩu hay chưa. Tài khoản tạo bằng Google có `hasPassword = false` cho tới khi gọi `POST /api/auth/set-password`; giao diện dùng trường này để hiện "Đặt mật khẩu" thay cho "Đổi mật khẩu". User không bao giờ chứa `passwordHash`, `tokenVersion` hay `googleId`.
 
 GroupSummary (nhóm nhìn từ phía người đang đăng nhập):
 
@@ -293,6 +299,8 @@ Member:
 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | US-06 | Đã đăng nhập | Đã làm |
 | POST /api/auth/change-password | Đổi mật khẩu và thu hồi phiên cũ | US-06 | Đã đăng nhập | Đã làm |
 | POST /api/auth/logout-all | Đăng xuất khỏi tất cả thiết bị | US-02, US-06 | Đã đăng nhập | Đã làm |
+| POST /api/auth/google | Đăng nhập hoặc tạo tài khoản bằng Google | US-01, US-02 | Công khai | Đã làm (v1.1.0) |
+| POST /api/auth/set-password | Đặt mật khẩu cho tài khoản Google | US-06 | Đã đăng nhập | Đã làm (v1.1.0) |
 | POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Đã làm |
 | GET /api/groups | Danh sách nhóm của tôi | US-03, US-07 | Đã đăng nhập | Đã làm |
 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | US-04, US-07 | Thành viên nhóm | Đã làm |
@@ -445,6 +453,7 @@ Quyền: công khai.
 | --- | --- | --- |
 | 400 | VALIDATION_ERROR | Thiếu email hoặc mật khẩu, hoặc email không đúng dạng chuỗi |
 | 401 | UNAUTHORIZED | Email không tồn tại hoặc mật khẩu sai. Thông báo giống nhau cho cả hai trường hợp |
+| 401 | PASSWORD_NOT_SET | Tài khoản tạo bằng Google và chưa đặt mật khẩu (từ v1.1.0); thông báo hướng người dùng chọn "Đăng nhập bằng Google" hoặc đặt mật khẩu trong Hồ sơ |
 | 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
@@ -459,7 +468,7 @@ Ví dụ lỗi 401:
 }
 ```
 
-**Ghi chú:** không nêu cụ thể email hay mật khẩu sai, và không đặt `details` cho lỗi này, để không lộ email nào đã đăng ký. Thời gian xử lý của hai trường hợp (email không tồn tại, mật khẩu sai) nên tương đương nhau, tức vẫn so khớp với một bản băm giả khi không tìm thấy email.
+**Ghi chú:** không nêu cụ thể email hay mật khẩu sai, và không đặt `details` cho lỗi này, để không lộ email nào đã đăng ký. Thời gian xử lý của hai trường hợp (email không tồn tại, mật khẩu sai) nên tương đương nhau, tức vẫn so khớp với một bản băm giả khi không tìm thấy email. Ngoại lệ từ v1.1.0 (Issue #311): tài khoản Google chưa có mật khẩu nhận `PASSWORD_NOT_SET` để người dùng biết cách đăng nhập; vẫn so với bản băm giả để thời gian phản hồi không khác biệt.
 
 ---
 
@@ -679,6 +688,7 @@ Quyền: chủ tài khoản.
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
 | 400 | VALIDATION_ERROR | Mật khẩu hiện tại sai, thiếu trường, hoặc mật khẩu mới không đạt chuẩn |
+| 400 | PASSWORD_NOT_SET | Tài khoản tạo bằng Google chưa có mật khẩu; dùng `POST /api/auth/set-password` (từ v1.1.0) |
 | 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
@@ -705,6 +715,119 @@ Quyền: chủ tài khoản.
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
 | 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### POST /api/auth/google
+
+Module: TV1 · Story: US-01, US-02 · Issue: #311 · Trạng thái: Đã làm (v1.1.0)  
+Mô tả: đăng nhập bằng Google theo flow ID token đã chốt ở #308. Frontend lấy Google ID token (`credential` của Google Identity Services) và gửi lên; backend xác minh chữ ký bằng `google-auth-library`, kiểm `aud` bằng `GOOGLE_CLIENT_ID` và chỉ chấp nhận `email_verified === true`.  
+Quyền: công khai. Bật/tắt bằng `GOOGLE_AUTH_ENABLED`; có giới hạn tần suất riêng (`AUTH_RATE_LIMIT_GOOGLE_*`).
+
+**Nội dung gửi lên (body)**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| idToken | string | Có | Google ID token, tối đa 8192 ký tự |
+
+**Cách xử lý tài khoản**
+
+| Tình huống | Kết quả |
+| --- | --- |
+| Đã có tài khoản mang `google_id` này | Đăng nhập, trả 200 (kể cả khi email phía Google đã đổi) |
+| Email chưa có trong hệ thống | Tạo tài khoản mới, trả 201: `password_hash` NULL, `email_verified_at` là giờ hiện tại, lưu `google_id` và `avatar_url` (bỏ qua nếu không phải URL http/https hoặc dài quá 500 ký tự). Tên hiển thị lấy từ Google theo BR-08 (bỏ ký tự điều khiển, gộp khoảng trắng, NFC, trim, cắt còn 100 code point); tên rỗng thì dùng phần trước @ của email, sau cùng là "Người dùng Google" |
+| Email đã có, đã xác thực và chưa liên kết Google | Gắn `google_id`, trả 200; tên và avatar cũ giữ nguyên, mật khẩu cũ vẫn dùng được |
+| Email đã có nhưng chưa xác thực | Từ chối 409 `EMAIL_NOT_VERIFIED_LINK_REQUIRED` để chống chiếm tài khoản đăng ký trước (pre-account takeover) |
+| Email đã liên kết một tài khoản Google khác | Từ chối 409 `GOOGLE_ACCOUNT_CONFLICT` |
+
+**Kết quả thành công (201 khi tạo mới, 200 khi đăng nhập hoặc liên kết)**
+
+```json
+{
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIs...",
+    "expiresAt": "2026-12-30T11:30:00.000Z",
+    "isNewUser": true,
+    "user": {
+      "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
+      "email": "an.nguyen@gmail.com",
+      "displayName": "Nguyễn Văn An",
+      "phone": null,
+      "avatarUrl": "https://lh3.googleusercontent.com/a/example.png",
+      "hasPassword": false,
+      "createdAt": "2026-12-23T11:30:00.000Z"
+    }
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Thiếu `idToken`, không phải chuỗi hoặc dài quá 8192 ký tự |
+| 401 | GOOGLE_TOKEN_INVALID | Token sai chữ ký, hết hạn, sai `aud`/`iss`, thiếu `sub` hoặc email |
+| 401 | GOOGLE_EMAIL_NOT_VERIFIED | `email_verified` của Google khác `true` |
+| 409 | EMAIL_NOT_VERIFIED_LINK_REQUIRED | Email đã đăng ký bằng mật khẩu nhưng chưa xác thực |
+| 409 | GOOGLE_ACCOUNT_CONFLICT | Email đã liên kết với tài khoản Google khác |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần trong thời gian ngắn |
+| 503 | FEATURE_DISABLED | `GOOGLE_AUTH_ENABLED=false` hoặc máy chủ chưa cấu hình `GOOGLE_CLIENT_ID` |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+Ví dụ lỗi 503:
+
+```json
+{
+  "error": {
+    "code": "FEATURE_DISABLED",
+    "message": "Đăng nhập bằng Google hiện chưa được bật. Vui lòng đăng nhập bằng email và mật khẩu."
+  }
+}
+```
+
+---
+
+### POST /api/auth/set-password
+
+Module: TV1 · Story: US-06 · Issue: #311 · Trạng thái: Đã làm (v1.1.0)  
+Mô tả: đặt mật khẩu lần đầu cho tài khoản tạo bằng Google (`hasPassword = false`). Băm bcrypt cost 10, tăng `token_version` để thu hồi phiên cũ và trả token mới để người dùng vẫn đăng nhập. Sau đó tài khoản đăng nhập được song song bằng Google và bằng email/mật khẩu.  
+Quyền: chủ tài khoản.
+
+**Nội dung gửi lên (body)**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| newPassword | string | Có | Từ 8 ký tự đến 72 byte UTF-8, gồm cả chữ cái và chữ số |
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIs...",
+    "expiresAt": "2026-12-30T11:40:00.000Z",
+    "message": "Đặt mật khẩu thành công. Từ nay bạn có thể đăng nhập bằng email và mật khẩu.",
+    "user": {
+      "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
+      "email": "an.nguyen@gmail.com",
+      "displayName": "Nguyễn Văn An",
+      "phone": null,
+      "avatarUrl": null,
+      "hasPassword": true,
+      "createdAt": "2026-12-23T11:30:00.000Z"
+    }
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Mật khẩu mới không đạt chuẩn |
+| 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
+| 409 | PASSWORD_ALREADY_SET | Tài khoản đã có mật khẩu; dùng `POST /api/auth/change-password` |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---

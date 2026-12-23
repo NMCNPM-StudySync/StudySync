@@ -9,8 +9,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import request from 'supertest';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { createApp } from '../../src/app';
 import { closePool } from '../../src/config/db';
+import { AuthService } from '../../src/modules/auth/auth.service';
+import type { GoogleIdentity } from '../../src/modules/auth/google-token-verifier';
+import { UnauthorizedError } from '../../src/shared/errors';
 import {
   TEST_EMAIL_DOMAIN,
   cleanupTestData,
@@ -2459,5 +2464,198 @@ describe('API-IT-11: lược đồ Auth mở rộng (Issue #309)', () => {
       [userId],
     );
     expect(Number(remaining.rows[0]?.n ?? -1)).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// API-IT-12 (Issue #311): đăng nhập Google và đặt mật khẩu trên PostgreSQL thật
+// (bộ xác minh Google giả, không gọi mạng; transaction, FOR UPDATE và ràng buộc UNIQUE là thật)
+// ---------------------------------------------------------------------------------------------
+describe('API-IT-12: đăng nhập Google OAuth và đặt mật khẩu (Issue #311)', () => {
+  const emailOf = (label: string) => `it-${RUN_ID}-g12-${label}@${TEST_EMAIL_DOMAIN}`;
+  const identities: Record<string, GoogleIdentity> = {
+    moi: {
+      sub: `sub-${RUN_ID}-moi`,
+      email: emailOf('moi').toUpperCase(),
+      emailVerified: true,
+      name: `  ${'Lê Văn Mới'.normalize('NFD')}  `,
+      picture: 'https://lh3.googleusercontent.com/a/moi.png',
+    },
+    daxacthuc: {
+      sub: `sub-${RUN_ID}-dxt`,
+      email: emailOf('daxacthuc'),
+      emailVerified: true,
+      name: 'Đã Xác Thực',
+      picture: null,
+    },
+    chuaxacthuc: {
+      sub: `sub-${RUN_ID}-cxt`,
+      email: emailOf('chuaxacthuc'),
+      emailVerified: true,
+      name: 'Chưa Xác Thực',
+      picture: null,
+    },
+  };
+
+  function googleApp() {
+    const auth = new AuthService(undefined, undefined, {
+      bcryptCost: 4,
+      googleAuthEnabled: true,
+      googleTokenVerifier: {
+        verify: async (idToken: string) => {
+          const identity = identities[idToken];
+          if (!identity) {
+            throw new UnauthorizedError('Không xác minh được', undefined, 'GOOGLE_TOKEN_INVALID');
+          }
+          return identity;
+        },
+      },
+    });
+    return createApp({ auth, authRateLimit: { google: { windowMs: 60_000, max: 1000 } } });
+  }
+
+  async function userRow(email: string) {
+    const res = await getTestPool().query<{
+      id: string;
+      password_hash: string | null;
+      google_id: string | null;
+      email_verified_at: Date | null;
+      display_name: string;
+      token_version: number;
+    }>(
+      `SELECT id, password_hash, google_id, email_verified_at, display_name, token_version
+         FROM users WHERE email = $1`,
+      [email],
+    );
+    return res.rows[0];
+  }
+
+  it('cờ GOOGLE_AUTH_ENABLED mặc định tắt: app như server thật trả 503 FEATURE_DISABLED', async () => {
+    const res = await as().post('/api/auth/google', { idToken: 'moi' });
+    expectError(res, 503, 'FEATURE_DISABLED');
+  });
+
+  it('tạo mới, đăng nhập lại, liên kết email đã xác thực, chặn email chưa xác thực, đặt mật khẩu', async () => {
+    const app = googleApp();
+
+    // TH1: tạo mới, password_hash NULL, email lưu dạng chữ thường, tên NFC.
+    const created = await request(app).post('/api/auth/google').send({ idToken: 'moi' });
+    expectStatus(created, 201);
+    expect(created.body.data.isNewUser).toBe(true);
+    expect(created.body.data.user.hasPassword).toBe(false);
+    const moi = await userRow(emailOf('moi'));
+    expect(moi?.password_hash).toBeNull();
+    expect(moi?.google_id).toBe(identities.moi!.sub);
+    expect(moi?.email_verified_at).toBeInstanceOf(Date);
+    expect(moi?.display_name).toBe('Lê Văn Mới'.normalize('NFC'));
+    for (const key of [
+      'password_hash',
+      'passwordHash',
+      'token_version',
+      'tokenVersion',
+      'google_id',
+    ]) {
+      expect(JSON.stringify(created.body)).not.toContain(key);
+    }
+
+    // TH2: đăng nhập lại cùng tài khoản Google, không tạo dòng mới.
+    const again = await request(app).post('/api/auth/google').send({ idToken: 'moi' });
+    expectStatus(again, 200);
+    expect(again.body.data.user.id).toBe(moi?.id);
+
+    // Tài khoản Google chưa có mật khẩu: login và change-password trả lỗi rõ ràng, không 500.
+    const pwdLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: emailOf('moi'), password: TEST_PASSWORD });
+    expectError(pwdLogin, 401, 'PASSWORD_NOT_SET');
+    const change = await request(app)
+      .post('/api/auth/change-password')
+      .set('Authorization', `Bearer ${created.body.data.token}`)
+      .send({ currentPassword: 'gi-do-1234', newPassword: TEST_PASSWORD });
+    expectError(change, 400, 'PASSWORD_NOT_SET');
+
+    // Đặt mật khẩu: tăng token_version, token cũ bị thu hồi, đăng nhập song song.
+    const set = await request(app)
+      .post('/api/auth/set-password')
+      .set('Authorization', `Bearer ${created.body.data.token}`)
+      .send({ newPassword: TEST_PASSWORD });
+    expectStatus(set, 200);
+    expect(set.body.data.user.hasPassword).toBe(true);
+    const afterSet = await userRow(emailOf('moi'));
+    expect(afterSet?.password_hash).toMatch(/^\$2[aby]\$/);
+    expect(afterSet?.token_version).toBe((moi?.token_version ?? 0) + 1);
+    expectStatus(
+      await request(app)
+        .get('/api/users/me')
+        .set('Authorization', `Bearer ${created.body.data.token}`),
+      401,
+    );
+    expectStatus(
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email: emailOf('moi'), password: TEST_PASSWORD }),
+      200,
+    );
+    expectStatus(await request(app).post('/api/auth/google').send({ idToken: 'moi' }), 200);
+    expectError(
+      await request(app)
+        .post('/api/auth/set-password')
+        .set('Authorization', `Bearer ${set.body.data.token}`)
+        .send({ newPassword: 'MatKhauKhac2026' }),
+      409,
+      'PASSWORD_ALREADY_SET',
+    );
+
+    // TH2 liên kết: email đăng ký bằng mật khẩu và đã xác thực.
+    const regVerified = await as().post('/api/auth/register', {
+      displayName: 'Đã Xác Thực',
+      email: emailOf('daxacthuc'),
+      password: TEST_PASSWORD,
+    });
+    expectStatus(regVerified, 201);
+    await getTestPool().query('UPDATE users SET email_verified_at = now() WHERE email = $1', [
+      emailOf('daxacthuc'),
+    ]);
+    const linked = await request(app).post('/api/auth/google').send({ idToken: 'daxacthuc' });
+    expectStatus(linked, 200);
+    expect(linked.body.data.user.id).toBe(regVerified.body.data.user.id);
+    expect((await userRow(emailOf('daxacthuc')))?.google_id).toBe(identities.daxacthuc!.sub);
+
+    // TH3: email đã đăng ký nhưng chưa xác thực -> 409, không gắn google_id.
+    const regUnverified = await as().post('/api/auth/register', {
+      displayName: 'Chưa Xác Thực',
+      email: emailOf('chuaxacthuc'),
+      password: TEST_PASSWORD,
+    });
+    expectStatus(regUnverified, 201);
+    const blocked = await request(app).post('/api/auth/google').send({ idToken: 'chuaxacthuc' });
+    expectError(blocked, 409, 'EMAIL_NOT_VERIFIED_LINK_REQUIRED');
+    expect((await userRow(emailOf('chuaxacthuc')))?.google_id).toBeNull();
+  });
+
+  it('nhiều yêu cầu đồng thời cùng một tài khoản Google mới chỉ tạo đúng 1 dòng', async () => {
+    const app = googleApp();
+    identities.dongthoi = {
+      sub: `sub-${RUN_ID}-dongthoi`,
+      email: emailOf('dongthoi'),
+      emailVerified: true,
+      name: 'Đồng Thời',
+      picture: null,
+    };
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(app).post('/api/auth/google').send({ idToken: 'dongthoi' }),
+      ),
+    );
+    for (const res of results) {
+      expect([200, 201], JSON.stringify(res.body)).toContain(res.status);
+    }
+    const ids = new Set(results.map((r) => r.body.data.user.id));
+    expect(ids.size).toBe(1);
+    const count = await getTestPool().query<{ n: string }>(
+      'SELECT count(*)::text AS n FROM users WHERE email = $1',
+      [emailOf('dongthoi')],
+    );
+    expect(Number(count.rows[0]?.n)).toBe(1);
   });
 });
