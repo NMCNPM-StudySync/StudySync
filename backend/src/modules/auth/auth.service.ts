@@ -3,9 +3,15 @@ import jwt, { type SignOptions } from 'jsonwebtoken';
 import { pool, withTransaction } from '../../config/db';
 import { env } from '../../config/env';
 import type { Queryable } from '../../shared/base-repository';
-import { ConflictError, UnauthorizedError, ValidationError } from '../../shared/errors';
-import { validateDisplayName } from '../../utils/validation';
-import { toPublicUser, type PublicUser } from './user.entity';
+import {
+  ConflictError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+  ValidationError,
+} from '../../shared/errors';
+import { BR08_LIMITS, validateDisplayName } from '../../utils/validation';
+import { GoogleIdTokenVerifier, type GoogleTokenVerifier } from './google-token-verifier';
+import { toPublicUser, type PublicUser, type UserEntity } from './user.entity';
 import { UserRepository } from './user.repository';
 
 export interface AuthResult {
@@ -14,12 +20,32 @@ export interface AuthResult {
   user: PublicUser;
 }
 
+export interface GoogleAuthResult extends AuthResult {
+  /** true khi vừa tạo tài khoản mới từ Google (controller trả 201). */
+  isNewUser: boolean;
+}
+
+export interface SetPasswordResult extends AuthResult {
+  message: string;
+}
+
 export interface AuthServiceOptions {
   jwtSecret: string;
   jwtExpiresIn: string;
   /** Cost của bcrypt; test có thể hạ xuống để chạy nhanh. */
   bcryptCost: number;
+  /** Cờ `GOOGLE_AUTH_ENABLED`; tắt thì `POST /api/auth/google` trả 503 FEATURE_DISABLED. */
+  googleAuthEnabled: boolean;
+  /** Bộ xác minh Google ID token; test truyền bản giả để không gọi mạng. */
+  googleTokenVerifier: GoogleTokenVerifier | null;
+  /** Đồng hồ lấy giờ hiện tại (test có thể cố định). */
+  now: () => Date;
 }
+
+const GOOGLE_ID_TOKEN_MAX_LENGTH = 8192;
+const GOOGLE_FALLBACK_DISPLAY_NAME = 'Người dùng Google';
+const PG_UNIQUE_VIOLATION = '23505';
+const PASSWORD_RULE_MESSAGE = 'Mật khẩu từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_MAX_LENGTH = 254;
@@ -97,6 +123,36 @@ function validateOptionalAvatarUrl(
   return { isValid: true, value: trimmed };
 }
 
+/** Cắt theo code point (BR-08), không cắt đôi ký tự ghép UTF-16. */
+function truncateCodePoints(value: string, max: number): string {
+  return Array.from(value).slice(0, max).join('').trim();
+}
+
+/**
+ * Tên hiển thị cho tài khoản tạo từ Google theo BR-08: bỏ ký tự điều khiển, gộp khoảng trắng, NFC, trim,
+ * cắt còn tối đa 100 code point; tên rỗng thì lấy phần trước @ của email, cuối cùng là tên mặc định.
+ */
+export function deriveGoogleDisplayName(name: string | null, email: string): string {
+  const candidates = [name ?? '', email.split('@')[0] ?? ''];
+  for (const raw of candidates) {
+    const cleaned = raw
+      .replace(/\p{Cc}/gu, ' ')
+      .replace(/\s+/gu, ' ')
+      .normalize('NFC')
+      .trim();
+    const truncated = truncateCodePoints(cleaned, BR08_LIMITS.DISPLAY_NAME_MAX_LENGTH);
+    const result = validateDisplayName(truncated);
+    if (result.isValid) {
+      return result.normalized;
+    }
+  }
+  return GOOGLE_FALLBACK_DISPLAY_NAME;
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return (err as { code?: string } | null)?.code === PG_UNIQUE_VIOLATION;
+}
+
 export class AuthService {
   private readonly options: AuthServiceOptions;
   private readonly runInTransaction: <T>(work: (tx: Queryable) => Promise<T>) => Promise<T>;
@@ -109,10 +165,19 @@ export class AuthService {
     options?: Partial<AuthServiceOptions>,
     runInTransaction?: <T>(work: (tx: Queryable) => Promise<T>) => Promise<T>,
   ) {
+    const googleAuthEnabled = options?.googleAuthEnabled ?? env.googleAuth.enabled;
     this.options = {
       jwtSecret: options?.jwtSecret ?? env.jwtSecret,
       jwtExpiresIn: options?.jwtExpiresIn ?? env.jwtExpiresIn,
       bcryptCost: options?.bcryptCost ?? 10,
+      googleAuthEnabled,
+      googleTokenVerifier:
+        options?.googleTokenVerifier !== undefined
+          ? options.googleTokenVerifier
+          : googleAuthEnabled && env.googleAuth.clientId
+            ? new GoogleIdTokenVerifier(env.googleAuth.clientId)
+            : null,
+      now: options?.now ?? (() => new Date()),
     };
     this.runInTransaction =
       runInTransaction ?? (db === pool ? withTransaction : async (work) => work(db));
@@ -180,13 +245,173 @@ export class AuthService {
     const { email, password } = input as { email: string; password: string };
 
     const user = await this.repo.findByEmail(normalizeEmail(email), this.db);
-    const hash = user ? user.passwordHash : await this.getDummyHash();
+    // Không có tài khoản hoặc tài khoản Google chưa có mật khẩu: vẫn so với hash giả để thời gian phản hồi tương đương.
+    const hash = user?.passwordHash ?? (await this.getDummyHash());
     const matched = await bcrypt.compare(password, hash);
 
+    if (user && user.passwordHash === null) {
+      throw new UnauthorizedError(
+        'Tài khoản này đăng nhập bằng Google và chưa có mật khẩu. Vui lòng chọn "Đăng nhập bằng Google" hoặc đặt mật khẩu trong Hồ sơ.',
+        undefined,
+        'PASSWORD_NOT_SET',
+      );
+    }
     if (!user || !matched) {
       throw new UnauthorizedError('Email hoặc mật khẩu không chính xác');
     }
     return this.buildAuthResult(user.id, toPublicUser(user), user.tokenVersion);
+  }
+
+  /**
+   * Đăng nhập bằng Google ID token (Issue #311, flow chốt ở #308):
+   * 1. Đã có tài khoản mang `google_id` này → đăng nhập.
+   * 2. Email chưa có → tạo tài khoản mới (`password_hash` NULL, email đã xác thực).
+   * 3. Email đã có và đã xác thực → gắn `google_id` rồi đăng nhập.
+   * 4. Email đã có nhưng chưa xác thực → từ chối 409 để chống chiếm tài khoản đăng ký trước.
+   */
+  public async loginWithGoogle(input: { idToken: unknown }): Promise<GoogleAuthResult> {
+    if (!this.options.googleAuthEnabled || !this.options.googleTokenVerifier) {
+      throw new ServiceUnavailableError(
+        'Đăng nhập bằng Google hiện chưa được bật. Vui lòng đăng nhập bằng email và mật khẩu.',
+      );
+    }
+    const idToken = typeof input.idToken === 'string' ? input.idToken.trim() : '';
+    if (idToken.length === 0 || idToken.length > GOOGLE_ID_TOKEN_MAX_LENGTH) {
+      throw new ValidationError('Thiếu hoặc sai mã xác thực Google', [
+        { field: 'idToken', issue: 'bắt buộc và phải là chuỗi hợp lệ' },
+      ]);
+    }
+
+    const identity = await this.options.googleTokenVerifier.verify(idToken);
+    if (!identity.emailVerified) {
+      throw new UnauthorizedError(
+        'Email của tài khoản Google này chưa được Google xác minh. Vui lòng dùng tài khoản Google khác.',
+        undefined,
+        'GOOGLE_EMAIL_NOT_VERIFIED',
+      );
+    }
+    const email = normalizeEmail(identity.email);
+    if (!EMAIL_PATTERN.test(email) || email.length > EMAIL_MAX_LENGTH) {
+      throw new UnauthorizedError(
+        'Không xác minh được tài khoản Google. Vui lòng thử đăng nhập lại.',
+        undefined,
+        'GOOGLE_TOKEN_INVALID',
+      );
+    }
+
+    const attempt = () =>
+      this.runInTransaction(async (tx) => this.resolveGoogleUser(tx, identity, email));
+    let outcome: { user: UserEntity; isNewUser: boolean };
+    try {
+      outcome = await attempt();
+    } catch (err) {
+      // Hai yêu cầu đồng thời cùng tạo một tài khoản: lần thử lại sẽ thấy dòng vừa tạo.
+      if (!isUniqueViolation(err)) throw err;
+      outcome = await attempt();
+    }
+
+    const { user, isNewUser } = outcome;
+    return {
+      ...this.buildAuthResult(user.id, toPublicUser(user), user.tokenVersion),
+      isNewUser,
+    };
+  }
+
+  private async resolveGoogleUser(
+    tx: Queryable,
+    identity: { sub: string; name: string | null; picture: string | null },
+    email: string,
+  ): Promise<{ user: UserEntity; isNewUser: boolean }> {
+    const linked = await this.repo.findByGoogleIdForUpdate(identity.sub, tx);
+    if (linked) {
+      return { user: linked, isNewUser: false };
+    }
+
+    const existing = await this.repo.findByEmailForUpdate(email, tx);
+    if (!existing) {
+      const avatar = validateOptionalAvatarUrl(identity.picture);
+      const user = await this.repo.createGoogleUser(
+        {
+          email,
+          displayName: deriveGoogleDisplayName(identity.name, email),
+          googleId: identity.sub,
+          avatarUrl: avatar.isValid ? avatar.value : null,
+          emailVerifiedAt: this.options.now(),
+        },
+        tx,
+      );
+      return { user, isNewUser: true };
+    }
+
+    if (existing.googleId !== null) {
+      throw new ConflictError(
+        'Email này đã được liên kết với một tài khoản Google khác.',
+        [{ field: 'email', issue: 'đã liên kết tài khoản Google khác' }],
+        'GOOGLE_ACCOUNT_CONFLICT',
+      );
+    }
+    if (existing.emailVerifiedAt === null) {
+      throw new ConflictError(
+        'Email này đã được đăng ký nhưng chưa xác thực. Vui lòng đăng nhập bằng mật khẩu hoặc xác thực email trước khi liên kết Google.',
+        [{ field: 'email', issue: 'chưa xác thực email' }],
+        'EMAIL_NOT_VERIFIED_LINK_REQUIRED',
+      );
+    }
+
+    const user = await this.repo.linkGoogleId(existing.id, identity.sub, tx);
+    if (!user) {
+      throw new ConflictError(
+        'Email này đã được liên kết với một tài khoản Google khác.',
+        undefined,
+        'GOOGLE_ACCOUNT_CONFLICT',
+      );
+    }
+    return { user, isNewUser: false };
+  }
+
+  /**
+   * Đặt mật khẩu lần đầu cho tài khoản tạo từ Google (`password_hash` NULL).
+   * Tăng `token_version` để thu hồi phiên cũ và trả token mới để người dùng vẫn đăng nhập.
+   */
+  public async setPassword(
+    userId: string,
+    input: { newPassword: unknown },
+  ): Promise<SetPasswordResult> {
+    const newPassword = typeof input.newPassword === 'string' ? input.newPassword : '';
+    if (!isValidPassword(newPassword)) {
+      throw new ValidationError(PASSWORD_RULE_MESSAGE, [
+        { field: 'newPassword', issue: PASSWORD_RULE_MESSAGE },
+      ]);
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, this.options.bcryptCost);
+    const user = await this.runInTransaction(async (tx) => {
+      const current = await this.repo.findByIdForUpdate(userId, tx);
+      if (!current) {
+        throw new UnauthorizedError();
+      }
+      if (current.passwordHash !== null) {
+        throw new ConflictError(
+          'Tài khoản đã có mật khẩu. Vui lòng dùng chức năng Đổi mật khẩu.',
+          undefined,
+          'PASSWORD_ALREADY_SET',
+        );
+      }
+      const updated = await this.repo.setPasswordIfMissing(userId, passwordHash, tx);
+      if (!updated) {
+        throw new ConflictError(
+          'Tài khoản đã có mật khẩu. Vui lòng dùng chức năng Đổi mật khẩu.',
+          undefined,
+          'PASSWORD_ALREADY_SET',
+        );
+      }
+      return updated;
+    });
+
+    return {
+      ...this.buildAuthResult(user.id, toPublicUser(user), user.tokenVersion),
+      message: 'Đặt mật khẩu thành công. Từ nay bạn có thể đăng nhập bằng email và mật khẩu.',
+    };
   }
 
   public async getMe(userId: string): Promise<PublicUser> {
@@ -321,6 +546,13 @@ export class AuthService {
       const user = await this.repo.findByIdForUpdate(userId, tx);
       if (!user) {
         throw new UnauthorizedError();
+      }
+      if (user.passwordHash === null) {
+        throw new ValidationError(
+          'Tài khoản chưa có mật khẩu. Vui lòng dùng chức năng Đặt mật khẩu.',
+          [{ field: 'currentPassword', issue: 'Tài khoản chưa có mật khẩu' }],
+          'PASSWORD_NOT_SET',
+        );
       }
 
       const matched = await bcrypt.compare(currentPassword, user.passwordHash);

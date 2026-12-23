@@ -12,11 +12,14 @@ export class UserRepository extends BaseRepository<UserEntity> {
     return new UserEntity({
       id: String(row.id),
       email: String(row.email),
-      passwordHash: String(row.password_hash),
+      // Giữ đúng NULL (tài khoản Google chưa đặt mật khẩu), không đổi thành chuỗi "null".
+      passwordHash: row.password_hash == null ? null : String(row.password_hash),
       displayName: String(row.display_name),
       phone: row.phone == null ? null : String(row.phone),
       avatarUrl: row.avatar_url == null ? null : String(row.avatar_url),
       tokenVersion: row.token_version == null ? 0 : Number(row.token_version),
+      googleId: row.google_id == null ? null : String(row.google_id),
+      emailVerifiedAt: row.email_verified_at == null ? null : toDate(row.email_verified_at),
       createdAt: toDate(row.created_at),
       updatedAt: toDate(row.updated_at),
     });
@@ -44,6 +47,81 @@ export class UserRepository extends BaseRepository<UserEntity> {
       [input.email, input.passwordHash, input.displayName],
     );
     return this.toEntity(res.rows[0] as Record<string, unknown>);
+  }
+
+  /** Khóa dòng theo email (dùng trong giao dịch đăng nhập Google). */
+  public async findByEmailForUpdate(email: string, db: Queryable): Promise<UserEntity | null> {
+    const res = await db.query(
+      `SELECT * FROM ${this.tableName} WHERE email = $1 LIMIT 1 FOR UPDATE`,
+      [email],
+    );
+    const row = res.rows[0];
+    return row ? this.toEntity(row as Record<string, unknown>) : null;
+  }
+
+  /** Khóa dòng theo `google_id` (mã `sub` của Google). */
+  public async findByGoogleIdForUpdate(
+    googleId: string,
+    db: Queryable,
+  ): Promise<UserEntity | null> {
+    const res = await db.query(
+      `SELECT * FROM ${this.tableName} WHERE google_id = $1 LIMIT 1 FOR UPDATE`,
+      [googleId],
+    );
+    const row = res.rows[0];
+    return row ? this.toEntity(row as Record<string, unknown>) : null;
+  }
+
+  /**
+   * Tạo tài khoản từ Google: `password_hash` để NULL, email đã được Google xác minh.
+   * Ném lỗi pg 23505 nếu trùng email (uq_users_email) hoặc google_id (uq_users_google_id).
+   */
+  public async createGoogleUser(
+    input: {
+      email: string;
+      displayName: string;
+      googleId: string;
+      avatarUrl: string | null;
+      emailVerifiedAt: Date;
+    },
+    db: Queryable,
+  ): Promise<UserEntity> {
+    const res = await db.query(
+      `INSERT INTO ${this.tableName} (email, display_name, google_id, avatar_url, email_verified_at) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [input.email, input.displayName, input.googleId, input.avatarUrl, input.emailVerifiedAt],
+    );
+    return this.toEntity(res.rows[0] as Record<string, unknown>);
+  }
+
+  /** Gắn `google_id` cho tài khoản chưa liên kết; trả null nếu tài khoản đã có google_id khác. */
+  public async linkGoogleId(
+    id: string,
+    googleId: string,
+    db: Queryable,
+  ): Promise<UserEntity | null> {
+    const res = await db.query(
+      `UPDATE ${this.tableName} SET google_id = $1 WHERE id = $2 AND google_id IS NULL RETURNING *`,
+      [googleId, id],
+    );
+    const row = res.rows[0];
+    return row ? this.toEntity(row as Record<string, unknown>) : null;
+  }
+
+  /**
+   * Đặt mật khẩu lần đầu cho tài khoản chưa có mật khẩu và tăng token_version.
+   * Trả null nếu tài khoản không tồn tại hoặc đã có mật khẩu.
+   */
+  public async setPasswordIfMissing(
+    id: string,
+    passwordHash: string,
+    db: Queryable,
+  ): Promise<UserEntity | null> {
+    const res = await db.query(
+      `UPDATE ${this.tableName} SET password_hash = $1, token_version = token_version + 1 WHERE id = $2 AND password_hash IS NULL RETURNING *`,
+      [passwordHash, id],
+    );
+    const row = res.rows[0];
+    return row ? this.toEntity(row as Record<string, unknown>) : null;
   }
 
   /** Cập nhật tên hiển thị; trả null nếu không còn tài khoản có id này. */

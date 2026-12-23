@@ -115,6 +115,8 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       'AUTH_RATE_LIMIT_REGISTER_WINDOW_MS',
       'AUTH_RATE_LIMIT_LOGIN_MAX',
       'AUTH_RATE_LIMIT_LOGIN_WINDOW_MS',
+      'AUTH_RATE_LIMIT_GOOGLE_MAX',
+      'AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS',
     ];
 
     it('dùng giá trị mặc định khi các biến để trống', async () => {
@@ -124,6 +126,7 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       expect(loaded.authRateLimit).toEqual({
         register: { max: 5, windowMs: 3_600_000 },
         login: { max: 10, windowMs: 900_000 },
+        google: { max: 10, windowMs: 900_000 },
       });
     });
 
@@ -132,11 +135,14 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       vi.stubEnv('AUTH_RATE_LIMIT_REGISTER_WINDOW_MS', '60000');
       vi.stubEnv('AUTH_RATE_LIMIT_LOGIN_MAX', '200');
       vi.stubEnv('AUTH_RATE_LIMIT_LOGIN_WINDOW_MS', '30000');
+      vi.stubEnv('AUTH_RATE_LIMIT_GOOGLE_MAX', '300');
+      vi.stubEnv('AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS', '45000');
       vi.resetModules();
       const { env: loaded } = await import('../src/config/env');
       expect(loaded.authRateLimit).toEqual({
         register: { max: 100, windowMs: 60_000 },
         login: { max: 200, windowMs: 30_000 },
+        google: { max: 300, windowMs: 45_000 },
       });
     });
 
@@ -146,6 +152,53 @@ describe('Environment Configuration (src/config/env.ts)', () => {
         vi.resetModules();
         await expect(import('../src/config/env')).rejects.toThrow(`${name} không hợp lệ`);
       });
+    });
+  });
+
+  describe('Google OAuth (GOOGLE_AUTH_ENABLED, GOOGLE_CLIENT_ID – Issue #311)', () => {
+    it('mặc định tắt khi không cấu hình', async () => {
+      vi.stubEnv('GOOGLE_AUTH_ENABLED', '');
+      vi.stubEnv('GOOGLE_CLIENT_ID', '');
+      vi.resetModules();
+      const { env: loaded } = await import('../src/config/env');
+      expect(loaded.googleAuth).toEqual({ enabled: false, clientId: null });
+    });
+
+    it('bật cờ kèm Client ID (chấp nhận chữ hoa và khoảng trắng thừa)', async () => {
+      vi.stubEnv('GOOGLE_AUTH_ENABLED', ' TRUE ');
+      vi.stubEnv('GOOGLE_CLIENT_ID', ' 123-abc.apps.googleusercontent.com ');
+      vi.resetModules();
+      const { env: loaded } = await import('../src/config/env');
+      expect(loaded.googleAuth).toEqual({
+        enabled: true,
+        clientId: '123-abc.apps.googleusercontent.com',
+      });
+    });
+
+    it.each(['', '<GOOGLE_CLIENT_ID>'])(
+      'ném lỗi khi bật cờ nhưng GOOGLE_CLIENT_ID là %j',
+      async (clientId) => {
+        vi.stubEnv('GOOGLE_AUTH_ENABLED', 'true');
+        vi.stubEnv('GOOGLE_CLIENT_ID', clientId);
+        vi.resetModules();
+        await expect(import('../src/config/env')).rejects.toThrow(
+          'GOOGLE_CLIENT_ID bắt buộc khi GOOGLE_AUTH_ENABLED=true',
+        );
+      },
+    );
+
+    it.each(['1', 'yes', 'on'])('ném lỗi khi GOOGLE_AUTH_ENABLED là %j', async (value) => {
+      vi.stubEnv('GOOGLE_AUTH_ENABLED', value);
+      vi.resetModules();
+      await expect(import('../src/config/env')).rejects.toThrow('GOOGLE_AUTH_ENABLED không hợp lệ');
+    });
+
+    it('tắt cờ thì không bắt buộc Client ID', async () => {
+      vi.stubEnv('GOOGLE_AUTH_ENABLED', 'false');
+      vi.stubEnv('GOOGLE_CLIENT_ID', '');
+      vi.resetModules();
+      const { env: loaded } = await import('../src/config/env');
+      expect(loaded.googleAuth.enabled).toBe(false);
     });
   });
 });

@@ -70,6 +70,10 @@ Các biến bên dưới được đọc từ `src/config/env.ts`, tập lệnh 
 | `AUTH_RATE_LIMIT_REGISTER_WINDOW_MS` | `number` | `3600000` | Không | Độ dài cửa sổ đếm đăng ký (ms), mặc định 1 giờ. |
 | `AUTH_RATE_LIMIT_LOGIN_MAX` | `number` | `10` | Không | Số lần `POST /api/auth/login` tối đa mỗi IP trong một cửa sổ. |
 | `AUTH_RATE_LIMIT_LOGIN_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm đăng nhập (ms), mặc định 15 phút. |
+| `AUTH_RATE_LIMIT_GOOGLE_MAX` | `number` | `10` | Không | Số lần `POST /api/auth/google` tối đa mỗi IP trong một cửa sổ (bộ đếm riêng, không dùng chung với đăng nhập mật khẩu). |
+| `AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm đăng nhập Google (ms), mặc định 15 phút. |
+| `GOOGLE_AUTH_ENABLED` | `boolean` | `false` | Không | Bật đăng nhập Google (`true` hoặc `false`, không phân biệt hoa thường). Tắt thì `POST /api/auth/google` trả `503 FEATURE_DISABLED`, các chức năng khác chạy bình thường. Giá trị khác `true`/`false` làm server dừng khi khởi động. |
+| `GOOGLE_CLIENT_ID` | `string` | *(trống)* | **Có khi bật Google** | OAuth 2.0 Web Client ID trên Google Cloud Console (#310); backend kiểm `aud` của ID token bằng giá trị này. Không phải bí mật nhưng không được để giá trị mẫu chứa `<>`. |
 
 > **Lưu ý bảo mật tuyệt đối (P0):**
 > - Tuyệt đối **KHÔNG commit tệp `.env`** hoặc bất kỳ chuỗi kết nối chứa mật khẩu thật lên GitHub repository.

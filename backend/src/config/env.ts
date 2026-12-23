@@ -116,6 +116,31 @@ function readPositiveInt(name: string, fallback: number): number {
   return value;
 }
 
+export function readBooleanFlag(
+  name: string,
+  fallback: boolean,
+  source: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const raw = source[name]?.trim().toLowerCase();
+  if (!raw) return fallback;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  throw new Error(`${name} không hợp lệ: "${source[name]}". Chỉ chấp nhận true hoặc false`);
+}
+
+/** Google OAuth (Issue #308, #311): bật cờ thì bắt buộc có `GOOGLE_CLIENT_ID`. */
+export function readGoogleAuthConfig(source: NodeJS.ProcessEnv = process.env): {
+  enabled: boolean;
+  clientId: string | null;
+} {
+  const enabled = readBooleanFlag('GOOGLE_AUTH_ENABLED', false, source);
+  const clientId = source.GOOGLE_CLIENT_ID?.trim() || null;
+  if (enabled && (!clientId || clientId.includes('<') || clientId.includes('>'))) {
+    throw new Error('GOOGLE_CLIENT_ID bắt buộc khi GOOGLE_AUTH_ENABLED=true');
+  }
+  return { enabled, clientId };
+}
+
 export const env = {
   nodeEnv: readNodeEnv(),
   port: readPort(),
@@ -135,5 +160,10 @@ export const env = {
       windowMs: readPositiveInt('AUTH_RATE_LIMIT_LOGIN_WINDOW_MS', 15 * 60_000),
       max: readPositiveInt('AUTH_RATE_LIMIT_LOGIN_MAX', 10),
     },
+    google: {
+      windowMs: readPositiveInt('AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS', 15 * 60_000),
+      max: readPositiveInt('AUTH_RATE_LIMIT_GOOGLE_MAX', 10),
+    },
   },
+  googleAuth: readGoogleAuthConfig(),
 };

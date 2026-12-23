@@ -87,6 +87,21 @@ export class ConflictError extends AppError {
   }
 }
 
+/** Tính năng đang tắt theo cấu hình (ví dụ `GOOGLE_AUTH_ENABLED=false`). */
+export class ServiceUnavailableError extends AppError {
+  public readonly statusCode = 503;
+  public readonly code: string;
+
+  constructor(
+    message = 'Tính năng này tạm thời chưa khả dụng',
+    details?: ErrorDetail[],
+    code = 'FEATURE_DISABLED',
+  ) {
+    super(message, details);
+    this.code = code;
+  }
+}
+
 export class FileTooLargeError extends AppError {
   public readonly statusCode = 413;
   public readonly code: string;

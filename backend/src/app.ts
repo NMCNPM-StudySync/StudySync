@@ -11,7 +11,11 @@ import { securityHeaders } from './middlewares/security-headers';
 
 export type AppOptions = ApiRouterOptions & {
   authMiddleware?: RequestHandler;
-  authRateLimit?: { login?: RateLimitOptions; register?: RateLimitOptions };
+  authRateLimit?: {
+    login?: RateLimitOptions;
+    register?: RateLimitOptions;
+    google?: RateLimitOptions;
+  };
 };
 
 export function createApp(options?: AppOptions) {
@@ -34,6 +38,10 @@ export function createApp(options?: AppOptions) {
   app.post(
     '/api/auth/register',
     createRateLimitMiddleware(options?.authRateLimit?.register ?? env.authRateLimit.register),
+  );
+  app.post(
+    '/api/auth/google',
+    createRateLimitMiddleware(options?.authRateLimit?.google ?? env.authRateLimit.google),
   );
 
   // Health check endpoint (outside /api prefix per docs/api.md convention)
