@@ -148,6 +148,38 @@ export class EventController extends BaseController {
     }
   };
 
+  public listImports = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const userId = getUserId(req);
+      const imports = await this.importService.listImportHistory(userId);
+      this.ok(res, { imports });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public rollbackImport = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const userId = getUserId(req);
+      const importedFileId = req.params.importedFileId as string;
+
+      if (!UUID_REGEX.test(importedFileId)) {
+        throw new ValidationError('Mã đợt nhập importedFileId không phải định dạng UUID hợp lệ', [
+          { field: 'importedFileId', issue: 'phải là UUID' },
+        ]);
+      }
+
+      const result = await this.importService.rollbackImport(userId, importedFileId);
+      this.ok(res, result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public importIcs = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const userId = getUserId(req);

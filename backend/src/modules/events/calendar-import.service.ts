@@ -3,10 +3,17 @@ import type { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../config/db';
 import { env } from '../../config/env';
 import type { Queryable } from '../../shared/base-repository';
-import { FileInvalidError, FileTooLargeError } from '../../shared/errors';
+import { FileInvalidError, FileTooLargeError, NotFoundError } from '../../shared/errors';
 import type { ApiWarning } from '../../shared/response';
-import { FixedEvent, ImportedFile, MAX_IMPORT_FILE_SIZE } from './events.entity';
-import { FixedEventRepository } from './events.repository';
+import {
+  FixedEvent,
+  ImportedFile,
+  type ImportedFileFormat,
+  type ImportedFileStatus,
+  MAX_IMPORT_FILE_SIZE,
+} from './events.entity';
+import { FixedEventRepository, ImportedFileRepository } from './events.repository';
+import type { FixedEventNotificationPort } from './events.service';
 import { CsvParser } from './parsers/csv-parser';
 import { IcsParser } from './parsers/ics-parser';
 
@@ -67,6 +74,25 @@ export interface CalendarImportResult {
   warnings?: ApiWarning[];
 }
 
+export const MAX_IMPORT_HISTORY_LIMIT = 20;
+
+export interface ImportHistoryItemDto {
+  id: string;
+  fileName: string;
+  fileFormat: ImportedFileFormat;
+  fileSizeBytes: number;
+  totalEvents: number;
+  remainingEventsCount: number;
+  status: ImportedFileStatus;
+  createdAt: string;
+}
+
+export interface RollbackImportResultData {
+  importedFileId: string;
+  deletedEventsCount: number;
+  message: string;
+}
+
 export type TransactionRunner = <T>(work: (client: PoolClient) => Promise<T>) => Promise<T>;
 
 export class CalendarImportService {
@@ -76,7 +102,82 @@ export class CalendarImportService {
     private readonly csvParser: CsvParser = new CsvParser(),
     private readonly db: Queryable = pool,
     private readonly runTransaction: TransactionRunner = withTransaction,
+    private readonly importedFileRepo: ImportedFileRepository = new ImportedFileRepository(),
+    private readonly eventNotifications?: FixedEventNotificationPort,
   ) {}
+
+  /**
+   * Lấy danh sách tối đa 20 đợt nhập tệp gần nhất của người dùng kèm số sự kiện hiện còn tồn tại.
+   */
+  public async listImportHistory(
+    userId: string,
+    limit: number = MAX_IMPORT_HISTORY_LIMIT,
+  ): Promise<ImportHistoryItemDto[]> {
+    const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), MAX_IMPORT_HISTORY_LIMIT);
+    const records = await this.importedFileRepo.findRecentByUserId(userId, safeLimit, this.db);
+    return records.map((record) => ({
+      id: record.id,
+      fileName: record.fileName,
+      fileFormat: record.fileFormat,
+      fileSizeBytes: record.fileSizeBytes,
+      totalEvents: record.totalEvents,
+      remainingEventsCount: record.remainingEventsCount,
+      status: record.status,
+      createdAt: record.createdAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Hoàn tác một đợt nhập tệp trong một Transaction nguyên tử:
+   * 1. Kiểm tra quyền sở hữu và khóa bản ghi trong imported_files (trả 404 nếu không tồn tại hoặc khác chủ).
+   * 2. Xóa các sự kiện cố định thuộc đúng đợt nhập của người dùng (trước khi xóa imported_files vì FK ON DELETE SET NULL).
+   * 3. Xóa bản ghi nhật ký tệp nạp trong imported_files.
+   */
+  public async rollbackImport(
+    userId: string,
+    importedFileId: string,
+  ): Promise<RollbackImportResultData> {
+    const eventNotifications = this.eventNotifications;
+
+    const deletedEventsCount = await this.runTransaction(async (txClient) => {
+      const existing = await this.importedFileRepo.findByIdAndUserIdForUpdate(
+        importedFileId,
+        userId,
+        txClient,
+      );
+      if (!existing) {
+        throw new NotFoundError(`Không tìm thấy đợt nhập tệp với mã: "${importedFileId}"`);
+      }
+
+      const deletedEventIds = await this.eventRepo.deleteByImportedFileId(
+        importedFileId,
+        userId,
+        txClient,
+      );
+
+      if (eventNotifications && deletedEventIds.length > 0) {
+        await eventNotifications.clearUnreadFixedEventRemindersBatch(
+          userId,
+          deletedEventIds,
+          txClient,
+        );
+      }
+
+      await this.importedFileRepo.deleteByIdAndUserId(importedFileId, userId, txClient);
+      return deletedEventIds.length;
+    });
+
+    const message =
+      deletedEventsCount > 0
+        ? `Đã hoàn tác đợt nhập lịch và xóa ${deletedEventsCount} sự kiện cố định`
+        : 'Đã hoàn tác đợt nhập lịch (không còn sự kiện cố định nào thuộc đợt này)';
+
+    return {
+      importedFileId,
+      deletedEventsCount,
+      message,
+    };
+  }
 
   /**
    * Nạp lịch từ tệp iCalendar (.ics).

@@ -151,6 +151,8 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV2 | DELETE /api/events/{eventId} | Xóa sự kiện cố định | Đã làm |
 | TV2 | POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | Đã làm |
 | TV2 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | Đã làm |
+| TV2 | GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | Đã làm |
+| TV2 | DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa sự kiện thuộc đợt | Đã làm |
 | TV2 | GET /api/tasks | Danh sách việc cần làm cá nhân | Đã làm |
 | TV2 | POST /api/tasks | Tạo việc cần làm mới | Đã làm |
 | TV2 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | Đã làm |
@@ -1765,6 +1767,8 @@ Phạm vi: US-08 đến US-15. Use case: U011 đến U015. Mọi endpoint tuân 
 | DELETE /api/events/{eventId} | Xóa sự kiện cố định | US-12 | Chủ tài khoản | Đã làm |
 | POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | US-11 | Chủ tài khoản | Đã làm |
 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | US-11, US-15 | Chủ tài khoản | Đã làm |
+| GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | US-11, US-15 | Chủ tài khoản | Đã làm |
+| DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa các sự kiện cố định thuộc đợt | US-11, US-15 | Chủ tài khoản | Đã làm |
 | GET /api/tasks | Danh sách việc cần làm cá nhân | US-09, US-13 | Chủ tài khoản | Đã làm |
 | POST /api/tasks | Tạo việc cần làm mới | US-09 | Chủ tài khoản | Đã làm |
 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | US-09 | Chủ tài khoản | Đã làm |
@@ -2269,6 +2273,87 @@ Ví dụ phản hồi lỗi 422 (BR-06):
 ```
 
 Ghi chú: Đối với tệp CSV, nếu ô `Phòng học` để trống, hệ thống tự động gán giá trị mặc định là `(Trực tuyến)` theo US-15 AC1.
+
+---
+
+### GET /api/events/imports
+
+Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Lấy danh sách tối đa 20 đợt nạp tệp `.ics`/`.csv` gần nhất của người dùng đang đăng nhập, kèm số lượng sự kiện ban đầu và số sự kiện hiện còn tồn tại trong bảng `fixed_events`.  
+Quyền: Chủ tài khoản.
+
+**Tham số đường dẫn và query:** Không có.
+
+**Nội dung gửi lên (body):** Không có.
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "imports": [
+      {
+        "id": "55555555-6666-4777-8888-999999999999",
+        "fileName": "tkb-hk1-2026.ics",
+        "fileFormat": "ics",
+        "fileSizeBytes": 4096,
+        "totalEvents": 12,
+        "remainingEventsCount": 10,
+        "status": "success",
+        "createdAt": "2026-12-24T10:00:00.000Z"
+      }
+    ]
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+Ghi chú: Danh sách sắp xếp giảm dần theo `createdAt` (mới nhất lên trên), giới hạn tối đa 20 bản ghi và chỉ trả dữ liệu của `user_id` lấy từ JWT (BR-02). Mốc `createdAt` theo chuẩn ISO 8601 UTC hậu tố `Z` (BR-07).
+
+---
+
+### DELETE /api/events/imports/{importedFileId}
+
+Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm  
+Mô tả: Hoàn tác một đợt nhập tệp `.ics`/`.csv` trong cùng một Database Transaction: xóa toàn bộ sự kiện cố định có `imported_file_id` tương ứng của người dùng, xóa các thông báo nhắc lịch chưa đọc liên quan và xóa bản ghi trong `imported_files`.  
+Quyền: Chủ tài khoản.
+
+**Tham số đường dẫn và query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `importedFileId` | uuid | Có | Mã định danh đợt nhập tệp trong `imported_files` |
+
+**Nội dung gửi lên (body):** Không có.
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "importedFileId": "55555555-6666-4777-8888-999999999999",
+    "deletedEventsCount": 10,
+    "message": "Đã hoàn tác đợt nhập lịch và xóa 10 sự kiện cố định"
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `importedFileId` không đúng định dạng UUID |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 404 | NOT_FOUND | Đợt nhập không tồn tại hoặc thuộc về người dùng khác |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ (transaction tự động rollback) |
+
+Ghi chú: Bắt buộc xóa `fixed_events` trước `imported_files` trong cùng transaction vì khóa ngoại đặt `ON DELETE SET NULL`. Không tác động tới sự kiện nhập tay (`source = 'manual'`) hoặc sự kiện thuộc đợt nạp khác.
 
 ---
 
