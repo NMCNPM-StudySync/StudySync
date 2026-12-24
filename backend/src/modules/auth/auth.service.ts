@@ -1,7 +1,16 @@
+import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { pool, withTransaction } from '../../config/db';
 import { env } from '../../config/env';
+import {
+  buildResetPasswordMessage,
+  buildVerifyEmailMessage,
+  createMailSender,
+  describeMailError,
+  type MailMessage,
+  type MailSender,
+} from '../../services/mail.service';
 import type { Queryable } from '../../shared/base-repository';
 import {
   ConflictError,
@@ -10,6 +19,7 @@ import {
   ValidationError,
 } from '../../shared/errors';
 import { BR08_LIMITS, validateDisplayName } from '../../utils/validation';
+import { AuthTokenRepository, type AuthTokenType } from './auth-token.repository';
 import { GoogleIdTokenVerifier, type GoogleTokenVerifier } from './google-token-verifier';
 import { toPublicUser, type PublicUser, type UserEntity } from './user.entity';
 import { UserRepository } from './user.repository';
@@ -17,6 +27,16 @@ import { UserRepository } from './user.repository';
 export interface AuthResult {
   token: string;
   expiresAt: string;
+  user: PublicUser;
+}
+
+export interface RegisterResult extends AuthResult {
+  /** true khi đã tạo liên kết xác thực và đưa email vào hàng gửi (cờ `EMAIL_AUTH_ENABLED` bật). */
+  verificationEmailQueued: boolean;
+}
+
+export interface VerifyEmailResult {
+  message: string;
   user: PublicUser;
 }
 
@@ -40,6 +60,38 @@ export interface AuthServiceOptions {
   googleTokenVerifier: GoogleTokenVerifier | null;
   /** Đồng hồ lấy giờ hiện tại (test có thể cố định). */
   now: () => Date;
+  /** Bộ gửi email; `enabled = false` (cờ `EMAIL_AUTH_ENABLED` tắt) thì forgot/resend trả 503. */
+  mailSender: MailSender;
+  /** Origin frontend để dựng liên kết trong email (`FRONTEND_URL`). */
+  frontendUrl: string;
+  /** Repository bảng `auth_tokens`; test truyền bản giả. */
+  authTokenRepository: AuthTokenRepository;
+}
+
+/** Hạn liên kết đặt lại mật khẩu (Issue #312: 15–30 phút). */
+export const RESET_PASSWORD_TOKEN_TTL_MINUTES = 30;
+/** Hạn liên kết xác thực email (Issue #312: 24 giờ). */
+export const VERIFY_EMAIL_TOKEN_TTL_HOURS = 24;
+/** Khoảng cách tối thiểu giữa hai email cùng loại gửi tới một tài khoản (chống spam hộp thư). */
+export const AUTH_EMAIL_COOLDOWN_SECONDS = 60;
+
+const AUTH_TOKEN_BYTES = 32;
+/** 32 byte mã hóa base64url không đệm luôn dài 43 ký tự. */
+const AUTH_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+export const FORGOT_PASSWORD_MESSAGE =
+  'Nếu email đã đăng ký tài khoản StudySync, hướng dẫn đặt lại mật khẩu đã được gửi tới hộp thư. Vui lòng kiểm tra cả thư mục Spam.';
+export const RESEND_VERIFICATION_MESSAGE =
+  'Nếu email đã đăng ký và chưa được xác thực, liên kết xác thực mới đã được gửi tới hộp thư. Vui lòng kiểm tra cả thư mục Spam.';
+
+/** Sinh token ngẫu nhiên 256 bit (gửi qua email) và bản băm SHA-256 (lưu CSDL). */
+export function generateAuthToken(): { token: string; tokenHash: string } {
+  const token = randomBytes(AUTH_TOKEN_BYTES).toString('base64url');
+  return { token, tokenHash: hashAuthToken(token) };
+}
+
+export function hashAuthToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
 const GOOGLE_ID_TOKEN_MAX_LENGTH = 8192;
@@ -158,6 +210,8 @@ export class AuthService {
   private readonly runInTransaction: <T>(work: (tx: Queryable) => Promise<T>) => Promise<T>;
   /** Hash giả để đăng nhập email không tồn tại tốn thời gian tương đương (chống dò email). */
   private dummyHash: Promise<string> | null = null;
+  /** Email đang gửi nền; chờ hết khi tắt máy chủ hoặc trong test. */
+  private readonly pendingMail = new Set<Promise<void>>();
 
   constructor(
     private readonly repo: UserRepository = new UserRepository(),
@@ -178,6 +232,9 @@ export class AuthService {
             ? new GoogleIdTokenVerifier(env.googleAuth.clientId)
             : null,
       now: options?.now ?? (() => new Date()),
+      mailSender: options?.mailSender ?? createMailSender(),
+      frontendUrl: options?.frontendUrl ?? env.emailAuth.frontendUrl,
+      authTokenRepository: options?.authTokenRepository ?? new AuthTokenRepository(),
     };
     this.runInTransaction =
       runInTransaction ?? (db === pool ? withTransaction : async (work) => work(db));
@@ -187,7 +244,7 @@ export class AuthService {
     displayName: unknown;
     email: unknown;
     password: unknown;
-  }): Promise<AuthResult> {
+  }): Promise<RegisterResult> {
     const details: { field: string; issue: string }[] = [];
 
     const name = validateDisplayName(input.displayName);
@@ -221,7 +278,11 @@ export class AuthService {
         { email, passwordHash, displayName: name.normalized },
         this.db,
       );
-      return this.buildAuthResult(user.id, toPublicUser(user), user.tokenVersion);
+      const verificationEmailQueued = await this.queueVerificationEmailAfterRegister(user);
+      return {
+        ...this.buildAuthResult(user.id, toPublicUser(user), user.tokenVersion),
+        verificationEmailQueued,
+      };
     } catch (err) {
       if ((err as { code?: string }).code === '23505') {
         throw new ConflictError(
@@ -412,6 +473,253 @@ export class AuthService {
       ...this.buildAuthResult(user.id, toPublicUser(user), user.tokenVersion),
       message: 'Đặt mật khẩu thành công. Từ nay bạn có thể đăng nhập bằng email và mật khẩu.',
     };
+  }
+
+  /**
+   * Quên mật khẩu (Issue #312): luôn trả cùng một thông báo dù email có tồn tại hay không.
+   * Email tồn tại thì vô hiệu hóa liên kết cũ, tạo token `reset_password` hạn 30 phút và gửi email nền.
+   */
+  public async forgotPassword(input: { email: unknown }): Promise<{ message: string }> {
+    this.requireEmailFeature();
+    const email = this.parseEmailInput(input.email);
+
+    const user = await this.repo.findByEmail(email, this.db);
+    if (user) {
+      const token = await this.issueAuthToken(
+        user.id,
+        'reset_password',
+        RESET_PASSWORD_TOKEN_TTL_MINUTES * 60_000,
+      );
+      if (token) {
+        this.dispatchMail(
+          buildResetPasswordMessage({
+            to: user.email,
+            displayName: user.displayName,
+            link: this.buildFrontendLink('/reset-password', token),
+            validMinutes: RESET_PASSWORD_TOKEN_TTL_MINUTES,
+          }),
+          'reset_password',
+        );
+      }
+    }
+    return { message: FORGOT_PASSWORD_MESSAGE };
+  }
+
+  /**
+   * Đặt lại mật khẩu bằng token trong email: token dùng một lần, còn hạn; cập nhật hash,
+   * tăng `token_version` để mọi JWT cũ nhận 401 và vô hiệu hóa các liên kết đặt lại khác.
+   */
+  public async resetPassword(input: {
+    token: unknown;
+    newPassword: unknown;
+  }): Promise<{ message: string }> {
+    const newPassword = typeof input.newPassword === 'string' ? input.newPassword : '';
+    if (!isValidPassword(newPassword)) {
+      throw new ValidationError(PASSWORD_RULE_MESSAGE, [
+        { field: 'newPassword', issue: PASSWORD_RULE_MESSAGE },
+      ]);
+    }
+    const tokenHash = this.parseTokenInput(input.token);
+    const passwordHash = await bcrypt.hash(newPassword, this.options.bcryptCost);
+
+    await this.runInTransaction(async (tx) => {
+      const now = this.options.now();
+      const record = await this.consumeAuthToken(tokenHash, 'reset_password', now, tx);
+      const user = await this.repo.resetPassword(record.userId, passwordHash, now, tx);
+      if (!user) {
+        throw this.tokenError('AUTH_TOKEN_INVALID');
+      }
+      await this.options.authTokenRepository.invalidateUnused(
+        record.userId,
+        'reset_password',
+        now,
+        tx,
+      );
+    });
+
+    return { message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.' };
+  }
+
+  /** Xác thực email bằng token trong email (hạn 24 giờ, dùng một lần). */
+  public async verifyEmail(input: { token: unknown }): Promise<VerifyEmailResult> {
+    const tokenHash = this.parseTokenInput(input.token);
+
+    const user = await this.runInTransaction(async (tx) => {
+      const now = this.options.now();
+      const record = await this.consumeAuthToken(tokenHash, 'verify_email', now, tx);
+      const verified = await this.repo.markEmailVerified(record.userId, now, tx);
+      if (!verified) {
+        throw this.tokenError('AUTH_TOKEN_INVALID');
+      }
+      await this.options.authTokenRepository.invalidateUnused(
+        record.userId,
+        'verify_email',
+        now,
+        tx,
+      );
+      return verified;
+    });
+
+    return { message: 'Xác thực email thành công.', user: toPublicUser(user) };
+  }
+
+  /** Gửi lại email xác thực; trả thông báo trung tính để không lộ email nào đã đăng ký. */
+  public async resendVerification(input: { email: unknown }): Promise<{ message: string }> {
+    this.requireEmailFeature();
+    const email = this.parseEmailInput(input.email);
+
+    const user = await this.repo.findByEmail(email, this.db);
+    if (user && user.emailVerifiedAt === null) {
+      const token = await this.issueAuthToken(
+        user.id,
+        'verify_email',
+        VERIFY_EMAIL_TOKEN_TTL_HOURS * 3_600_000,
+      );
+      if (token) {
+        this.dispatchMail(this.buildVerifyMessage(user, token), 'verify_email');
+      }
+    }
+    return { message: RESEND_VERIFICATION_MESSAGE };
+  }
+
+  /** Chờ các email đang gửi nền xong (dùng khi tắt máy chủ và trong test). */
+  public async flushPendingMail(): Promise<void> {
+    while (this.pendingMail.size > 0) {
+      await Promise.allSettled([...this.pendingMail]);
+    }
+  }
+
+  private requireEmailFeature(): void {
+    if (!this.options.mailSender.enabled) {
+      throw new ServiceUnavailableError(
+        'Chức năng gửi email hiện chưa được bật. Vui lòng liên hệ nhóm phát triển.',
+      );
+    }
+  }
+
+  private parseEmailInput(raw: unknown): string {
+    const email = typeof raw === 'string' ? normalizeEmail(raw) : '';
+    if (!EMAIL_PATTERN.test(email) || email.length > EMAIL_MAX_LENGTH) {
+      throw new ValidationError('Địa chỉ email không đúng định dạng', [
+        { field: 'email', issue: 'Địa chỉ email không đúng định dạng' },
+      ]);
+    }
+    return email;
+  }
+
+  private parseTokenInput(raw: unknown): string {
+    const token = typeof raw === 'string' ? raw.trim() : '';
+    if (!AUTH_TOKEN_PATTERN.test(token)) {
+      throw this.tokenError('AUTH_TOKEN_INVALID');
+    }
+    return hashAuthToken(token);
+  }
+
+  private tokenError(
+    code: 'AUTH_TOKEN_INVALID' | 'AUTH_TOKEN_EXPIRED' | 'AUTH_TOKEN_USED',
+  ): ValidationError {
+    const messages = {
+      AUTH_TOKEN_INVALID:
+        'Liên kết không hợp lệ. Vui lòng kiểm tra lại email hoặc yêu cầu liên kết mới.',
+      AUTH_TOKEN_EXPIRED: 'Liên kết đã hết hạn. Vui lòng yêu cầu gửi liên kết mới.',
+      AUTH_TOKEN_USED: 'Liên kết đã được sử dụng. Vui lòng yêu cầu gửi liên kết mới nếu cần.',
+    } as const;
+    return new ValidationError(messages[code], [{ field: 'token', issue: messages[code] }], code);
+  }
+
+  /** Khóa token, kiểm tra còn hạn và chưa dùng, rồi đánh dấu đã dùng ngay trong giao dịch. */
+  private async consumeAuthToken(tokenHash: string, type: AuthTokenType, now: Date, tx: Queryable) {
+    const tokens = this.options.authTokenRepository;
+    const record = await tokens.findByHashForUpdate(tokenHash, type, tx);
+    if (!record) {
+      throw this.tokenError('AUTH_TOKEN_INVALID');
+    }
+    if (record.usedAt !== null) {
+      throw this.tokenError('AUTH_TOKEN_USED');
+    }
+    if (record.expiresAt.getTime() <= now.getTime()) {
+      throw this.tokenError('AUTH_TOKEN_EXPIRED');
+    }
+    if (!(await tokens.markUsed(record.id, now, tx))) {
+      throw this.tokenError('AUTH_TOKEN_USED');
+    }
+    return record;
+  }
+
+  /**
+   * Tạo token mới (vô hiệu hóa token chưa dùng cùng loại). Trả null nếu vừa gửi trong
+   * `AUTH_EMAIL_COOLDOWN_SECONDS` giây để không spam hộp thư người dùng.
+   */
+  private async issueAuthToken(
+    userId: string,
+    type: AuthTokenType,
+    ttlMs: number,
+  ): Promise<string | null> {
+    const tokens = this.options.authTokenRepository;
+    const now = this.options.now();
+    const latest = await tokens.findLatestCreatedAt(userId, type, this.db);
+    if (latest && now.getTime() - latest.getTime() < AUTH_EMAIL_COOLDOWN_SECONDS * 1000) {
+      return null;
+    }
+    const { token, tokenHash } = generateAuthToken();
+    await this.runInTransaction(async (tx) => {
+      await tokens.invalidateUnused(userId, type, now, tx);
+      await tokens.create(
+        { userId, tokenHash, type, expiresAt: new Date(now.getTime() + ttlMs), createdAt: now },
+        tx,
+      );
+    });
+    return token;
+  }
+
+  /** Đăng ký xong mới gửi email xác thực; mọi lỗi ở bước này chỉ ghi log, không làm hỏng đăng ký. */
+  private async queueVerificationEmailAfterRegister(user: UserEntity): Promise<boolean> {
+    if (!this.options.mailSender.enabled) {
+      return false;
+    }
+    try {
+      const token = await this.issueAuthToken(
+        user.id,
+        'verify_email',
+        VERIFY_EMAIL_TOKEN_TTL_HOURS * 3_600_000,
+      );
+      if (!token) return false;
+      this.dispatchMail(this.buildVerifyMessage(user, token), 'verify_email');
+      return true;
+    } catch (err) {
+      console.error(`[auth] Không tạo được liên kết xác thực email: ${describeMailError(err)}`);
+      return false;
+    }
+  }
+
+  private buildVerifyMessage(user: UserEntity, token: string): MailMessage {
+    return buildVerifyEmailMessage({
+      to: user.email,
+      displayName: user.displayName,
+      link: this.buildFrontendLink('/verify-email', token),
+    });
+  }
+
+  private buildFrontendLink(path: string, token: string): string {
+    return `${this.options.frontendUrl}${path}?token=${encodeURIComponent(token)}`;
+  }
+
+  /** Gửi email nền, không chặn phản hồi API; lỗi chỉ ghi log an toàn (không có token, địa chỉ hay mật khẩu SMTP). */
+  private dispatchMail(message: MailMessage, type: AuthTokenType): void {
+    let pending: Promise<void>;
+    try {
+      pending = this.options.mailSender.send(message);
+    } catch (err) {
+      pending = Promise.reject(err);
+    }
+    const tracked = pending
+      .catch((err: unknown) => {
+        console.error(`[mail] Gửi email ${type} thất bại: ${describeMailError(err)}`);
+      })
+      .finally(() => {
+        this.pendingMail.delete(tracked);
+      });
+    this.pendingMail.add(tracked);
   }
 
   public async getMe(userId: string): Promise<PublicUser> {

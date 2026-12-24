@@ -15,6 +15,10 @@ export type AppOptions = ApiRouterOptions & {
     login?: RateLimitOptions;
     register?: RateLimitOptions;
     google?: RateLimitOptions;
+    /** forgot-password và resend-verification (mỗi endpoint một bộ đếm riêng). */
+    email?: RateLimitOptions;
+    /** reset-password và verify-email (mỗi endpoint một bộ đếm riêng). */
+    token?: RateLimitOptions;
   };
 };
 
@@ -43,6 +47,12 @@ export function createApp(options?: AppOptions) {
     '/api/auth/google',
     createRateLimitMiddleware(options?.authRateLimit?.google ?? env.authRateLimit.google),
   );
+  const emailLimit = options?.authRateLimit?.email ?? env.authRateLimit.email;
+  const tokenLimit = options?.authRateLimit?.token ?? env.authRateLimit.token;
+  app.post('/api/auth/forgot-password', createRateLimitMiddleware(emailLimit));
+  app.post('/api/auth/resend-verification', createRateLimitMiddleware(emailLimit));
+  app.post('/api/auth/reset-password', createRateLimitMiddleware(tokenLimit));
+  app.post('/api/auth/verify-email', createRateLimitMiddleware(tokenLimit));
 
   // Health check endpoint (outside /api prefix per docs/api.md convention)
   app.use('/health', healthRouter);

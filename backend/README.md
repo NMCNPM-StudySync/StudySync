@@ -74,6 +74,18 @@ Các biến bên dưới được đọc từ `src/config/env.ts`, tập lệnh 
 | `AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm đăng nhập Google (ms), mặc định 15 phút. |
 | `GOOGLE_AUTH_ENABLED` | `boolean` | `false` | Không | Bật đăng nhập Google (`true` hoặc `false`, không phân biệt hoa thường). Tắt thì `POST /api/auth/google` trả `503 FEATURE_DISABLED`, các chức năng khác chạy bình thường. Giá trị khác `true`/`false` làm server dừng khi khởi động. |
 | `GOOGLE_CLIENT_ID` | `string` | *(trống)* | **Có khi bật Google** | OAuth 2.0 Web Client ID trên Google Cloud Console (#310); backend kiểm `aud` của ID token bằng giá trị này. Không phải bí mật nhưng không được để giá trị mẫu chứa `<>`. |
+| `AUTH_RATE_LIMIT_EMAIL_MAX` | `number` | `5` | Không | Số lần tối đa mỗi IP trong một cửa sổ cho `POST /api/auth/forgot-password` và `POST /api/auth/resend-verification` (mỗi endpoint một bộ đếm). |
+| `AUTH_RATE_LIMIT_EMAIL_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm của hai endpoint gửi email (ms), mặc định 15 phút. |
+| `AUTH_RATE_LIMIT_TOKEN_MAX` | `number` | `10` | Không | Số lần tối đa mỗi IP trong một cửa sổ cho `POST /api/auth/reset-password` và `POST /api/auth/verify-email` (mỗi endpoint một bộ đếm). |
+| `AUTH_RATE_LIMIT_TOKEN_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm của hai endpoint dùng token trong email (ms), mặc định 15 phút. |
+| `EMAIL_AUTH_ENABLED` | `boolean` | `false` | Không | Bật gửi email xác thực và đặt lại mật khẩu (Issue #312). Tắt thì đăng ký vẫn chạy nhưng không gửi email, `forgot-password` và `resend-verification` trả `503 FEATURE_DISABLED`. Bật thì bắt buộc có `FRONTEND_URL`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, thiếu là server dừng khi khởi động. |
+| `FRONTEND_URL` | `string` | `http://localhost:5173` | **Có khi bật email** | Một origin frontend, không có đường dẫn và dấu `/` cuối, dùng dựng liên kết `/verify-email?token=...` và `/reset-password?token=...`. Tách biệt với `CORS_ORIGIN`. |
+| `SMTP_HOST` | `string` | *(trống)* | **Có khi bật email** | Máy chủ SMTP, ví dụ `smtp.gmail.com`. |
+| `SMTP_PORT` | `number` | `465` | Không | Cổng SMTP: `465` (TLS trực tiếp) hoặc `587` (STARTTLS). |
+| `SMTP_SECURE` | `boolean` | `true` nếu cổng 465, ngược lại `false` | Không | `true` dùng TLS ngay khi kết nối; `false` thì bắt buộc nâng cấp STARTTLS. |
+| `SMTP_USER` | `string` | *(trống)* | **Có khi bật email** | Tài khoản Gmail gửi mail (đã bật xác minh 2 bước). |
+| `SMTP_PASS` | `string` | *(trống)* | **Có khi bật email** | App Password 16 ký tự của Gmail; backend tự bỏ dấu cách. Bí mật, không commit, không ghi vào log. |
+| `EMAIL_FROM` | `string` | bằng `SMTP_USER` | Không | Người gửi hiển thị, ví dụ `StudySync <studysync.noreply@gmail.com>`. |
 
 > **Lưu ý bảo mật tuyệt đối (P0):**
 > - Tuyệt đối **KHÔNG commit tệp `.env`** hoặc bất kỳ chuỗi kết nối chứa mật khẩu thật lên GitHub repository.

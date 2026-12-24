@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { env } from '../src/config/env';
+import { env, readEmailAuthConfig } from '../src/config/env';
 
 describe('Environment Configuration (src/config/env.ts)', () => {
   afterEach(() => {
@@ -117,6 +117,10 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       'AUTH_RATE_LIMIT_LOGIN_WINDOW_MS',
       'AUTH_RATE_LIMIT_GOOGLE_MAX',
       'AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS',
+      'AUTH_RATE_LIMIT_EMAIL_MAX',
+      'AUTH_RATE_LIMIT_EMAIL_WINDOW_MS',
+      'AUTH_RATE_LIMIT_TOKEN_MAX',
+      'AUTH_RATE_LIMIT_TOKEN_WINDOW_MS',
     ];
 
     it('dùng giá trị mặc định khi các biến để trống', async () => {
@@ -127,6 +131,8 @@ describe('Environment Configuration (src/config/env.ts)', () => {
         register: { max: 5, windowMs: 3_600_000 },
         login: { max: 10, windowMs: 900_000 },
         google: { max: 10, windowMs: 900_000 },
+        email: { max: 5, windowMs: 900_000 },
+        token: { max: 10, windowMs: 900_000 },
       });
     });
 
@@ -137,12 +143,18 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       vi.stubEnv('AUTH_RATE_LIMIT_LOGIN_WINDOW_MS', '30000');
       vi.stubEnv('AUTH_RATE_LIMIT_GOOGLE_MAX', '300');
       vi.stubEnv('AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS', '45000');
+      vi.stubEnv('AUTH_RATE_LIMIT_EMAIL_MAX', '7');
+      vi.stubEnv('AUTH_RATE_LIMIT_EMAIL_WINDOW_MS', '120000');
+      vi.stubEnv('AUTH_RATE_LIMIT_TOKEN_MAX', '8');
+      vi.stubEnv('AUTH_RATE_LIMIT_TOKEN_WINDOW_MS', '240000');
       vi.resetModules();
       const { env: loaded } = await import('../src/config/env');
       expect(loaded.authRateLimit).toEqual({
         register: { max: 100, windowMs: 60_000 },
         login: { max: 200, windowMs: 30_000 },
         google: { max: 300, windowMs: 45_000 },
+        email: { max: 7, windowMs: 120_000 },
+        token: { max: 8, windowMs: 240_000 },
       });
     });
 
@@ -199,6 +211,111 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       vi.resetModules();
       const { env: loaded } = await import('../src/config/env');
       expect(loaded.googleAuth.enabled).toBe(false);
+    });
+  });
+
+  describe('Email giao dịch (EMAIL_AUTH_ENABLED, SMTP_*, FRONTEND_URL – Issue #312)', () => {
+    const enabledEnv = {
+      EMAIL_AUTH_ENABLED: 'true',
+      FRONTEND_URL: 'https://studysync-frontend-zeta.vercel.app',
+      SMTP_HOST: 'smtp.gmail.com',
+      SMTP_PORT: '465',
+      SMTP_SECURE: 'true',
+      SMTP_USER: 'sender@gmail.com',
+      SMTP_PASS: 'abcd efgh ijkl mnop',
+      EMAIL_FROM: 'StudySync <sender@gmail.com>',
+    };
+
+    it('mặc định tắt, không cần SMTP và dùng FRONTEND_URL localhost', () => {
+      expect(readEmailAuthConfig({})).toEqual({
+        enabled: false,
+        frontendUrl: 'http://localhost:5173',
+        from: null,
+        smtp: null,
+      });
+    });
+
+    it('env đang chạy test mặc định tắt cờ email', () => {
+      expect(env.emailAuth.enabled).toBe(false);
+    });
+
+    it('bật cờ: đọc đủ SMTP, bỏ khoảng trắng trong App Password', () => {
+      expect(readEmailAuthConfig(enabledEnv)).toEqual({
+        enabled: true,
+        frontendUrl: 'https://studysync-frontend-zeta.vercel.app',
+        from: 'StudySync <sender@gmail.com>',
+        smtp: {
+          host: 'smtp.gmail.com',
+          port: 465,
+          secure: true,
+          user: 'sender@gmail.com',
+          pass: 'abcdefghijklmnop',
+        },
+      });
+    });
+
+    it('cổng 587 mặc định STARTTLS (secure=false), EMAIL_FROM trống thì lấy SMTP_USER', () => {
+      const config = readEmailAuthConfig({
+        ...enabledEnv,
+        SMTP_PORT: '587',
+        SMTP_SECURE: '',
+        EMAIL_FROM: '',
+      });
+      expect(config.smtp).toMatchObject({ port: 587, secure: false });
+      expect(config.from).toBe('sender@gmail.com');
+    });
+
+    it('thiếu SMTP_PORT thì mặc định 465 và secure=true', () => {
+      const config = readEmailAuthConfig({ ...enabledEnv, SMTP_PORT: '', SMTP_SECURE: '' });
+      expect(config.smtp).toMatchObject({ port: 465, secure: true });
+    });
+
+    it.each(['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'])('bật cờ mà thiếu %s thì ném lỗi', (name) => {
+      expect(() => readEmailAuthConfig({ ...enabledEnv, [name]: '' })).toThrow(
+        `${name} bắt buộc khi EMAIL_AUTH_ENABLED=true`,
+      );
+    });
+
+    it('SMTP_PASS còn là giá trị mẫu thì ném lỗi', () => {
+      expect(() => readEmailAuthConfig({ ...enabledEnv, SMTP_PASS: '<app-password>' })).toThrow(
+        'SMTP_PASS bắt buộc',
+      );
+    });
+
+    it('bật cờ mà thiếu FRONTEND_URL thì ném lỗi', () => {
+      expect(() => readEmailAuthConfig({ ...enabledEnv, FRONTEND_URL: '' })).toThrow(
+        'FRONTEND_URL bắt buộc khi EMAIL_AUTH_ENABLED=true',
+      );
+    });
+
+    it.each([
+      'https://studysync.vercel.app/',
+      'https://studysync.vercel.app/app',
+      'https://studysync.vercel.app?x=1',
+      'ftp://studysync.vercel.app',
+      'khong-phai-url',
+    ])('FRONTEND_URL %j không hợp lệ', (value) => {
+      expect(() => readEmailAuthConfig({ FRONTEND_URL: value })).toThrow(
+        'FRONTEND_URL không hợp lệ',
+      );
+    });
+
+    it.each(['0', '65536', 'abc'])('SMTP_PORT %j không hợp lệ', (port) => {
+      expect(() => readEmailAuthConfig({ ...enabledEnv, SMTP_PORT: port })).toThrow(
+        'SMTP_PORT không hợp lệ',
+      );
+    });
+
+    it('EMAIL_FROM còn là giá trị mẫu thì ném lỗi', () => {
+      expect(() =>
+        readEmailAuthConfig({ ...enabledEnv, EMAIL_FROM: 'StudySync <tai-khoan-gmail>@gmail.com' }),
+      ).toThrow('EMAIL_FROM không hợp lệ');
+    });
+
+    it('EMAIL_AUTH_ENABLED sai giá trị thì ném lỗi', () => {
+      expect(() => readEmailAuthConfig({ EMAIL_AUTH_ENABLED: 'yes' })).toThrow(
+        'EMAIL_AUTH_ENABLED không hợp lệ',
+      );
     });
   });
 });

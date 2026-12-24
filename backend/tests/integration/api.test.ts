@@ -7,6 +7,7 @@
  * Căn cứ: docs/api.md, docs/testing/strategy.md mục 7 (IT-01..IT-06) và docs/testing/integration-tests.md.
  * Cách ly dữ liệu: xem tests/integration/helpers/safety.ts, helpers/db.ts và global-setup.ts.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import request from 'supertest';
@@ -15,6 +16,7 @@ import { createApp } from '../../src/app';
 import { closePool } from '../../src/config/db';
 import { AuthService } from '../../src/modules/auth/auth.service';
 import type { GoogleIdentity } from '../../src/modules/auth/google-token-verifier';
+import type { MailMessage } from '../../src/services/mail.service';
 import { UnauthorizedError } from '../../src/shared/errors';
 import {
   TEST_EMAIL_DOMAIN,
@@ -2657,5 +2659,212 @@ describe('API-IT-12: đăng nhập Google OAuth và đặt mật khẩu (Issue #
       [emailOf('dongthoi')],
     );
     expect(Number(count.rows[0]?.n)).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// API-IT-13 (Issue #312): xác thực email, quên/đặt lại mật khẩu trên PostgreSQL thật
+// (bộ gửi mail giả, không gọi SMTP; bảng auth_tokens, transaction và FOR UPDATE là thật)
+// ---------------------------------------------------------------------------------------------
+describe('API-IT-13: xác thực email và quên/đặt lại mật khẩu (Issue #312)', () => {
+  const emailOf = (label: string) => `it-${RUN_ID}-e13-${label}@${TEST_EMAIL_DOMAIN}`;
+  const NEW_PASSWORD = 'MatKhauMoi2027';
+
+  function emailApp() {
+    const sent: MailMessage[] = [];
+    const auth = new AuthService(undefined, undefined, {
+      bcryptCost: 4,
+      frontendUrl: 'https://studysync.test',
+      mailSender: {
+        enabled: true,
+        send: async (message: MailMessage) => {
+          sent.push(message);
+        },
+      },
+    });
+    const loose = { windowMs: 60_000, max: 1000 };
+    const app = createApp({
+      auth,
+      authRateLimit: { login: loose, register: loose, email: loose, token: loose },
+    });
+    const lastToken = async (path: string) => {
+      await auth.flushPendingMail();
+      const match = sent.at(-1)?.text.match(new RegExp(`${path}\\?token=([A-Za-z0-9_-]{43})`));
+      expect(match, `thiếu liên kết ${path}`).toBeTruthy();
+      return match![1]!;
+    };
+    return { app, auth, sent, lastToken };
+  }
+
+  async function tokensOf(email: string) {
+    const res = await getTestPool().query<{
+      id: string;
+      token_hash: string;
+      type: string;
+      expires_at: Date;
+      used_at: Date | null;
+      created_at: Date;
+    }>(
+      `SELECT t.id, t.token_hash, t.type, t.expires_at, t.used_at, t.created_at
+         FROM auth_tokens t JOIN users u ON u.id = t.user_id
+        WHERE u.email = $1 ORDER BY t.created_at, t.id`,
+      [email],
+    );
+    return res.rows;
+  }
+
+  async function userOf(email: string) {
+    const res = await getTestPool().query<{
+      email_verified_at: Date | null;
+      token_version: number;
+    }>('SELECT email_verified_at, token_version FROM users WHERE email = $1', [email]);
+    return res.rows[0];
+  }
+
+  /** Lùi created_at để bỏ qua giãn cách 60 giây giữa hai email cùng loại. */
+  async function backdateTokens(email: string) {
+    await getTestPool().query(
+      `UPDATE auth_tokens SET created_at = created_at - interval '2 minutes'
+        WHERE user_id = (SELECT id FROM users WHERE email = $1)`,
+      [email],
+    );
+  }
+
+  it('cờ EMAIL_AUTH_ENABLED mặc định tắt: forgot-password trả 503, đăng ký vẫn 201', async () => {
+    expectError(
+      await as().post('/api/auth/forgot-password', { email: emailOf('tat') }),
+      503,
+      'FEATURE_DISABLED',
+    );
+    const reg = await as().post('/api/auth/register', {
+      displayName: 'Cờ Tắt',
+      email: emailOf('tat'),
+      password: TEST_PASSWORD,
+    });
+    expectStatus(reg, 201);
+    expect(reg.body.data.verificationEmailQueued).toBe(false);
+    expect(await tokensOf(emailOf('tat'))).toHaveLength(0);
+  });
+
+  it('đăng ký gửi liên kết xác thực, verify-email ghi email_verified_at và used_at, dùng lại bị chặn', async () => {
+    const { app, lastToken } = emailApp();
+    const email = emailOf('xacthuc');
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .send({ displayName: 'Xác Thực', email, password: TEST_PASSWORD });
+    expectStatus(reg, 201);
+    expect(reg.body.data.user.emailVerified).toBe(false);
+    const token = await lastToken('/verify-email');
+
+    const [row] = await tokensOf(email);
+    expect(row?.type).toBe('verify_email');
+    expect(row?.token_hash).toBe(createHash('sha256').update(token).digest('hex'));
+    const ttl = row!.expires_at.getTime() - row!.created_at.getTime();
+    expect(ttl).toBe(24 * 3_600_000);
+
+    const ok = await request(app).post('/api/auth/verify-email').send({ token });
+    expectStatus(ok, 200);
+    expect(ok.body.data.user.emailVerified).toBe(true);
+    expect((await userOf(email))?.email_verified_at).toBeInstanceOf(Date);
+    expect((await tokensOf(email))[0]?.used_at).toBeInstanceOf(Date);
+
+    expectError(
+      await request(app).post('/api/auth/verify-email').send({ token }),
+      400,
+      'AUTH_TOKEN_USED',
+    );
+  });
+
+  it('quên mật khẩu: phản hồi trung tính, đặt lại thu hồi JWT cũ, liên kết dùng 1 lần, hết hạn bị chặn', async () => {
+    const { app, lastToken } = emailApp();
+    const email = emailOf('quenmk');
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .send({ displayName: 'Quên Mật Khẩu', email, password: TEST_PASSWORD });
+    expectStatus(reg, 201);
+    const oldJwt = reg.body.data.token as string;
+    await backdateTokens(email);
+
+    const known = await request(app).post('/api/auth/forgot-password').send({ email });
+    const unknown = await request(app)
+      .post('/api/auth/forgot-password')
+      .send({ email: emailOf('khongco') });
+    expectStatus(known, 200);
+    expect(known.body).toEqual(unknown.body);
+    const token = await lastToken('/reset-password');
+    const before = await userOf(email);
+
+    const done = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token, newPassword: NEW_PASSWORD });
+    expectStatus(done, 200);
+    const after = await userOf(email);
+    expect(after?.token_version).toBe((before?.token_version ?? 0) + 1);
+    expect(after?.email_verified_at).toBeInstanceOf(Date);
+    expectStatus(
+      await request(app).get('/api/users/me').set('Authorization', `Bearer ${oldJwt}`),
+      401,
+    );
+    expectStatus(
+      await request(app).post('/api/auth/login').send({ email, password: TEST_PASSWORD }),
+      401,
+    );
+    expectStatus(
+      await request(app).post('/api/auth/login').send({ email, password: NEW_PASSWORD }),
+      200,
+    );
+    expectError(
+      await request(app)
+        .post('/api/auth/reset-password')
+        .send({ token, newPassword: 'MatKhauKhac2028' }),
+      400,
+      'AUTH_TOKEN_USED',
+    );
+
+    // Liên kết hết hạn (lùi expires_at về quá khứ trên CSDL thật).
+    await backdateTokens(email);
+    expectStatus(await request(app).post('/api/auth/forgot-password').send({ email }), 200);
+    const expiring = await lastToken('/reset-password');
+    await getTestPool().query(
+      `UPDATE auth_tokens SET expires_at = clock_timestamp() - interval '1 second'
+        WHERE token_hash = $1`,
+      [createHash('sha256').update(expiring).digest('hex')],
+    );
+    expectError(
+      await request(app)
+        .post('/api/auth/reset-password')
+        .send({ token: expiring, newPassword: 'MatKhauKhac2028' }),
+      400,
+      'AUTH_TOKEN_EXPIRED',
+    );
+  });
+
+  it('5 yêu cầu đặt lại đồng thời cùng một liên kết: đúng 1 yêu cầu thành công', async () => {
+    const { app, lastToken } = emailApp();
+    const email = emailOf('dongthoi');
+    expectStatus(
+      await request(app)
+        .post('/api/auth/register')
+        .send({ displayName: 'Đồng Thời', email, password: TEST_PASSWORD }),
+      201,
+    );
+    await backdateTokens(email);
+    expectStatus(await request(app).post('/api/auth/forgot-password').send({ email }), 200);
+    const token = await lastToken('/reset-password');
+    const before = await userOf(email);
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        request(app)
+          .post('/api/auth/reset-password')
+          .send({ token, newPassword: `MatKhauSo${i}2027` }),
+      ),
+    );
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 400, 400, 400, 400]);
+    for (const res of results.filter((r) => r.status === 400)) {
+      expect(res.body.error.code).toBe('AUTH_TOKEN_USED');
+    }
+    expect((await userOf(email))?.token_version).toBe((before?.token_version ?? 0) + 1);
   });
 });
