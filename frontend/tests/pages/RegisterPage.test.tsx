@@ -87,4 +87,46 @@ describe('RegisterPage (BR-08 Unicode code point validation)', () => {
     expect(await screen.findByText('Họ và tên tối đa 100 ký tự')).toBeInTheDocument();
     expect(registerMock).not.toHaveBeenCalled();
   });
+
+  it('đồng bộ placeholder email, có nút Google, nút Hiện mật khẩu và màn hình kiểm tra hộp thư', async () => {
+    const registerMock = vi.fn().mockResolvedValue({
+      token: 'tok',
+      expiresAt: '2027-01-01T00:00:00.000Z',
+      verificationEmailQueued: true,
+      user: {
+        id: 'u1',
+        email: 'an@student.edu.vn',
+        displayName: 'Nguyễn Văn An',
+        hasPassword: true,
+        emailVerified: false,
+      },
+    });
+    renderRegisterPage(registerMock);
+
+    expect(screen.getByPlaceholderText('ten@student.edu.vn')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Đăng ký bằng tài khoản Google' }),
+    ).toBeInTheDocument();
+
+    const toggles = screen.getAllByRole('button', { name: 'Hiện mật khẩu' });
+    expect(toggles).toHaveLength(2);
+    const pwdInput = screen.getByLabelText(/^Mật khẩu/i) as HTMLInputElement;
+    expect(pwdInput.type).toBe('password');
+    fireEvent.click(toggles[0]!);
+    expect(pwdInput.type).toBe('text');
+
+    fireEvent.change(screen.getByLabelText(/Họ và tên/i), { target: { value: 'Nguyễn Văn An' } });
+    fireEvent.change(screen.getByLabelText(/Địa chỉ email/i), {
+      target: { value: 'an@student.edu.vn' },
+    });
+    fireEvent.change(pwdInput, { target: { value: 'MatKhau123' } });
+    fireEvent.change(screen.getByLabelText(/Xác nhận mật khẩu/i), {
+      target: { value: 'MatKhau123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Kiểm tra hộp thư để xác thực email',
+    );
+  });
 });

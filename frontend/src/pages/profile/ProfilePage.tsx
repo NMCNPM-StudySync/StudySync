@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, InputField, PageHeading, UserAvatar } from '../../components/ui';
 import { useAuth } from '../../contexts/useAuth';
-import { ApiError, groupService, userService } from '../../services';
+import { ApiError, authService, groupService, userService } from '../../services';
 import type { User } from '../../types/auth';
 import type { GroupSummary } from '../../types/group';
+import { getAuthErrorMessage } from '../../utils/auth-error-message';
 import { DISPLAY_NAME_MAX_LENGTH, validateName } from '../../utils/name-validation';
 import {
   isValidHttpUrl,
@@ -15,7 +16,7 @@ import {
 import { toVietnamDateString } from '../../utils/vietnam-time';
 
 export function ProfilePage() {
-  const { user: authUser, updateUser, logout } = useAuth();
+  const { user: authUser, updateUser, applyAuthSession, logout } = useAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<User | null>(authUser);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -43,6 +44,18 @@ export function ProfilePage() {
 
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+
+  const [setPwdNew, setSetPwdNew] = useState('');
+  const [setPwdConfirm, setSetPwdConfirm] = useState('');
+  const [setPwdNewError, setSetPwdNewError] = useState<string | undefined>();
+  const [setPwdConfirmError, setSetPwdConfirmError] = useState<string | undefined>();
+  const [setPwdError, setSetPwdError] = useState<string | null>(null);
+  const [setPwdSuccess, setSetPwdSuccess] = useState<string | null>(null);
+  const [settingPassword, setSettingPassword] = useState(false);
+
+  const [resendingVerify, setResendingVerify] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const nameTouched = useRef(false);
   const phoneTouched = useRef(false);
@@ -209,6 +222,75 @@ export function ProfilePage() {
     }
   };
 
+  const handleSetPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSetPwdError(null);
+    setSetPwdSuccess(null);
+    setSetPwdNewError(undefined);
+    setSetPwdConfirmError(undefined);
+
+    let hasError = false;
+    if (!isValidPassword(setPwdNew)) {
+      setSetPwdNewError('Mật khẩu mới từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số');
+      hasError = true;
+    }
+    if (setPwdConfirm !== setPwdNew) {
+      setSetPwdConfirmError('Mật khẩu xác nhận không khớp');
+      hasError = true;
+    }
+    if (hasError) {
+      return;
+    }
+
+    setSettingPassword(true);
+    try {
+      const res = await authService.setPassword({ newPassword: setPwdNew });
+      if (applyAuthSession) {
+        applyAuthSession(res);
+      } else {
+        updateUser(res.user);
+      }
+      setProfile(res.user);
+      setSetPwdNew('');
+      setSetPwdConfirm('');
+      setSetPwdSuccess(
+        res.message ||
+          'Thiết lập mật khẩu thành công. Từ nay bạn có thể đăng nhập bằng email và mật khẩu.',
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.details && err.details.length > 0) {
+        const pwdDetail = err.details.find((d) => d.field === 'newPassword');
+        if (pwdDetail) {
+          setSetPwdNewError(pwdDetail.issue);
+          return;
+        }
+      }
+      setSetPwdError(getAuthErrorMessage(err, 'Không thể thiết lập mật khẩu. Vui lòng thử lại.'));
+    } finally {
+      setSettingPassword(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!profile?.email) return;
+    setResendingVerify(true);
+    setVerifyNotice(null);
+    setVerifyError(null);
+    try {
+      const res = await authService.resendVerification(profile.email);
+      setVerifyNotice(
+        res.message ||
+          'Nếu email đã đăng ký và chưa được xác thực, liên kết xác thực mới đã được gửi tới hộp thư. Vui lòng kiểm tra cả thư mục Spam.',
+      );
+    } catch (err) {
+      setVerifyError(
+        getAuthErrorMessage(err, 'Không thể gửi lại email xác thực. Vui lòng thử lại sau.'),
+      );
+    } finally {
+      setResendingVerify(false);
+    }
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/login', { replace: true });
@@ -262,7 +344,13 @@ export function ProfilePage() {
               className="h-14 w-14 shrink-0 rounded-full text-lg"
             />
             <div className="min-w-0">
-              <p className="truncate font-heading text-lg font-semibold">{profile?.displayName}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate font-heading text-lg font-semibold">
+                  {profile?.displayName}
+                </p>
+                {profile?.emailVerified === true && <Badge variant="success">Đã xác minh</Badge>}
+                {profile?.emailVerified === false && <Badge variant="warning">Chưa xác minh</Badge>}
+              </div>
               <p className="truncate text-sm text-brand-muted">{profile?.email}</p>
               {profile?.phone && (
                 <p className="truncate text-xs text-brand-muted">{profile.phone}</p>
@@ -300,13 +388,41 @@ export function ProfilePage() {
                 setSaved(false);
               }}
             />
-            <InputField
-              id="profile-email"
-              label="Email"
-              value={profile?.email ?? ''}
-              readOnly
-              disabled
-            />
+            <div className="flex flex-col gap-2">
+              <InputField
+                id="profile-email"
+                label="Email"
+                value={profile?.email ?? ''}
+                readOnly
+                disabled
+              />
+              {profile?.emailVerified === false && (
+                <div className="space-y-2 rounded-xl border border-brand-warningText/25 bg-brand-warning/40 p-3 text-xs text-brand-warningText">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">Email của bạn chưa được xác thực.</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      isLoading={resendingVerify}
+                      onClick={handleResendVerification}
+                    >
+                      Gửi lại email xác thực
+                    </Button>
+                  </div>
+                  {verifyNotice && (
+                    <p role="status" className="font-medium text-brand-mintText">
+                      {verifyNotice}
+                    </p>
+                  )}
+                  {verifyError && (
+                    <p role="alert" className="font-medium text-brand-alertText">
+                      {verifyError}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
             <InputField
               id="profile-phone"
               label="Số điện thoại"
@@ -349,74 +465,146 @@ export function ProfilePage() {
         </Card>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <Card header="Đổi mật khẩu">
-            <form onSubmit={handleChangePasswordSubmit} noValidate className="flex flex-col gap-3">
-              {passwordError && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-brand-alertText/30 bg-brand-alert/15 p-3 text-xs text-brand-alertText"
-                >
-                  {passwordError}
-                </div>
-              )}
+          {setPwdSuccess && (
+            <div
+              role="status"
+              className="rounded-2xl border border-brand-mintText/30 bg-brand-mint/40 px-4 py-3 text-sm font-medium text-brand-mintText"
+            >
+              {setPwdSuccess}
+            </div>
+          )}
 
-              <InputField
-                id="profile-current-password"
-                label="Mật khẩu hiện tại"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={currentPassword}
-                error={currentPasswordError}
-                disabled={changingPassword}
-                onChange={(e) => {
-                  setCurrentPassword(e.target.value);
-                  setCurrentPasswordError(undefined);
-                  setPasswordError(null);
-                }}
-              />
-              <InputField
-                id="profile-new-password"
-                label="Mật khẩu mới"
-                type="password"
-                autoComplete="new-password"
-                required
-                placeholder="Tối thiểu 8 ký tự gồm chữ và số"
-                value={newPassword}
-                error={newPasswordError}
-                disabled={changingPassword}
-                onChange={(e) => {
-                  setNewPassword(e.target.value);
-                  setNewPasswordError(undefined);
-                  setPasswordError(null);
-                }}
-              />
-              <InputField
-                id="profile-confirm-password"
-                label="Xác nhận mật khẩu mới"
-                type="password"
-                autoComplete="new-password"
-                required
-                placeholder="Nhập lại mật khẩu mới"
-                value={confirmNewPassword}
-                error={confirmPasswordError}
-                disabled={changingPassword}
-                onChange={(e) => {
-                  setConfirmNewPassword(e.target.value);
-                  setConfirmPasswordError(undefined);
-                  setPasswordError(null);
-                }}
-              />
-              <p className="text-xs text-brand-muted">
-                Sau khi đổi mật khẩu, mọi phiên đăng nhập cũ sẽ bị thu hồi và bạn cần đăng nhập lại.
-              </p>
-              <div>
-                <Button type="submit" variant="primary" isLoading={changingPassword}>
-                  Đổi mật khẩu
-                </Button>
-              </div>
-            </form>
-          </Card>
+          {profile?.hasPassword === false ? (
+            <Card header="Thiết lập mật khẩu">
+              <form onSubmit={handleSetPasswordSubmit} noValidate className="flex flex-col gap-3">
+                <p className="text-xs leading-relaxed text-brand-slate">
+                  Tài khoản của bạn được tạo bằng Google và chưa có mật khẩu. Hãy thiết lập mật khẩu
+                  để có thể đăng nhập song song bằng email và mật khẩu.
+                </p>
+
+                {setPwdError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-brand-alertText/30 bg-brand-alert/15 p-3 text-xs text-brand-alertText"
+                  >
+                    {setPwdError}
+                  </div>
+                )}
+
+                <InputField
+                  id="profile-set-new-password"
+                  label="Mật khẩu mới"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  placeholder="Tối thiểu 8 ký tự gồm chữ và số"
+                  value={setPwdNew}
+                  error={setPwdNewError}
+                  disabled={settingPassword}
+                  onChange={(e) => {
+                    setSetPwdNew(e.target.value);
+                    setSetPwdNewError(undefined);
+                    setSetPwdError(null);
+                  }}
+                />
+                <InputField
+                  id="profile-set-confirm-password"
+                  label="Xác nhận mật khẩu mới"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  placeholder="Nhập lại mật khẩu mới"
+                  value={setPwdConfirm}
+                  error={setPwdConfirmError}
+                  disabled={settingPassword}
+                  onChange={(e) => {
+                    setSetPwdConfirm(e.target.value);
+                    setSetPwdConfirmError(undefined);
+                    setSetPwdError(null);
+                  }}
+                />
+                <div>
+                  <Button type="submit" variant="primary" isLoading={settingPassword}>
+                    Thiết lập mật khẩu
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          ) : (
+            <Card header="Đổi mật khẩu">
+              <form
+                onSubmit={handleChangePasswordSubmit}
+                noValidate
+                className="flex flex-col gap-3"
+              >
+                {passwordError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-brand-alertText/30 bg-brand-alert/15 p-3 text-xs text-brand-alertText"
+                  >
+                    {passwordError}
+                  </div>
+                )}
+
+                <InputField
+                  id="profile-current-password"
+                  label="Mật khẩu hiện tại"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={currentPassword}
+                  error={currentPasswordError}
+                  disabled={changingPassword}
+                  onChange={(e) => {
+                    setCurrentPassword(e.target.value);
+                    setCurrentPasswordError(undefined);
+                    setPasswordError(null);
+                  }}
+                />
+                <InputField
+                  id="profile-new-password"
+                  label="Mật khẩu mới"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  placeholder="Tối thiểu 8 ký tự gồm chữ và số"
+                  value={newPassword}
+                  error={newPasswordError}
+                  disabled={changingPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    setNewPasswordError(undefined);
+                    setPasswordError(null);
+                  }}
+                />
+                <InputField
+                  id="profile-confirm-password"
+                  label="Xác nhận mật khẩu mới"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  placeholder="Nhập lại mật khẩu mới"
+                  value={confirmNewPassword}
+                  error={confirmPasswordError}
+                  disabled={changingPassword}
+                  onChange={(e) => {
+                    setConfirmNewPassword(e.target.value);
+                    setConfirmPasswordError(undefined);
+                    setPasswordError(null);
+                  }}
+                />
+                <p className="text-xs text-brand-muted">
+                  Sau khi đổi mật khẩu, mọi phiên đăng nhập cũ sẽ bị thu hồi và bạn cần đăng nhập
+                  lại.
+                </p>
+                <div>
+                  <Button type="submit" variant="primary" isLoading={changingPassword}>
+                    Đổi mật khẩu
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
 
           <Card
             header={

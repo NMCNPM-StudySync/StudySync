@@ -9,6 +9,7 @@ import { AuthProvider } from '../../src/contexts/AuthContext';
 import { LoginPage } from '../../src/pages/auth/LoginPage';
 import { ProfilePage } from '../../src/pages/profile/ProfilePage';
 import { ApiError } from '../../src/services/apiClient';
+import { authService } from '../../src/services/authService';
 import { groupService } from '../../src/services/groupService';
 import { tokenStorage } from '../../src/services/tokenStorage';
 import { userService } from '../../src/services/userService';
@@ -54,6 +55,13 @@ vi.mock('../../src/services/userService', () => ({
   },
 }));
 
+vi.mock('../../src/services/authService', () => ({
+  authService: {
+    setPassword: vi.fn(),
+    resendVerification: vi.fn(),
+  },
+}));
+
 vi.mock('../../src/services/groupService', async () => {
   const actual = await vi.importActual<typeof import('../../src/services/groupService')>(
     '../../src/services/groupService',
@@ -62,6 +70,7 @@ vi.mock('../../src/services/groupService', async () => {
 });
 
 const users = vi.mocked(userService);
+const authSvc = vi.mocked(authService);
 const groups = vi.mocked(groupService);
 
 const me = {
@@ -394,5 +403,50 @@ describe('ProfilePage', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeInTheDocument();
     expect(tokenStorage.getRawToken()).toBeNull();
+  });
+
+  it('hiển thị trạng thái chưa xác minh email kèm nút gửi lại email xác thực', async () => {
+    users.getMe.mockResolvedValue({ ...me, emailVerified: false, hasPassword: true });
+    authSvc.resendVerification.mockResolvedValue({
+      message: 'Liên kết xác thực mới đã được gửi tới hộp thư.',
+    });
+
+    renderPage();
+    expect(await screen.findByText('Chưa xác minh')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi lại email xác thực' }));
+
+    await waitFor(() => {
+      expect(authSvc.resendVerification).toHaveBeenCalledWith('an@example.com');
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Liên kết xác thực mới đã được gửi tới hộp thư.',
+    );
+  });
+
+  it('hiển thị form Thiết lập mật khẩu (không bắt mật khẩu cũ) khi tài khoản Google hasPassword=false', async () => {
+    users.getMe.mockResolvedValue({ ...me, emailVerified: true, hasPassword: false });
+    authSvc.setPassword.mockResolvedValue({
+      token: 'new-jwt-token',
+      expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      message: 'Đặt mật khẩu thành công.',
+      user: { ...me, emailVerified: true, hasPassword: true },
+    });
+
+    renderPage();
+    expect(await screen.findByText('Đã xác minh')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Mật khẩu hiện tại/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/^Mật khẩu mới/), {
+      target: { value: 'MatkhauMoi2027' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Xác nhận mật khẩu mới/), {
+      target: { value: 'MatkhauMoi2027' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Thiết lập mật khẩu' }));
+
+    await waitFor(() => {
+      expect(authSvc.setPassword).toHaveBeenCalledWith({ newPassword: 'MatkhauMoi2027' });
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Đặt mật khẩu thành công.');
   });
 });

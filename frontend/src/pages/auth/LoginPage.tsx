@@ -1,12 +1,14 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { GoogleSignInButton, PasswordVisibilityToggle } from '../../components/auth';
 import { Button } from '../../components/ui';
 import { useAuth } from '../../contexts';
 import { ApiError } from '../../services/apiClient';
+import { getAuthErrorMessage } from '../../utils/auth-error-message';
 import { AuthSplitLayout } from './AuthSplitLayout';
 
 export function LoginPage() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, loginWithGoogle, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -14,7 +16,9 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [googleNotice, setGoogleNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
 
@@ -30,9 +34,38 @@ export function LoginPage() {
     }
   }, [isAuthenticated, navigate, returnTo]);
 
+  const busy = isLoading || isGoogleLoading;
+
+  const handleGoogleCredential = async (idToken: string) => {
+    setGeneralError(null);
+    setErrorCode(null);
+    setGoogleNotice(null);
+    setFieldErrors({});
+
+    if (!loginWithGoogle) {
+      setGoogleNotice(
+        'Đăng nhập bằng Google hiện chưa sẵn sàng trên trình duyệt này. Vui lòng đăng nhập bằng email và mật khẩu.',
+      );
+      return;
+    }
+
+    setIsGoogleLoading(true);
+    try {
+      await loginWithGoogle(idToken);
+    } catch (err: unknown) {
+      setErrorCode(err instanceof ApiError ? err.code : null);
+      setGeneralError(
+        getAuthErrorMessage(err, 'Không thể đăng nhập bằng Google. Vui lòng thử lại sau.'),
+      );
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setGeneralError(null);
+    setErrorCode(null);
     setGoogleNotice(null);
     setFieldErrors({});
 
@@ -51,6 +84,7 @@ export function LoginPage() {
       await login({ email: normalizedEmail, password });
     } catch (err: unknown) {
       if (err instanceof ApiError) {
+        setErrorCode(err.code);
         if (err.details && err.details.length > 0) {
           const newErrors: { email?: string; password?: string } = {};
           for (const item of err.details) {
@@ -59,7 +93,7 @@ export function LoginPage() {
           }
           setFieldErrors(newErrors);
         }
-        setGeneralError(err.message || 'Đăng nhập không thành công');
+        setGeneralError(getAuthErrorMessage(err, 'Đăng nhập không thành công'));
       } else {
         setGeneralError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.');
       }
@@ -70,37 +104,18 @@ export function LoginPage() {
 
   return (
     <AuthSplitLayout activeTab="login">
-      {/* Nút Google theo Figma 02 · Đăng nhập (aria-label tách biệt để không trùng nút submit Đăng nhập) */}
-      <button
-        type="button"
-        aria-label="Tiếp tục với tài khoản Google"
-        onClick={() =>
-          setGoogleNotice(
-            'Đăng nhập bằng Google hiện chưa bật trên máy chủ. Vui lòng đăng nhập bằng Email và mật khẩu.',
-          )
-        }
-        className="flex w-full items-center justify-center gap-3 rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-4 py-2.5 text-sm font-bold text-brand-primary shadow-sm transition-colors hover:bg-brand-surface/40 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
-      >
-        <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            fill="#4285F4"
-            d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"
-          />
-          <path
-            fill="#34A853"
-            d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.11-6.7-4.95H1.3v3.09A12 12 0 0 0 12 24z"
-          />
-          <path
-            fill="#FBBC05"
-            d="M5.3 14.3a7.22 7.22 0 0 1 0-4.6V6.61H1.3a12 12 0 0 0 0 10.78l4-3.09z"
-          />
-          <path
-            fill="#EA4335"
-            d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.61l4 3.09c.94-2.84 3.58-4.95 6.7-4.95z"
-          />
-        </svg>
-        <span>Đăng nhập bằng tài khoản Google</span>
-      </button>
+      <GoogleSignInButton
+        label="Đăng nhập bằng tài khoản Google"
+        ariaLabel="Tiếp tục với tài khoản Google"
+        mode="signin"
+        disabled={busy}
+        onCredential={handleGoogleCredential}
+        onUnavailable={(message) => {
+          setGeneralError(null);
+          setErrorCode(null);
+          setGoogleNotice(message);
+        }}
+      />
 
       <p className="my-4 text-center text-xs text-brand-muted">hoặc đăng nhập bằng Email</p>
 
@@ -135,9 +150,16 @@ export function LoginPage() {
         {generalError && (
           <div
             role="alert"
-            className="rounded-xl border border-brand-alertText/30 bg-brand-alert p-3 text-xs font-medium text-brand-alertText"
+            className="space-y-1.5 rounded-xl border border-brand-alertText/30 bg-brand-alert p-3 text-xs font-medium text-brand-alertText"
           >
-            {generalError}
+            <p>{generalError}</p>
+            {errorCode === 'EMAIL_NOT_VERIFIED_LINK_REQUIRED' && (
+              <p>
+                <Link to="/verify-email" className="font-bold underline hover:opacity-80">
+                  Gửi lại email xác thực
+                </Link>
+              </p>
+            )}
           </div>
         )}
 
@@ -157,7 +179,7 @@ export function LoginPage() {
             placeholder="ten@student.edu.vn"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            disabled={isLoading}
+            disabled={busy}
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
             className={`w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 outline-none transition-colors focus:ring-2 ${
@@ -198,7 +220,7 @@ export function LoginPage() {
               placeholder="Ít nhất 8 ký tự"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              disabled={isLoading}
+              disabled={busy}
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
               className={`w-full rounded-xl border bg-brand-surfaceCard py-2.5 pl-3.5 pr-10 text-sm text-brand-navy placeholder:text-brand-muted/70 outline-none transition-colors focus:ring-2 ${
@@ -207,41 +229,13 @@ export function LoginPage() {
                   : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20'
               }`}
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-brand-muted hover:text-brand-navy cursor-pointer focus:outline-none"
-            >
-              {showPassword ? (
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                  <line x1="1" y1="1" x2="23" y2="23" />
-                </svg>
-              ) : (
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              )}
-            </button>
+            <div className="absolute inset-y-0 right-0 flex items-center px-3">
+              <PasswordVisibilityToggle
+                visible={showPassword}
+                onToggle={() => setShowPassword((prev) => !prev)}
+                disabled={busy}
+              />
+            </div>
           </div>
           {fieldErrors.password && (
             <p id="login-password-error" className="text-xs font-medium text-brand-alertText">
@@ -255,6 +249,7 @@ export function LoginPage() {
           variant="primary"
           fullWidth
           isLoading={isLoading}
+          disabled={isGoogleLoading}
           className="!h-11 !rounded-xl !text-sm !font-bold"
         >
           Đăng nhập
