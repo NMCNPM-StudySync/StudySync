@@ -84,6 +84,23 @@ export function formatVietnamDateTime(isoUtcString: string): string {
 }
 
 /**
+ * Biến thể an toàn của `formatVietnamDateTime`: chấp nhận chuỗi ISO tổng quát và trả về nguyên chuỗi nếu không parse được.
+ */
+export function formatVietnamDateTimeSafe(rawTimestamp: string): string {
+  try {
+    return formatVietnamDateTime(rawTimestamp);
+  } catch {
+    const parsed = new Date(rawTimestamp);
+    if (Number.isNaN(parsed.getTime())) {
+      return rawTimestamp;
+    }
+    const { year, month, day, hour, minute } = getVnParts(parsed);
+    const h = hour === '24' ? '00' : hour;
+    return `${h}:${minute} ${day}/${month}/${year}`;
+  }
+}
+
+/**
  * Định dạng: "DD/MM/YYYY"
  * Dùng hiển thị ngày thuần túy (không có giờ) theo giờ Việt Nam.
  *

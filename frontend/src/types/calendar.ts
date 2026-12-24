@@ -84,6 +84,27 @@ export interface ImportCalendarResultDto {
   message: string;
 }
 
+export type ImportedFileFormat = 'ics' | 'csv';
+/** Backend hiện chỉ lưu bản ghi `'success'` vào `imported_files`; UI vẫn hỗ trợ hiển thị an toàn nếu có `'failed'`. */
+export type ImportedFileStatus = 'success' | 'failed';
+
+export interface ImportHistoryItemDto {
+  id: string;
+  fileName: string;
+  fileFormat: ImportedFileFormat;
+  fileSizeBytes: number;
+  totalEvents: number;
+  remainingEventsCount: number;
+  status: ImportedFileStatus;
+  createdAt: string;
+}
+
+export interface RollbackImportResultDto {
+  importedFileId: string;
+  deletedEventsCount: number;
+  message: string;
+}
+
 export type CalendarCategoryFilter =
   'all' | 'class' | 'exam' | 'task' | 'study' | 'work' | 'meeting' | 'other';
 
