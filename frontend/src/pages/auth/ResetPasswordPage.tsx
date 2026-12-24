@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PasswordVisibilityToggle } from '../../components/auth';
+import { AuthPasswordField, AuthStatusBanner } from '../../components/auth';
 import { Button } from '../../components/ui';
 import { ApiError } from '../../services/apiClient';
 import { authService } from '../../services/authService';
@@ -14,8 +14,6 @@ export function ResetPasswordPage() {
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -68,25 +66,28 @@ export function ResetPasswordPage() {
   if (!token) {
     return (
       <AuthSplitLayout showTabs={false}>
-        <div
-          role="alert"
-          className="space-y-4 rounded-2xl border border-brand-alertText/30 bg-brand-surfaceCard p-5 shadow-sm"
-        >
-          <h1 className="font-heading text-xl font-black text-brand-navy">Liên kết không hợp lệ</h1>
-          <p className="text-sm text-brand-slate">
-            Liên kết đặt lại mật khẩu bị thiếu mã xác nhận hoặc không đúng định dạng. Vui lòng gửi
-            lại yêu cầu quên mật khẩu để nhận liên kết mới.
-          </p>
-          <div className="flex flex-col gap-2">
+        <div className="space-y-4 rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard p-6 shadow-[0_1px_2px_rgba(16,38,76,0.04),0_12px_32px_-12px_rgba(16,38,76,0.1)]">
+          <AuthStatusBanner tone="error">
+            <div>
+              <h1 className="font-heading text-base font-bold text-brand-alertText">
+                Liên kết không hợp lệ
+              </h1>
+              <p className="mt-1 font-normal">
+                Liên kết đặt lại mật khẩu bị thiếu mã xác nhận hoặc không đúng định dạng. Vui lòng
+                gửi lại yêu cầu quên mật khẩu để nhận liên kết mới.
+              </p>
+            </div>
+          </AuthStatusBanner>
+          <div className="flex flex-col gap-2.5">
             <Link
               to="/forgot-password"
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-textInverse hover:bg-brand-hover"
+              className="press-tactile inline-flex h-11 items-center justify-center rounded-xl bg-brand-primary px-4 text-sm font-semibold text-brand-textInverse hover:bg-brand-hover whitespace-nowrap"
             >
               Yêu cầu liên kết mới
             </Link>
             <Link
               to="/login"
-              className="text-center text-xs font-semibold text-brand-navy hover:text-brand-primary"
+              className="text-center text-xs font-semibold text-brand-primary hover:text-brand-hover hover:underline"
             >
               Quay lại đăng nhập
             </Link>
@@ -99,18 +100,32 @@ export function ResetPasswordPage() {
   if (successMessage) {
     return (
       <AuthSplitLayout showTabs={false}>
-        <div
-          role="status"
-          className="space-y-4 rounded-2xl border border-brand-mintText/30 bg-brand-surfaceCard p-5 shadow-sm"
-        >
-          <h1 className="font-heading text-xl font-black text-brand-navy">
-            Đặt lại mật khẩu thành công
-          </h1>
-          <p className="text-sm leading-relaxed text-brand-slate">{successMessage}</p>
+        <div className="space-y-4 rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard p-6 shadow-[0_1px_2px_rgba(16,38,76,0.04),0_12px_32px_-12px_rgba(16,38,76,0.1)]">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-mint text-brand-mintText">
+            <svg
+              className="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </div>
+          <div role="status" className="space-y-1.5">
+            <h1 className="font-heading text-xl font-bold leading-snug tracking-[-0.02em] text-brand-navy">
+              Đặt lại mật khẩu thành công
+            </h1>
+            <p className="text-sm leading-relaxed text-brand-slate">{successMessage}</p>
+          </div>
           <Link
             to="/login"
             state={{ notice: successMessage }}
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-textInverse hover:bg-brand-hover"
+            className="press-tactile inline-flex h-11 w-full items-center justify-center rounded-xl bg-brand-primary px-4 text-sm font-semibold text-brand-textInverse hover:bg-brand-hover whitespace-nowrap"
           >
             Đăng nhập ngay
           </Link>
@@ -121,138 +136,71 @@ export function ResetPasswordPage() {
 
   return (
     <AuthSplitLayout showTabs={false}>
-      <div>
-        <h1 className="font-heading text-2xl font-black tracking-tight text-brand-navy">
-          Đặt lại mật khẩu
-        </h1>
-        <p className="mt-1 font-sans text-xs sm:text-sm text-brand-slate">
-          Tạo mật khẩu mới từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số.
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
-        {generalError && (
-          <div
-            role="alert"
-            className="space-y-1.5 rounded-xl border border-brand-alertText/30 bg-brand-alert p-3 text-xs font-medium text-brand-alertText"
-          >
-            <p>{generalError}</p>
-            <p>
-              <Link to="/forgot-password" className="font-bold underline hover:opacity-80">
-                Yêu cầu liên kết đặt lại mật khẩu mới
-              </Link>
-            </p>
-          </div>
-        )}
-
-        <div className="space-y-1.5">
-          <label
-            htmlFor="reset-new-password"
-            className="text-xs font-semibold text-brand-slate flex items-center"
-          >
-            Mật khẩu mới
-            <span className="text-brand-alertText ml-0.5">*</span>
-          </label>
-          <div className="relative">
-            <input
-              id="reset-new-password"
-              type={showNewPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              required
-              placeholder="Tối thiểu 8 ký tự gồm chữ và số"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              disabled={isLoading}
-              aria-invalid={Boolean(fieldErrors.newPassword)}
-              aria-describedby={fieldErrors.newPassword ? 'reset-new-password-error' : undefined}
-              className={`h-10 w-full rounded-lg border bg-white pl-3.5 pr-10 text-sm text-brand-navy outline-none transition-colors duration-150 placeholder:text-brand-muted/60 ${
-                fieldErrors.newPassword
-                  ? 'border-brand-alertText bg-brand-alert/10 focus:border-brand-alertText focus:ring-1 focus:ring-brand-alertText'
-                  : 'border-brand-borderDefault focus:border-brand-primary focus:ring-1 focus:ring-brand-primary'
-              }`}
-            />
-            <div className="absolute inset-y-0 right-0 flex items-center px-3">
-              <PasswordVisibilityToggle
-                visible={showNewPassword}
-                onToggle={() => setShowNewPassword((prev) => !prev)}
-                disabled={isLoading}
-              />
-            </div>
-          </div>
-          {fieldErrors.newPassword && (
-            <p
-              id="reset-new-password-error"
-              role="alert"
-              className="text-xs font-medium text-brand-alertText"
-            >
-              {fieldErrors.newPassword}
-            </p>
-          )}
+      <div className="rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard p-6 shadow-[0_1px_2px_rgba(16,38,76,0.04),0_12px_32px_-12px_rgba(16,38,76,0.1)]">
+        <div>
+          <h1 className="font-heading text-2xl font-bold leading-[1.2] tracking-[-0.02em] text-brand-navy">
+            Đặt lại mật khẩu
+          </h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-brand-slate [text-wrap:balance]">
+            Tạo mật khẩu mới để khôi phục quyền truy cập tài khoản
+          </p>
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="reset-confirm-password"
-            className="text-xs font-semibold text-brand-slate flex items-center"
-          >
-            Xác nhận mật khẩu mới
-            <span className="text-brand-alertText ml-0.5">*</span>
-          </label>
-          <div className="relative">
-            <input
-              id="reset-confirm-password"
-              type={showConfirmPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              required
-              placeholder="Nhập lại mật khẩu mới"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={isLoading}
-              aria-invalid={Boolean(fieldErrors.confirmPassword)}
-              aria-describedby={
-                fieldErrors.confirmPassword ? 'reset-confirm-password-error' : undefined
-              }
-              className={`h-10 w-full rounded-lg border bg-white pl-3.5 pr-10 text-sm text-brand-navy outline-none transition-colors duration-150 placeholder:text-brand-muted/60 ${
-                fieldErrors.confirmPassword
-                  ? 'border-brand-alertText bg-brand-alert/10 focus:border-brand-alertText focus:ring-1 focus:ring-brand-alertText'
-                  : 'border-brand-borderDefault focus:border-brand-primary focus:ring-1 focus:ring-brand-primary'
-              }`}
-            />
-            <div className="absolute inset-y-0 right-0 flex items-center px-3">
-              <PasswordVisibilityToggle
-                visible={showConfirmPassword}
-                onToggle={() => setShowConfirmPassword((prev) => !prev)}
-                disabled={isLoading}
-              />
-            </div>
-          </div>
-          {fieldErrors.confirmPassword && (
-            <p
-              id="reset-confirm-password-error"
-              role="alert"
-              className="text-xs font-medium text-brand-alertText"
-            >
-              {fieldErrors.confirmPassword}
-            </p>
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+          {generalError && (
+            <AuthStatusBanner tone="error">
+              <p>{generalError}</p>
+              <p>
+                <Link to="/forgot-password" className="font-semibold underline hover:opacity-80">
+                  Yêu cầu liên kết đặt lại mật khẩu mới
+                </Link>
+              </p>
+            </AuthStatusBanner>
           )}
-        </div>
 
-        <Button
-          type="submit"
-          variant="primary"
-          fullWidth
-          isLoading={isLoading}
-          className="!h-11 !rounded-xl !text-sm !font-bold"
-        >
-          Cập nhật mật khẩu
-        </Button>
+          <AuthPasswordField
+            id="reset-new-password"
+            label="Mật khẩu mới"
+            value={newPassword}
+            onChange={setNewPassword}
+            autoComplete="new-password"
+            placeholder="Tối thiểu 8 ký tự gồm chữ và số"
+            disabled={isLoading}
+            error={fieldErrors.newPassword}
+            showRequirements
+          />
 
-        <p className="pt-1 text-center text-xs text-brand-slate">
-          <Link to="/login" className="font-bold text-brand-navy hover:text-brand-primary">
+          <AuthPasswordField
+            id="reset-confirm-password"
+            label="Xác nhận mật khẩu mới"
+            value={confirmPassword}
+            onChange={setConfirmPassword}
+            autoComplete="new-password"
+            placeholder="Nhập lại mật khẩu mới"
+            disabled={isLoading}
+            error={fieldErrors.confirmPassword}
+          />
+
+          <Button
+            type="submit"
+            variant="primary"
+            fullWidth
+            isLoading={isLoading}
+            className="press-tactile !h-11 !rounded-xl !text-sm !font-semibold whitespace-nowrap"
+          >
+            Cập nhật mật khẩu
+          </Button>
+        </form>
+
+        <p className="mt-5 text-center text-xs text-brand-slate">
+          <Link
+            to="/login"
+            className="font-semibold text-brand-primary hover:text-brand-hover hover:underline"
+          >
             Quay lại đăng nhập
           </Link>
         </p>
-      </form>
+      </div>
     </AuthSplitLayout>
   );
 }

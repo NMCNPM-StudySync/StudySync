@@ -15,15 +15,16 @@ export function PasswordVisibilityToggle({
       onClick={onToggle}
       disabled={disabled}
       aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-      className="flex items-center justify-center text-brand-muted hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus:outline-none"
+      aria-pressed={visible}
+      className="press-tactile flex h-10 w-10 items-center justify-center rounded-lg text-brand-muted hover:bg-brand-surface/60 hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/35 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
     >
       {visible ? (
         <svg
-          className="h-4 w-4"
+          className="h-[18px] w-[18px]"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={1.75}
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
@@ -34,11 +35,11 @@ export function PasswordVisibilityToggle({
         </svg>
       ) : (
         <svg
-          className="h-4 w-4"
+          className="h-[18px] w-[18px]"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={1.75}
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"

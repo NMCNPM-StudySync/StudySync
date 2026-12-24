@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { GoogleSignInButton, PasswordVisibilityToggle } from '../../components/auth';
+import { AuthPasswordField, AuthStatusBanner, GoogleSignInButton } from '../../components/auth';
 import { Button } from '../../components/ui';
 import { useAuth } from '../../contexts';
 import { ApiError } from '../../services/apiClient';
@@ -14,7 +14,6 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -104,168 +103,136 @@ export function LoginPage() {
 
   return (
     <AuthSplitLayout activeTab="login">
-      <GoogleSignInButton
-        label="Đăng nhập bằng tài khoản Google"
-        ariaLabel="Tiếp tục với tài khoản Google"
-        mode="signin"
-        disabled={busy}
-        onCredential={handleGoogleCredential}
-        onUnavailable={(message) => {
-          setGeneralError(null);
-          setErrorCode(null);
-          setGoogleNotice(message);
-        }}
-      />
+      <div className="rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,38,76,0.04),0_12px_32px_-12px_rgba(16,38,76,0.1)]">
+        <GoogleSignInButton
+          label="Đăng nhập bằng tài khoản Google"
+          ariaLabel="Tiếp tục với tài khoản Google"
+          mode="signin"
+          disabled={busy}
+          onCredential={handleGoogleCredential}
+          onUnavailable={(message) => {
+            setGeneralError(null);
+            setErrorCode(null);
+            setGoogleNotice(message);
+          }}
+        />
 
-      <p className="my-4 text-center text-xs text-brand-muted">hoặc đăng nhập bằng Email</p>
-
-      <div>
-        <h1 className="font-heading text-2xl font-black tracking-tight text-brand-navy">
-          Đăng nhập
-        </h1>
-        <p className="mt-1 font-sans text-xs sm:text-sm text-brand-slate">
-          Tiếp tục với lịch cá nhân, việc cần làm và nhóm của bạn.
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
-        {noticeMessage && !generalError && (
-          <div
-            role="status"
-            className="rounded-xl border border-brand-mintText/30 bg-brand-mint/40 p-3 text-xs font-medium text-brand-mintText"
-          >
-            {noticeMessage}
-          </div>
-        )}
-
-        {googleNotice && !generalError && (
-          <div
-            role="status"
-            className="rounded-xl border border-brand-borderDefault bg-brand-surfaceCard p-3 text-xs font-medium text-brand-slate"
-          >
-            {googleNotice}
-          </div>
-        )}
-
-        {generalError && (
-          <div
-            role="alert"
-            className="space-y-1.5 rounded-xl border border-brand-alertText/30 bg-brand-alert p-3 text-xs font-medium text-brand-alertText"
-          >
-            <p>{generalError}</p>
-            {errorCode === 'EMAIL_NOT_VERIFIED_LINK_REQUIRED' && (
-              <p>
-                <Link to="/verify-email" className="font-bold underline hover:opacity-80">
-                  Gửi lại email xác thực
-                </Link>
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Trường Email */}
-        <div className="space-y-1.5">
-          <label
-            htmlFor="login-email"
-            className="block text-xs sm:text-sm font-bold text-brand-navy"
-          >
-            Email
-          </label>
-          <input
-            id="login-email"
-            type="email"
-            autoComplete="email"
-            required
-            placeholder="ten@student.edu.vn"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={busy}
-            aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
-            className={`w-full rounded-xl border bg-brand-surfaceCard px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 outline-none transition-colors focus:ring-2 ${
-              fieldErrors.email
-                ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
-                : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20'
-            }`}
-          />
-          {fieldErrors.email && (
-            <p id="login-email-error" className="text-xs font-medium text-brand-alertText">
-              {fieldErrors.email}
-            </p>
-          )}
+        <div className="my-4 flex items-center gap-3" aria-hidden="true">
+          <span className="h-px flex-1 bg-brand-borderDefault/70" />
+          <span className="text-xs text-brand-muted">hoặc dùng Email</span>
+          <span className="h-px flex-1 bg-brand-borderDefault/70" />
         </div>
 
-        {/* Trường Mật khẩu + liên kết Quên mật khẩu? + nút ẩn/hiện */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="login-password"
-              className="block text-xs sm:text-sm font-bold text-brand-navy"
-            >
-              Mật khẩu
+        <div>
+          <h1 className="font-heading text-2xl font-bold leading-[1.2] tracking-[-0.02em] text-brand-navy">
+            Đăng nhập
+          </h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-brand-slate [text-wrap:balance]">
+            Tiếp tục với lịch cá nhân, việc cần làm và nhóm của bạn.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+          {noticeMessage && !generalError && (
+            <AuthStatusBanner tone="success">{noticeMessage}</AuthStatusBanner>
+          )}
+
+          {googleNotice && !generalError && (
+            <AuthStatusBanner tone="info">{googleNotice}</AuthStatusBanner>
+          )}
+
+          {generalError && (
+            <AuthStatusBanner tone="error">
+              <p>{generalError}</p>
+              {errorCode === 'EMAIL_NOT_VERIFIED_LINK_REQUIRED' && (
+                <p>
+                  <Link to="/verify-email" className="font-semibold underline hover:opacity-80">
+                    Gửi lại email xác thực
+                  </Link>
+                </p>
+              )}
+            </AuthStatusBanner>
+          )}
+
+          <div className="space-y-1.5">
+            <label htmlFor="login-email" className="block text-xs font-semibold text-brand-navy">
+              Email
             </label>
-            <Link
-              to="/forgot-password"
-              className="text-xs font-semibold text-brand-navy underline hover:text-brand-primary"
-            >
-              Quên mật khẩu?
-            </Link>
-          </div>
-          <div className="relative">
             <input
-              id="login-password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
+              id="login-email"
+              type="email"
+              autoComplete="email"
               required
-              placeholder="Ít nhất 8 ký tự"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              placeholder="ten@student.edu.vn"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               disabled={busy}
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
-              className={`w-full rounded-xl border bg-brand-surfaceCard py-2.5 pl-3.5 pr-10 text-sm text-brand-navy placeholder:text-brand-muted/70 outline-none transition-colors focus:ring-2 ${
-                fieldErrors.password
-                  ? 'border-brand-alertText focus:border-brand-alertText focus:ring-brand-alertText/20'
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
+              className={`h-11 w-full rounded-xl border bg-brand-surfaceCard px-3.5 text-sm text-brand-navy placeholder:text-brand-muted/80 outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:ring-2 ${
+                fieldErrors.email
+                  ? 'border-brand-alertText bg-brand-alert/10 focus:border-brand-alertText focus:ring-brand-alertText/20'
                   : 'border-brand-borderDefault focus:border-brand-primary focus:ring-brand-primary/20'
               }`}
             />
-            <div className="absolute inset-y-0 right-0 flex items-center px-3">
-              <PasswordVisibilityToggle
-                visible={showPassword}
-                onToggle={() => setShowPassword((prev) => !prev)}
-                disabled={busy}
-              />
-            </div>
+            {fieldErrors.email && (
+              <p
+                id="login-email-error"
+                role="alert"
+                className="text-xs font-medium text-brand-alertText"
+              >
+                {fieldErrors.email}
+              </p>
+            )}
           </div>
-          {fieldErrors.password && (
-            <p id="login-password-error" className="text-xs font-medium text-brand-alertText">
-              {fieldErrors.password}
-            </p>
-          )}
-        </div>
 
-        <Button
-          type="submit"
-          variant="primary"
-          fullWidth
-          isLoading={isLoading}
-          disabled={isGoogleLoading}
-          className="!h-11 !rounded-xl !text-sm !font-bold"
-        >
-          Đăng nhập
-        </Button>
+          <AuthPasswordField
+            id="login-password"
+            label="Mật khẩu"
+            value={password}
+            onChange={setPassword}
+            autoComplete="current-password"
+            placeholder="Ít nhất 8 ký tự"
+            disabled={busy}
+            error={fieldErrors.password}
+            required
+            showRequiredMark={false}
+            labelAction={
+              <Link
+                to="/forgot-password"
+                className="text-xs font-semibold text-brand-primary hover:text-brand-hover hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30 rounded"
+              >
+                Quên mật khẩu?
+              </Link>
+            }
+          />
 
-        <p className="pt-1 text-xs text-brand-slate">
+          <Button
+            type="submit"
+            variant="primary"
+            fullWidth
+            isLoading={isLoading}
+            disabled={isGoogleLoading}
+            className="press-tactile !h-11 !rounded-xl !text-sm !font-semibold whitespace-nowrap"
+          >
+            Đăng nhập
+          </Button>
+        </form>
+
+        <p className="mt-5 text-center text-xs text-brand-slate">
           Chưa có tài khoản?{' '}
-          <Link to="/register" className="font-bold text-brand-navy hover:text-brand-primary">
+          <Link
+            to="/register"
+            className="font-semibold text-brand-primary hover:text-brand-hover hover:underline"
+          >
             Tạo tài khoản
           </Link>
         </p>
+      </div>
 
-        <p className="pt-2 text-xs leading-relaxed text-brand-muted">
-          StudySync không hiển thị tên sự kiện cá nhân của bạn cho thành viên khác trong nhóm.
-        </p>
-      </form>
+      <p className="mt-4 px-1 text-center text-xs leading-relaxed text-brand-muted">
+        StudySync không hiển thị tên sự kiện cá nhân của bạn cho thành viên khác trong nhóm.
+      </p>
     </AuthSplitLayout>
   );
 }

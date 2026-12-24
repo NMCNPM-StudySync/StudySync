@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AuthStatusBanner } from '../../components/auth';
 import { Button, InputField } from '../../components/ui';
 import { useAuth } from '../../contexts';
 import { authService } from '../../services/authService';
@@ -32,8 +33,6 @@ export function VerifyEmailPage() {
     submittedTokenRef.current = token;
 
     let cancelled = false;
-    setStatus('verifying');
-    setMessage(null);
 
     authService
       .verifyEmail(token)
@@ -95,35 +94,58 @@ export function VerifyEmailPage() {
 
   return (
     <AuthSplitLayout showTabs={false}>
-      <div className="space-y-4">
+      <div className="space-y-4 rounded-2xl border border-brand-borderDefault/80 bg-brand-surfaceCard p-6 shadow-[0_1px_2px_rgba(16,38,76,0.04),0_12px_32px_-12px_rgba(16,38,76,0.1)]">
+        <div
+          className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+            status === 'success'
+              ? 'bg-brand-mint text-brand-mintText'
+              : 'bg-brand-surface text-brand-primary'
+          }`}
+        >
+          <svg
+            className="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect width="20" height="16" x="2" y="4" rx="2" />
+            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+          </svg>
+        </div>
+
         <div>
-          <h1 className="font-heading text-2xl font-black tracking-tight text-brand-navy">
+          <h1 className="font-heading text-2xl font-bold leading-[1.2] tracking-[-0.02em] text-brand-navy">
             Xác thực email
           </h1>
-          <p className="mt-1 font-sans text-xs sm:text-sm text-brand-slate">
-            Xác nhận quyền sở hữu hộp thư để bảo vệ tài khoản StudySync của bạn.
+          <p className="mt-1.5 text-sm leading-relaxed text-brand-slate [text-wrap:balance]">
+            Xác nhận quyền sở hữu hộp thư để bảo vệ tài khoản StudySync của bạn
           </p>
         </div>
 
         {status === 'verifying' && (
           <div
             role="status"
+            aria-live="polite"
             aria-busy="true"
-            className="rounded-xl border border-brand-borderDefault bg-brand-surfaceCard p-4 text-sm font-medium text-brand-slate"
+            className="space-y-2 rounded-xl border border-brand-borderDefault bg-brand-bg/60 p-4"
           >
-            Đang xác thực email của bạn...
+            <p className="text-sm font-medium text-brand-slate">Đang xác thực email của bạn...</p>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-brand-surface">
+              <div className="studysync-progress-indeterminate h-full w-1/3 rounded-full bg-brand-primary" />
+            </div>
           </div>
         )}
 
         {status === 'success' && (
-          <div
-            role="status"
-            className="space-y-3 rounded-2xl border border-brand-mintText/30 bg-brand-mint/40 p-4 text-sm font-medium text-brand-mintText"
-          >
-            <p>{message}</p>
+          <div className="space-y-4">
+            <AuthStatusBanner tone="success">{message}</AuthStatusBanner>
             <Link
               to={isAuthenticated ? '/profile' : '/login'}
-              className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-textInverse hover:bg-brand-hover"
+              className="press-tactile inline-flex h-11 w-full items-center justify-center rounded-xl bg-brand-primary px-4 text-sm font-semibold text-brand-textInverse hover:bg-brand-hover whitespace-nowrap"
             >
               {isAuthenticated ? 'Về trang Hồ sơ' : 'Đăng nhập ngay'}
             </Link>
@@ -131,42 +153,18 @@ export function VerifyEmailPage() {
         )}
 
         {status === 'error' && message && (
-          <div
-            role="alert"
-            className="rounded-xl border border-brand-alertText/30 bg-brand-alert p-3 text-xs font-medium leading-relaxed text-brand-alertText"
-          >
-            {message}
-          </div>
+          <AuthStatusBanner tone="error">{message}</AuthStatusBanner>
         )}
 
         {status !== 'success' && (
-          <form
-            onSubmit={handleResend}
-            noValidate
-            className="space-y-3.5 rounded-2xl border border-brand-borderDefault bg-brand-surfaceCard p-4 shadow-sm"
-          >
+          <form onSubmit={handleResend} noValidate className="space-y-3.5 pt-1">
             <p className="text-xs leading-relaxed text-brand-slate">
               Chưa nhận được email hoặc liên kết đã hết hạn? Nhập email tài khoản để nhận liên kết
               xác thực mới.
             </p>
 
-            {resendNotice && (
-              <div
-                role="status"
-                className="rounded-xl border border-brand-mintText/30 bg-brand-mint/40 p-3 text-xs font-medium text-brand-mintText"
-              >
-                {resendNotice}
-              </div>
-            )}
-
-            {resendApiError && (
-              <div
-                role="alert"
-                className="rounded-xl border border-brand-alertText/30 bg-brand-alert p-3 text-xs font-medium text-brand-alertText"
-              >
-                {resendApiError}
-              </div>
-            )}
+            {resendNotice && <AuthStatusBanner tone="success">{resendNotice}</AuthStatusBanner>}
+            {resendApiError && <AuthStatusBanner tone="error">{resendApiError}</AuthStatusBanner>}
 
             <InputField
               id="verify-resend-email"
@@ -182,6 +180,7 @@ export function VerifyEmailPage() {
                 setResendError(undefined);
               }}
               disabled={resending}
+              className="!h-11 !rounded-xl placeholder:text-brand-muted/80"
             />
 
             <Button
@@ -189,7 +188,7 @@ export function VerifyEmailPage() {
               variant="primary"
               fullWidth
               isLoading={resending}
-              className="!h-10 !rounded-xl !text-sm !font-bold"
+              className="press-tactile !h-11 !rounded-xl !text-sm !font-semibold whitespace-nowrap"
             >
               Gửi lại email xác thực
             </Button>
@@ -199,7 +198,7 @@ export function VerifyEmailPage() {
         <p className="pt-1 text-center text-xs text-brand-slate">
           <Link
             to={isAuthenticated ? '/calendar' : '/login'}
-            className="font-bold text-brand-navy hover:text-brand-primary"
+            className="font-semibold text-brand-primary hover:text-brand-hover hover:underline"
           >
             {isAuthenticated ? 'Về Lịch học' : 'Quay lại đăng nhập'}
           </Link>

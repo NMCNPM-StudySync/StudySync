@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AuthPasswordField, AuthStatusBanner } from '../../components/auth';
 import { Badge, Button, Card, InputField, PageHeading, UserAvatar } from '../../components/ui';
 import { useAuth } from '../../contexts/useAuth';
 import { ApiError, authService, groupService, userService } from '../../services';
@@ -397,7 +398,7 @@ export function ProfilePage() {
                 disabled
               />
               {profile?.emailVerified === false && (
-                <div className="space-y-2 rounded-xl border border-brand-warningText/25 bg-brand-warning/40 p-3 text-xs text-brand-warningText">
+                <div className="space-y-2.5 rounded-xl border border-brand-warningText/25 bg-brand-warning/50 p-3 text-xs text-brand-warningText">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">Email của bạn chưa được xác thực.</span>
                     <Button
@@ -406,20 +407,15 @@ export function ProfilePage() {
                       variant="secondary"
                       isLoading={resendingVerify}
                       onClick={handleResendVerification}
+                      className="press-tactile whitespace-nowrap"
                     >
                       Gửi lại email xác thực
                     </Button>
                   </div>
                   {verifyNotice && (
-                    <p role="status" className="font-medium text-brand-mintText">
-                      {verifyNotice}
-                    </p>
+                    <AuthStatusBanner tone="success">{verifyNotice}</AuthStatusBanner>
                   )}
-                  {verifyError && (
-                    <p role="alert" className="font-medium text-brand-alertText">
-                      {verifyError}
-                    </p>
-                  )}
+                  {verifyError && <AuthStatusBanner tone="error">{verifyError}</AuthStatusBanner>}
                 </div>
               )}
             </div>
@@ -465,66 +461,56 @@ export function ProfilePage() {
         </Card>
 
         <div className="flex min-w-0 flex-col gap-6">
-          {setPwdSuccess && (
-            <div
-              role="status"
-              className="rounded-2xl border border-brand-mintText/30 bg-brand-mint/40 px-4 py-3 text-sm font-medium text-brand-mintText"
-            >
-              {setPwdSuccess}
-            </div>
-          )}
+          {setPwdSuccess && <AuthStatusBanner tone="success">{setPwdSuccess}</AuthStatusBanner>}
 
           {profile?.hasPassword === false ? (
             <Card header="Thiết lập mật khẩu">
-              <form onSubmit={handleSetPasswordSubmit} noValidate className="flex flex-col gap-3">
+              <form onSubmit={handleSetPasswordSubmit} noValidate className="flex flex-col gap-3.5">
                 <p className="text-xs leading-relaxed text-brand-slate">
                   Tài khoản của bạn được tạo bằng Google và chưa có mật khẩu. Hãy thiết lập mật khẩu
                   để có thể đăng nhập song song bằng email và mật khẩu.
                 </p>
 
-                {setPwdError && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-brand-alertText/30 bg-brand-alert/15 p-3 text-xs text-brand-alertText"
-                  >
-                    {setPwdError}
-                  </div>
-                )}
+                {setPwdError && <AuthStatusBanner tone="error">{setPwdError}</AuthStatusBanner>}
 
-                <InputField
+                <AuthPasswordField
                   id="profile-set-new-password"
                   label="Mật khẩu mới"
-                  type="password"
                   autoComplete="new-password"
-                  required
                   placeholder="Tối thiểu 8 ký tự gồm chữ và số"
                   value={setPwdNew}
                   error={setPwdNewError}
                   disabled={settingPassword}
-                  onChange={(e) => {
-                    setSetPwdNew(e.target.value);
+                  showRequirements
+                  compact
+                  onChange={(value) => {
+                    setSetPwdNew(value);
                     setSetPwdNewError(undefined);
                     setSetPwdError(null);
                   }}
                 />
-                <InputField
+                <AuthPasswordField
                   id="profile-set-confirm-password"
                   label="Xác nhận mật khẩu mới"
-                  type="password"
                   autoComplete="new-password"
-                  required
                   placeholder="Nhập lại mật khẩu mới"
                   value={setPwdConfirm}
                   error={setPwdConfirmError}
                   disabled={settingPassword}
-                  onChange={(e) => {
-                    setSetPwdConfirm(e.target.value);
+                  compact
+                  onChange={(value) => {
+                    setSetPwdConfirm(value);
                     setSetPwdConfirmError(undefined);
                     setSetPwdError(null);
                   }}
                 />
                 <div>
-                  <Button type="submit" variant="primary" isLoading={settingPassword}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    isLoading={settingPassword}
+                    className="press-tactile whitespace-nowrap"
+                  >
                     Thiết lập mật khẩu
                   </Button>
                 </div>
@@ -535,60 +521,52 @@ export function ProfilePage() {
               <form
                 onSubmit={handleChangePasswordSubmit}
                 noValidate
-                className="flex flex-col gap-3"
+                className="flex flex-col gap-3.5"
               >
-                {passwordError && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-brand-alertText/30 bg-brand-alert/15 p-3 text-xs text-brand-alertText"
-                  >
-                    {passwordError}
-                  </div>
-                )}
+                {passwordError && <AuthStatusBanner tone="error">{passwordError}</AuthStatusBanner>}
 
-                <InputField
+                <AuthPasswordField
                   id="profile-current-password"
                   label="Mật khẩu hiện tại"
-                  type="password"
                   autoComplete="current-password"
-                  required
+                  placeholder="Nhập mật khẩu hiện tại"
                   value={currentPassword}
                   error={currentPasswordError}
                   disabled={changingPassword}
-                  onChange={(e) => {
-                    setCurrentPassword(e.target.value);
+                  compact
+                  onChange={(value) => {
+                    setCurrentPassword(value);
                     setCurrentPasswordError(undefined);
                     setPasswordError(null);
                   }}
                 />
-                <InputField
+                <AuthPasswordField
                   id="profile-new-password"
                   label="Mật khẩu mới"
-                  type="password"
                   autoComplete="new-password"
-                  required
                   placeholder="Tối thiểu 8 ký tự gồm chữ và số"
                   value={newPassword}
                   error={newPasswordError}
                   disabled={changingPassword}
-                  onChange={(e) => {
-                    setNewPassword(e.target.value);
+                  showRequirements
+                  compact
+                  onChange={(value) => {
+                    setNewPassword(value);
                     setNewPasswordError(undefined);
                     setPasswordError(null);
                   }}
                 />
-                <InputField
+                <AuthPasswordField
                   id="profile-confirm-password"
                   label="Xác nhận mật khẩu mới"
-                  type="password"
                   autoComplete="new-password"
-                  required
                   placeholder="Nhập lại mật khẩu mới"
                   value={confirmNewPassword}
                   error={confirmPasswordError}
                   disabled={changingPassword}
-                  onChange={(e) => {
-                    setConfirmNewPassword(e.target.value);
+                  compact
+                  onChange={(value) => {
+                    setConfirmNewPassword(value);
                     setConfirmPasswordError(undefined);
                     setPasswordError(null);
                   }}
@@ -598,7 +576,12 @@ export function ProfilePage() {
                   lại.
                 </p>
                 <div>
-                  <Button type="submit" variant="primary" isLoading={changingPassword}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    isLoading={changingPassword}
+                    className="press-tactile whitespace-nowrap"
+                  >
                     Đổi mật khẩu
                   </Button>
                 </div>

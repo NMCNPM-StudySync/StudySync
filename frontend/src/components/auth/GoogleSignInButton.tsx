@@ -154,7 +154,7 @@ export function GoogleSignInButton({
                 'Không thể tải Google Identity Services. Vui lòng thử lại hoặc đăng nhập bằng email và mật khẩu.',
               )
             }
-            className="flex w-full items-center justify-center gap-3 rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-4 py-2.5 text-sm font-bold text-brand-primary shadow-sm transition-colors hover:bg-brand-surface/40 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+            className="press-tactile flex h-11 w-full items-center justify-center gap-3 rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-4 text-sm font-semibold text-brand-navy shadow-[0_1px_2px_rgba(16,38,76,0.05)] hover:border-brand-slate/40 hover:bg-brand-surface/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
           >
             <GoogleLogo />
             <span>{label}</span>
@@ -174,7 +174,7 @@ export function GoogleSignInButton({
           'Đăng nhập bằng Google hiện chưa được cấu hình trên môi trường này. Vui lòng sử dụng email và mật khẩu.',
         )
       }
-      className="flex w-full items-center justify-center gap-3 rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-4 py-2.5 text-sm font-bold text-brand-primary shadow-sm transition-colors hover:bg-brand-surface/40 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+      className="press-tactile flex h-11 w-full items-center justify-center gap-3 rounded-xl border border-brand-borderDefault bg-brand-surfaceCard px-4 text-sm font-semibold text-brand-navy shadow-[0_1px_2px_rgba(16,38,76,0.05)] hover:border-brand-slate/40 hover:bg-brand-surface/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
     >
       <GoogleLogo />
       <span>{label}</span>
