@@ -1,6 +1,12 @@
 import { pool } from '../../config/db';
 import { BaseRepository, type Queryable } from '../../shared/base-repository';
-import { FixedEvent, type FixedEventKind, type FixedEventSource } from './events.entity';
+import {
+  FixedEvent,
+  type FixedEventKind,
+  type FixedEventSource,
+  type ImportedFileFormat,
+  type ImportedFileStatus,
+} from './events.entity';
 
 const CREATE_MANY_CHUNK_SIZE = 500;
 
@@ -271,6 +277,22 @@ export class FixedEventRepository extends BaseRepository<FixedEvent> {
   }
 
   /**
+   * Xóa toàn bộ sự kiện cố định thuộc một đợt nạp tệp của người dùng và trả danh sách id đã xóa.
+   * Chỉ xóa các bản ghi khớp đồng thời imported_file_id và user_id.
+   */
+  public async deleteByImportedFileId(
+    importedFileId: string,
+    userId: string,
+    db: Queryable,
+  ): Promise<string[]> {
+    const res = await db.query(
+      `DELETE FROM ${this.tableName} WHERE imported_file_id = $1 AND user_id = $2 RETURNING id`,
+      [importedFileId, userId],
+    );
+    return res.rows.map((row) => String((row as Record<string, unknown>).id));
+  }
+
+  /**
    * Phương thức bảo mật phục vụ liên module TV3 và TV4 theo quy định BR-02:
    * Tuyệt đối CHỈ TRUY VẤN và trả về 3 cột: user_id, starts_at, ends_at.
    */
@@ -296,5 +318,97 @@ export class FixedEventRepository extends BaseRepository<FixedEvent> {
       startsAt: new Date(row.starts_at as string | Date),
       endsAt: new Date(row.ends_at as string | Date),
     }));
+  }
+}
+
+export interface ImportedFileHistoryRecord {
+  id: string;
+  fileName: string;
+  fileFormat: ImportedFileFormat;
+  fileSizeBytes: number;
+  totalEvents: number;
+  remainingEventsCount: number;
+  status: ImportedFileStatus;
+  createdAt: Date;
+}
+
+export class ImportedFileRepository {
+  /**
+   * Truy vấn tối đa `limit` đợt nhập tệp gần nhất của người dùng,
+   * kèm số sự kiện hiện còn tồn tại trong bảng fixed_events.
+   */
+  public async findRecentByUserId(
+    userId: string,
+    limit: number,
+    db: Queryable,
+  ): Promise<ImportedFileHistoryRecord[]> {
+    const res = await db.query(
+      `SELECT
+         f.id,
+         f.file_name,
+         f.file_format,
+         f.file_size_bytes,
+         f.total_events,
+         f.status,
+         f.created_at,
+         COUNT(e.id)::int AS remaining_events_count
+       FROM imported_files f
+       LEFT JOIN fixed_events e
+         ON e.imported_file_id = f.id
+         AND e.user_id = f.user_id
+       WHERE f.user_id = $1
+       GROUP BY f.id
+       ORDER BY f.created_at DESC, f.id DESC
+       LIMIT $2`,
+      [userId, limit],
+    );
+
+    return res.rows.map((row) => {
+      const r = row as Record<string, unknown>;
+      return {
+        id: String(r.id),
+        fileName: String(r.file_name),
+        fileFormat: r.file_format as ImportedFileFormat,
+        fileSizeBytes: Number(r.file_size_bytes),
+        totalEvents: Number(r.total_events),
+        remainingEventsCount: Number(r.remaining_events_count ?? 0),
+        status: r.status as ImportedFileStatus,
+        createdAt: new Date(r.created_at as string | Date),
+      };
+    });
+  }
+
+  /**
+   * Tìm và khóa dòng nhật ký tệp nạp theo id và userId trong transaction để chống xung đột khi hoàn tác đồng thời.
+   */
+  public async findByIdAndUserIdForUpdate(
+    id: string,
+    userId: string,
+    db: Queryable,
+  ): Promise<{ id: string; fileName: string } | null> {
+    const res = await db.query(
+      `SELECT id, file_name
+       FROM imported_files
+       WHERE id = $1 AND user_id = $2
+       FOR UPDATE`,
+      [id, userId],
+    );
+    const row = res.rows[0] as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      fileName: String(row.file_name),
+    };
+  }
+
+  /**
+   * Xóa bản ghi nhật ký tệp nạp theo id và userId.
+   */
+  public async deleteByIdAndUserId(id: string, userId: string, db: Queryable): Promise<boolean> {
+    const res = await db.query(`DELETE FROM imported_files WHERE id = $1 AND user_id = $2`, [
+      id,
+      userId,
+    ]);
+    return (res.rowCount ?? 0) > 0;
   }
 }
