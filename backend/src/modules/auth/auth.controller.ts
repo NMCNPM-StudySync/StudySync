@@ -63,6 +63,50 @@ export class AuthController extends BaseController {
     }
   };
 
+  public forgotPassword = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const { email } = bodyOf(req);
+      this.ok(res, await this.service.forgotPassword({ email }));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public resetPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { token, newPassword } = bodyOf(req);
+      this.ok(res, await this.service.resetPassword({ token, newPassword }));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public verifyEmail = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { token } = bodyOf(req);
+      this.ok(res, await this.service.verifyEmail({ token }));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public resendVerification = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const { email } = bodyOf(req);
+      this.ok(res, await this.service.resendVerification({ email }));
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public me = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       this.ok(res, await this.service.getMe(getAuthUserId(req)));

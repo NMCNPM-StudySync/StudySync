@@ -45,7 +45,8 @@ export class UserEntity extends BaseEntity {
 
 /**
  * Dạng người dùng trả ra API: tuyệt đối không chứa passwordHash, tokenVersion hay googleId.
- * `hasPassword` giúp giao diện chọn giữa "Đặt mật khẩu" và "Đổi mật khẩu".
+ * `hasPassword` giúp giao diện chọn giữa "Đặt mật khẩu" và "Đổi mật khẩu";
+ * `emailVerified` giúp giao diện hiện nút "Gửi lại email xác thực".
  */
 export interface PublicUser {
   id: string;
@@ -54,6 +55,8 @@ export interface PublicUser {
   phone: string | null;
   avatarUrl: string | null;
   hasPassword: boolean;
+  /** Email đã được xác thực (qua liên kết email hoặc Google) hay chưa (Issue #312). */
+  emailVerified: boolean;
   createdAt: string;
 }
 
@@ -65,6 +68,7 @@ export function toPublicUser(user: UserEntity): PublicUser {
     phone: user.phone,
     avatarUrl: user.avatarUrl,
     hasPassword: user.hasPassword(),
+    emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
   };
 }

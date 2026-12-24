@@ -141,6 +141,96 @@ export function readGoogleAuthConfig(source: NodeJS.ProcessEnv = process.env): {
   return { enabled, clientId };
 }
 
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+}
+
+export interface EmailAuthConfig {
+  enabled: boolean;
+  /** Origin frontend (không có dấu `/` cuối) để dựng liên kết trong email. */
+  frontendUrl: string;
+  from: string | null;
+  smtp: SmtpConfig | null;
+}
+
+const DEFAULT_FRONTEND_URL = 'http://localhost:5173';
+
+function isPlaceholder(value: string): boolean {
+  return value.includes('<') || value.includes('>');
+}
+
+function readFrontendUrl(raw: string | undefined, required: boolean): string {
+  const value = raw?.trim();
+  if (!value) {
+    if (required) {
+      throw new Error('FRONTEND_URL bắt buộc khi EMAIL_AUTH_ENABLED=true');
+    }
+    return DEFAULT_FRONTEND_URL;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`FRONTEND_URL không hợp lệ: "${value}"`);
+  }
+  if (
+    (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+    parsed.pathname !== '/' ||
+    parsed.search ||
+    parsed.hash ||
+    value.endsWith('/')
+  ) {
+    throw new Error(
+      `FRONTEND_URL không hợp lệ: "${value}". Chỉ ghi một origin http(s), không có đường dẫn và dấu "/" ở cuối`,
+    );
+  }
+  return parsed.origin;
+}
+
+/**
+ * Email giao dịch (Issue #308, #312): xác thực email và quên mật khẩu qua Gmail SMTP.
+ * Tắt cờ thì không đọc `SMTP_*`; bật cờ thì bắt buộc đủ `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `FRONTEND_URL`.
+ */
+export function readEmailAuthConfig(source: NodeJS.ProcessEnv = process.env): EmailAuthConfig {
+  const enabled = readBooleanFlag('EMAIL_AUTH_ENABLED', false, source);
+  const frontendUrl = readFrontendUrl(source.FRONTEND_URL, enabled);
+  if (!enabled) {
+    return { enabled, frontendUrl, from: null, smtp: null };
+  }
+
+  const host = source.SMTP_HOST?.trim() ?? '';
+  const user = source.SMTP_USER?.trim() ?? '';
+  // App Password của Gmail hiển thị có dấu cách; bỏ hết khoảng trắng cho chắc.
+  const pass = (source.SMTP_PASS ?? '').replace(/\s+/g, '');
+  const missing = [
+    ['SMTP_HOST', host],
+    ['SMTP_USER', user],
+    ['SMTP_PASS', pass],
+  ]
+    .filter(([, value]) => !value || isPlaceholder(value))
+    .map(([name]) => name);
+  if (missing.length > 0) {
+    throw new Error(`${missing.join(', ')} bắt buộc khi EMAIL_AUTH_ENABLED=true`);
+  }
+
+  const rawPort = source.SMTP_PORT?.trim() || '465';
+  const port = Number(rawPort);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error(`SMTP_PORT không hợp lệ: "${rawPort}"`);
+  }
+  const secure = readBooleanFlag('SMTP_SECURE', port === 465, source);
+  const from = source.EMAIL_FROM?.trim() || user;
+  if (isPlaceholder(from) && !/^[^<>]*<[^\s<>@]+@[^\s<>@]+>$/.test(from)) {
+    throw new Error(`EMAIL_FROM không hợp lệ: "${from}"`);
+  }
+
+  return { enabled, frontendUrl, from, smtp: { host, port, secure, user, pass } };
+}
+
 export const env = {
   nodeEnv: readNodeEnv(),
   port: readPort(),
@@ -164,6 +254,17 @@ export const env = {
       windowMs: readPositiveInt('AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS', 15 * 60_000),
       max: readPositiveInt('AUTH_RATE_LIMIT_GOOGLE_MAX', 10),
     },
+    /** Dùng chung cho forgot-password và resend-verification (mỗi endpoint một bộ đếm). */
+    email: {
+      windowMs: readPositiveInt('AUTH_RATE_LIMIT_EMAIL_WINDOW_MS', 15 * 60_000),
+      max: readPositiveInt('AUTH_RATE_LIMIT_EMAIL_MAX', 5),
+    },
+    /** Dùng chung cho reset-password và verify-email (mỗi endpoint một bộ đếm). */
+    token: {
+      windowMs: readPositiveInt('AUTH_RATE_LIMIT_TOKEN_WINDOW_MS', 15 * 60_000),
+      max: readPositiveInt('AUTH_RATE_LIMIT_TOKEN_MAX', 10),
+    },
   },
   googleAuth: readGoogleAuthConfig(),
+  emailAuth: readEmailAuthConfig(),
 };

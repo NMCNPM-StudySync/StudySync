@@ -124,6 +124,41 @@ export class UserRepository extends BaseRepository<UserEntity> {
     return row ? this.toEntity(row as Record<string, unknown>) : null;
   }
 
+  /**
+   * Đặt lại mật khẩu qua liên kết email: cập nhật hash, tăng token_version (thu hồi JWT cũ)
+   * và ghi nhận email đã xác thực nếu chưa có (người dùng vừa chứng minh sở hữu hộp thư).
+   */
+  public async resetPassword(
+    id: string,
+    passwordHash: string,
+    verifiedAt: Date,
+    db: Queryable,
+  ): Promise<UserEntity | null> {
+    const res = await db.query(
+      `UPDATE ${this.tableName}
+       SET password_hash = $1, token_version = token_version + 1,
+           email_verified_at = COALESCE(email_verified_at, $2)
+       WHERE id = $3 RETURNING *`,
+      [passwordHash, verifiedAt, id],
+    );
+    const row = res.rows[0];
+    return row ? this.toEntity(row as Record<string, unknown>) : null;
+  }
+
+  /** Ghi nhận email đã xác thực (giữ nguyên thời điểm cũ nếu đã xác thực trước đó). */
+  public async markEmailVerified(
+    id: string,
+    verifiedAt: Date,
+    db: Queryable,
+  ): Promise<UserEntity | null> {
+    const res = await db.query(
+      `UPDATE ${this.tableName} SET email_verified_at = COALESCE(email_verified_at, $1) WHERE id = $2 RETURNING *`,
+      [verifiedAt, id],
+    );
+    const row = res.rows[0];
+    return row ? this.toEntity(row as Record<string, unknown>) : null;
+  }
+
   /** Cập nhật tên hiển thị; trả null nếu không còn tài khoản có id này. */
   public async updateDisplayName(
     id: string,
