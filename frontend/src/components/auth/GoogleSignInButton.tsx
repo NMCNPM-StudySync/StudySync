@@ -58,7 +58,10 @@ function loadGoogleIdentityScript(): Promise<void> {
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Failed to load Google script'));
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Failed to load Google script'));
+    };
     document.head.appendChild(script);
   });
 }

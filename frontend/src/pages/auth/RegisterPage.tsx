@@ -35,10 +35,10 @@ export function RegisterPage() {
   }>({});
 
   useEffect(() => {
-    if (isAuthenticated && !pendingVerificationEmail) {
+    if (isAuthenticated && !isLoading && !pendingVerificationEmail) {
       navigate('/calendar', { replace: true });
     }
-  }, [isAuthenticated, pendingVerificationEmail, navigate]);
+  }, [isAuthenticated, isLoading, pendingVerificationEmail, navigate]);
 
   const busy = isLoading || isGoogleLoading;
 

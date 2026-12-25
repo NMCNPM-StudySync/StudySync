@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from '../../src/contexts/AuthContext';
 import { AuthContext, type AuthContextType } from '../../src/contexts/authContextDef';
 import { RegisterPage } from '../../src/pages/auth/RegisterPage';
 
@@ -27,6 +28,7 @@ function renderRegisterPage(registerMock = vi.fn().mockResolvedValue(undefined))
 
 describe('RegisterPage (BR-08 Unicode code point validation)', () => {
   afterEach(() => {
+    localStorage.clear();
     cleanup();
     vi.restoreAllMocks();
   });
@@ -128,5 +130,54 @@ describe('RegisterPage (BR-08 Unicode code point validation)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Kiểm tra hộp thư để xác thực email',
     );
+  });
+
+  it('với AuthProvider thật: không tự chuyển sang /calendar trước khi hiện màn hình kiểm tra hộp thư', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            token: 'real-jwt',
+            expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+            verificationEmailQueued: true,
+            user: {
+              id: 'u-real',
+              email: 'student@student.edu.vn',
+              displayName: 'Nguyễn Văn An',
+              hasPassword: true,
+              emailVerified: false,
+            },
+          },
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/register']}>
+          <Routes>
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/calendar" element={<div>Trang lịch cá nhân</div>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Họ và tên/i), { target: { value: 'Nguyễn Văn An' } });
+    fireEvent.change(screen.getByLabelText(/Địa chỉ email/i), {
+      target: { value: 'student@student.edu.vn' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Mật khẩu/i), { target: { value: 'MatKhau123' } });
+    fireEvent.change(screen.getByLabelText(/Xác nhận mật khẩu/i), {
+      target: { value: 'MatKhau123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Kiểm tra hộp thư để xác thực email',
+    );
+    expect(screen.queryByText('Trang lịch cá nhân')).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

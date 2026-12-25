@@ -4,61 +4,106 @@ import { AuthStatusBanner } from '../../components/auth';
 import { Button, InputField } from '../../components/ui';
 import { useAuth } from '../../contexts';
 import { authService } from '../../services/authService';
+import type { VerifyEmailResponse } from '../../types/auth';
 import { getAuthErrorMessage } from '../../utils/auth-error-message';
 import { AuthSplitLayout } from './AuthSplitLayout';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Gom các request xác thực đang chạy dở theo token để:
+ * 1) Chống gọi đôi trong React.StrictMode (dev)
+ * 2) Đảm bảo lần mount hiện tại vẫn nhận kết quả Promise thay vì bị hủy vĩnh viễn.
+ */
+const inFlightVerifications = new Map<string, Promise<VerifyEmailResponse>>();
+
+function verifyEmailOnce(token: string): Promise<VerifyEmailResponse> {
+  const existing = inFlightVerifications.get(token);
+  if (existing) {
+    return existing;
+  }
+  const request = authService.verifyEmail(token).finally(() => {
+    inFlightVerifications.delete(token);
+  });
+  inFlightVerifications.set(token, request);
+  return request;
+}
+
+interface VerificationResult {
+  token: string;
+  status: 'success' | 'error';
+  message: string;
+}
 
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token')?.trim() ?? '';
   const { user, isAuthenticated, updateUser } = useAuth();
 
-  const [status, setStatus] = useState<'idle' | 'verifying' | 'success' | 'error'>(
-    token ? 'verifying' : 'idle',
-  );
-  const [message, setMessage] = useState<string | null>(null);
-  const [resendEmail, setResendEmail] = useState(user?.email ?? '');
+  const [result, setResult] = useState<VerificationResult | null>(null);
+  const [resendEmailInput, setResendEmailInput] = useState('');
+  const [resendEmailTouched, setResendEmailTouched] = useState(false);
   const [resendError, setResendError] = useState<string | undefined>();
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [resendApiError, setResendApiError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
 
-  const submittedTokenRef = useRef<string | null>(null);
+  const userRef = useRef(user);
+  const updateUserRef = useRef(updateUser);
 
   useEffect(() => {
-    if (!token || submittedTokenRef.current === token) {
+    userRef.current = user;
+  }, [user]);
+
+  useEffect(() => {
+    updateUserRef.current = updateUser;
+  }, [updateUser]);
+
+  useEffect(() => {
+    if (!token) {
       return;
     }
-    submittedTokenRef.current = token;
 
     let cancelled = false;
 
-    authService
-      .verifyEmail(token)
+    verifyEmailOnce(token)
       .then((res) => {
         if (cancelled) return;
-        setStatus('success');
-        setMessage(res.message || 'Xác thực email thành công.');
-        if (res.user && user && res.user.id === user.id) {
-          updateUser(res.user);
+        setResult({
+          token,
+          status: 'success',
+          message: res.message || 'Xác thực email thành công.',
+        });
+        const currentUser = userRef.current;
+        if (res.user && currentUser && res.user.id === currentUser.id) {
+          updateUserRef.current(res.user);
         }
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setStatus('error');
-        setMessage(
-          getAuthErrorMessage(
+        setResult({
+          token,
+          status: 'error',
+          message: getAuthErrorMessage(
             err,
             'Không thể xác thực email. Liên kết có thể đã hết hạn hoặc đã được sử dụng.',
           ),
-        );
+        });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [token, user, updateUser]);
+  }, [token]);
+
+  const status: 'idle' | 'verifying' | 'success' | 'error' = !token
+    ? 'idle'
+    : result?.token === token
+      ? result.status
+      : 'verifying';
+  const message = result?.token === token ? result.message : null;
+  // Tự điền email khi AuthProvider nạp xong và người dùng chưa chỉnh sửa trường nhập
+  const resendEmail = resendEmailTouched ? resendEmailInput : (user?.email ?? '');
 
   const handleResend = async (e: FormEvent) => {
     e.preventDefault();
@@ -176,7 +221,8 @@ export function VerifyEmailPage() {
               value={resendEmail}
               error={resendError}
               onChange={(e) => {
-                setResendEmail(e.target.value);
+                setResendEmailTouched(true);
+                setResendEmailInput(e.target.value);
                 setResendError(undefined);
               }}
               disabled={resending}
