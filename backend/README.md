@@ -183,9 +183,12 @@ Có thể thay bước 2–3 bằng `npm run migrate:redo` (rollback rồi chạ
 | File | Nội dung |
 | :--- | :--- |
 | `1794574466995_init-tv1-tables.ts` | Hàm `set_updated_at()` và 4 bảng TV1: `users`, `groups`, `group_members`, `invitation_links` |
-| `1795016290231_create-remaining-tables.ts` | 10 bảng còn lại: TV2 (`recurring_rules`, `imported_files`, `fixed_events`, `tasks`), TV3 (`schedule_proposals`, `study_slots`), TV4 (`meeting_proposals`, `meeting_invitations`, `reminders`), TV5 (`kanban_cards`) |
+| `1795016290231_create-remaining-tables.ts` | 10 bảng còn lại của nền M3: TV2 (`recurring_rules`, `imported_files`, `fixed_events`, `tasks`), TV3 (`schedule_proposals`, `study_slots`), TV4 (`meeting_proposals`, `meeting_invitations`, `reminders`), TV5 (`kanban_cards`) |
+| `1796486731791_create-notifications-table.ts` | Bảng thứ 15 (`notifications`, TV4 — thông báo nhắc việc trong ứng dụng, Issue #206) |
+| `1796657286295_add-user-profile-and-token-version.ts` | Mở rộng bảng `users` thêm `phone`, `avatar_url`, `token_version` (TV1 — hồ sơ và thu hồi phiên, Issue #202) |
+| `1797906837646_add-auth-oauth-and-tokens.ts` | Mở rộng `users` (`password_hash` cho phép `NULL`, thêm `google_id` duy nhất và `email_verified_at`) và tạo bảng thứ 16 `auth_tokens` (TV1 — Google OAuth, xác thực email và đặt lại mật khẩu, Issue #309) |
 
-Hai file cùng tạo đủ 14 bảng, 24 khóa ngoại (7 `CASCADE`, 5 `SET NULL`, 12 `RESTRICT`) theo `docs/data-dictionary.md` (Phần 3, Bảng 4.1 và 4.2). Lưu ý khi sửa hoặc thêm migration:
+Năm tệp migration cùng tạo đủ **16 bảng**, **26 khóa ngoại** (8 `CASCADE`, 5 `SET NULL`, 13 `RESTRICT`) theo `docs/data-dictionary.md` (Phần 3, Bảng 4.1 và 4.2). Lưu ý khi sửa hoặc thêm migration:
 
 - Tạo bảng theo chiều khóa ngoại (bảng cha trước), hàm `down` xóa theo chiều ngược lại.
 - Khóa ngoại vòng `schedule_proposals` ↔ `study_slots`: `up` tạo `schedule_proposals` chưa có `missed_slot_id`, tạo `study_slots`, rồi `ALTER TABLE` thêm cột và khóa ngoại. `down` bỏ khóa ngoại `fk_schedule_proposals_missed_slot_id` trước khi xóa hai bảng.

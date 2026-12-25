@@ -1,6 +1,6 @@
 # Từ điển dữ liệu StudySync
 
-Trạng thái: Đã tích hợp 5 module & ERD v1 (Chờ Nhi review #73) · Người soạn: Thư H.A., Thư Q.A. · Người review: Nhi · Ngày cập nhật: 13/11/2026
+Trạng thái: Đã đồng bộ v1.1.0 (16 bảng / 5 migration) · Người soạn: Thư H.A., Thư Q.A. · Người review: Kiên, Nhi · Ngày cập nhật: 25/12/2026
 
 Phần 1 là quy ước thiết kế cơ sở dữ liệu (CSDL), Phần 2 là quyết định chọn công cụ migration và quy trình dùng chung. Từ điển từng bảng theo module đặt từ Phần 3 trở đi, theo khung của Thư Q.A. (việc 1 ở Task Tuần 4) và Template 8, cập nhật cùng Pull Request với migration. Số hiệu "việc" trong tài liệu này là số thứ tự ở tab Task Tuần 4.
 
@@ -200,29 +200,31 @@ Cú pháp cụ thể theo `backend/README.md`. Các bước dưới đây gọi 
 
 ## Phần 3. Từ điển bảng theo module
 
-> Khung tài liệu theo Template 8 và các quy ước đã chốt ở Phần 1. Bản tích hợp đầy đủ 14 bảng CSDL của 5 module.
+> Khung tài liệu theo Template 8 và các quy ước đã chốt ở Phần 1. Bản đồng bộ `v1.1.0` gồm đầy đủ **16 bảng** CSDL của 5 module (14 bảng nền M3, bảng thứ 15 `notifications` bổ sung ở Issue #206 và bảng thứ 16 `auth_tokens` bổ sung ở Issue #309).
 > Thư H.A. sở hữu lược đồ và chốt tên bảng khi vẽ ERD; Thư Q.A. cùng vẽ ERD và viết từ điển.
 
 ### Tổng quan bảng theo module và Ánh xạ Báo cáo M3
 
-Bảng sau tổng hợp 14 bảng CSDL của 5 module, kèm đối chiếu số thứ tự Bảng trong Báo cáo Phân tích thiết kế M3 (mục 2.3). Do thiết kế chi tiết mở rộng từ 10 bảng gợi ý ban đầu lên 14 bảng, các bảng trong M3 mục 2.3 được đánh số liên tục từ Bảng 2.2 đến Bảng 2.15:
+Bảng sau tổng hợp **16 bảng** CSDL của 5 module (tạo qua 5 tệp migration trong `backend/migrations/`), kèm đối chiếu số thứ tự Bảng trong Báo cáo Phân tích thiết kế M3 (mục 2.3):
 
-| Module | Bảng | Thực thể | Ánh xạ M3 (mục 2.3) | Trạng thái |
+| Module | Bảng | Thực thể | Ánh xạ M3 / Phiên bản | Trạng thái |
 | --- | --- | --- | --- | --- |
-| TV1 | `users` | Người dùng | Bảng 2.2 | Đã tích hợp (Chờ review) |
-| TV1 | `groups` | Nhóm | Bảng 2.3 | Đã tích hợp (Chờ review) |
-| TV1 | `group_members` | Thành viên nhóm | Bảng 2.4 | Đã tích hợp (Chờ review) |
-| TV1 | `invitation_links` | Liên kết mời | Bảng 2.5 | Đã tích hợp (Chờ review) |
-| TV2 | `fixed_events` | Sự kiện cố định | Bảng 2.6 | Đã tích hợp (Chờ review) |
-| TV2 | `tasks` | Việc cần làm (dùng chung với TV3) | Bảng 2.7 | Đã tích hợp (Chờ review) |
-| TV2 | `recurring_rules` | Quy tắc lặp sự kiện | Bảng 2.8 | Đã tích hợp (Chờ review) |
-| TV2 | `imported_files` | Lịch sử tệp nạp | Bảng 2.9 | Đã tích hợp (Chờ review) |
-| TV3 | `schedule_proposals` | Lượt đề xuất xếp lịch | Bảng 2.10 | Đã tích hợp (Chờ review) |
-| TV3 | `study_slots` | Khung giờ học đề xuất | Bảng 2.11 | Đã tích hợp (Chờ review) |
-| TV4 | `meeting_proposals` | Đề xuất buổi họp | Bảng 2.12 | Đã tích hợp (Chờ review) |
-| TV4 | `meeting_invitations` | Lời mời | Bảng 2.13 | Đã tích hợp (Chờ review) |
-| TV4 | `reminders` | Nhắc việc | Bảng 2.14 | Đã tích hợp (Chờ review) |
-| TV5 | `kanban_cards` | Thẻ Kanban | Bảng 2.15 | Đã tích hợp (Chờ review) |
+| TV1 | `users` | Người dùng | Bảng 2.2 (mở rộng v1.0.0, v1.1.0) | Đã triển khai |
+| TV1 | `groups` | Nhóm | Bảng 2.3 | Đã triển khai |
+| TV1 | `group_members` | Thành viên nhóm | Bảng 2.4 | Đã triển khai |
+| TV1 | `invitation_links` | Liên kết mời | Bảng 2.5 | Đã triển khai |
+| TV1 | `auth_tokens` | Mã xác thực email & đặt lại mật khẩu | Bổ sung v1.1.0 (Issue #309) | Đã triển khai |
+| TV2 | `fixed_events` | Sự kiện cố định | Bảng 2.6 | Đã triển khai |
+| TV2 | `tasks` | Việc cần làm (dùng chung với TV3) | Bảng 2.7 | Đã triển khai |
+| TV2 | `recurring_rules` | Quy tắc lặp sự kiện | Bảng 2.8 | Đã triển khai |
+| TV2 | `imported_files` | Lịch sử tệp nạp | Bảng 2.9 | Đã triển khai |
+| TV3 | `schedule_proposals` | Lượt đề xuất xếp lịch | Bảng 2.10 | Đã triển khai |
+| TV3 | `study_slots` | Khung giờ học đề xuất | Bảng 2.11 | Đã triển khai |
+| TV4 | `meeting_proposals` | Đề xuất buổi họp | Bảng 2.12 | Đã triển khai |
+| TV4 | `meeting_invitations` | Lời mời | Bảng 2.13 | Đã triển khai |
+| TV4 | `reminders` | Nhắc việc | Bảng 2.14 | Đã triển khai |
+| TV4 | `notifications` | Thông báo nhắc việc trong ứng dụng | Bổ sung v0.3 / v1.0.0 (Issue #206) | Đã triển khai |
+| TV5 | `kanban_cards` | Thẻ Kanban | Bảng 2.15 | Đã triển khai |
 
 ---
 
@@ -233,26 +235,28 @@ Bảng sau tổng hợp 14 bảng CSDL của 5 module, kèm đối chiếu số 
 #### users
 
 Mô tả: Mỗi dòng là một tài khoản StudySync của sinh viên (thực thể: Người dùng).  
-Module: TV1 · Migration tạo bảng: 1794574466995_init-tv1-tables.ts (mở rộng ở 1796657286295_add-user-profile-and-token-version.ts) · Người sở hữu: Thư H.A.  
+Module: TV1 · Migration tạo bảng: `1794574466995_init-tv1-tables.ts` (mở rộng ở `1796657286295_add-user-profile-and-token-version.ts` và `1797906837646_add-auth-oauth-and-tokens.ts`) · Người sở hữu: Thư H.A.  
 
 | Tên cột | Kiểu | Cho phép rỗng | Khóa, ràng buộc | Mặc định | Ý nghĩa |
 | --- | --- | --- | --- | --- | --- |
 | id | uuid | Không | Khóa chính (`pk_users`) | gen_random_uuid() | Mã tài khoản (UUID v4) |
 | email | varchar(254) | Không | Duy nhất (`uq_users_email`); CHECK `ck_users_email_normalized`: `email = lower(btrim(email))` | | Địa chỉ email dùng để đăng nhập; chuẩn hóa chữ thường và cắt khoảng trắng hai đầu |
-| password_hash | text | Không | | | Bản băm mật khẩu bảo mật bằng bcrypt (bcryptjs, cost 10); không bao giờ lưu mật khẩu thô |
+| password_hash | text | Có | | NULL | Bản băm mật khẩu bảo mật bằng bcrypt (bcryptjs, cost 10); không bao giờ lưu mật khẩu thô. Cho phép `NULL` từ `v1.1.0` (Issue #309, #311) với tài khoản tạo bằng Google chưa thiết lập mật khẩu |
 | display_name | varchar(100) | Không | CHECK `ck_users_display_name_not_empty`: `char_length(display_name) >= 1`; CHECK `ck_users_display_name_trimmed`: `display_name = btrim(display_name)` | | Tên hiển thị của sinh viên; lưu chuỗi NFC đã cắt khoảng trắng, dài 1–100 code point (BR-08) |
 | phone | varchar(30) | Có | CHECK `ck_users_phone_trimmed`: `phone IS NULL OR (char_length(phone) >= 1 AND phone = btrim(phone))` | NULL | Số điện thoại liên hệ tùy chọn của sinh viên |
 | avatar_url | text | Có | CHECK `ck_users_avatar_url_trimmed`: `avatar_url IS NULL OR (char_length(avatar_url) >= 1 AND avatar_url = btrim(avatar_url))` | NULL | Đường dẫn ảnh đại diện tùy chọn (`http://` hoặc `https://`) |
-| token_version | integer | Không | CHECK `ck_users_token_version_non_negative`: `token_version >= 0` | 0 | Phiên bản phiên đăng nhập; tăng khi đổi mật khẩu hoặc đăng xuất tất cả thiết bị để vô hiệu hóa các JWT cũ |
+| token_version | integer | Không | CHECK `ck_users_token_version_non_negative`: `token_version >= 0` | 0 | Phiên bản phiên đăng nhập; tăng khi đổi mật khẩu, đặt mật khẩu, đặt lại mật khẩu hoặc đăng xuất tất cả thiết bị để vô hiệu hóa các JWT cũ |
+| google_id | varchar(255) | Có | Duy nhất (`uq_users_google_id`) | NULL | Mã định danh tài khoản Google (`sub` từ Google ID token, bổ sung v1.1.0 – Issue #309, #311); `NULL` với tài khoản chưa liên kết Google. Cho phép nhiều dòng `NULL` theo chuẩn UNIQUE của PostgreSQL |
+| email_verified_at | timestamptz | Có | | NULL | Thời điểm xác thực quyền sở hữu email (UTC, BR-07; bổ sung v1.1.0 – Issue #309, #312). Ghi khi bấm liên kết xác thực email, đặt lại mật khẩu qua email hoặc tạo tài khoản mới bằng Google; `NULL` khi chưa xác thực |
 | created_at | timestamptz | Không | | now() | Thời điểm tạo tài khoản (UTC, BR-07) |
 | updated_at | timestamptz | Không | Trigger `trg_users_set_updated_at` | now() | Thời điểm sửa đổi hồ sơ gần nhất (UTC, BR-07) |
 
-Quyền riêng tư: `email`, `phone`, `password_hash` và `token_version` là dữ liệu riêng tư, không được trả về cho các thành viên khác trong nhóm (BR-02, mục 1.7). `password_hash` và `token_version` tuyệt đối không bao giờ được trả qua API trong bất kỳ trường hợp nào.  
+Quyền riêng tư: `email`, `phone`, `password_hash`, `token_version` và `google_id` là dữ liệu riêng tư, không được trả về cho các thành viên khác trong nhóm (BR-02, mục 1.7). `password_hash`, `token_version` và `google_id` tuyệt đối không bao giờ được trả qua API trong bất kỳ trường hợp nào; API chỉ trả hai cờ dẫn xuất `hasPassword` (`password_hash IS NOT NULL`) và `emailVerified` (`email_verified_at IS NOT NULL`) cho chính chủ tài khoản.  
 Ghi chú: 
-- Backend chuẩn hóa email bằng `lower(btrim(email))` trước khi kiểm tra trùng hoặc lưu vào CSDL. Ràng buộc CHECK `ck_users_email_normalized` đóng vai trò lớp phòng thủ phụ ở CSDL nhằm ngăn chặn việc lách ràng buộc `uq_users_email` qua chữ hoa/chữ thường. Ràng buộc duy nhất `uq_users_email` tự động tạo chỉ mục duy nhất.
+- Backend chuẩn hóa email bằng `lower(btrim(email))` trước khi kiểm tra trùng hoặc lưu vào CSDL. Ràng buộc CHECK `ck_users_email_normalized` đóng vai trò lớp phòng thủ phụ ở CSDL nhằm ngăn chặn việc lách ràng buộc `uq_users_email` qua chữ hoa/chữ thường. Ràng buộc duy nhất `uq_users_email` và `uq_users_google_id` tự động tạo chỉ mục duy nhất.
 - Tên hiển thị `display_name` dài từ 1–100 ký tự sau khi chuẩn hóa NFC và cắt khoảng trắng; không được để rỗng hoặc chỉ chứa khoảng trắng (BR-08).
-- Mật khẩu hợp lệ từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số; backend kiểm tra thêm `Buffer.byteLength(password, 'utf8') <= 72` do giới hạn 72 byte của thuật toán bcrypt (bcryptjs, cost 10).
-- Tài khoản người dùng không bị xóa trong phạm vi v0.1 (mục 1.5; mọi khóa ngoại từ các bảng khác trỏ về `users.id` đều dùng `ON DELETE RESTRICT`).
+- Mật khẩu hợp lệ từ 8 đến 72 ký tự, gồm cả chữ cái và chữ số; backend kiểm tra thêm `Buffer.byteLength(password, 'utf8') <= 72` do giới hạn 72 byte của thuật toán bcrypt (bcryptjs, cost 10). Tài khoản tạo từ Google có `password_hash = NULL` và có thể đặt mật khẩu qua `POST /api/auth/set-password` để đăng nhập song song.
+- Tài khoản người dùng không bị xóa trong phạm vi hiện tại (mục 1.5; mọi khóa ngoại nghiệp vụ trỏ về `users.id` dùng `ON DELETE RESTRICT`, riêng bảng mã tạm `auth_tokens` dùng `ON DELETE CASCADE`).
 
 #### groups
 
@@ -318,6 +322,27 @@ Ghi chú:
 - Khi Trưởng nhóm yêu cầu tạo lại liên kết (`POST /api/groups/{groupId}/invite-link/regenerate`), hệ thống UPDATE `token` mới và gia hạn `expires_at = now() + interval '7 days'` trên dòng hiện có, làm cho liên kết cũ lập tức vô hiệu (U004).
 - Khóa ngoại `fk_invitation_links_group_id` sử dụng `ON DELETE CASCADE`: khi nhóm bị xóa, liên kết mời của nhóm sẽ tự động bị xóa theo (mục 1.5).
 
+#### auth_tokens
+
+Mô tả: Lưu bản băm các mã xác thực dùng một lần gửi qua email cho hai luồng xác thực email (`verify_email`) và quên/đặt lại mật khẩu (`reset_password`), bổ sung ở phiên bản `v1.1.0` (Issue #309, #312).  
+Module: TV1 · Migration tạo bảng: `1797906837646_add-auth-oauth-and-tokens.ts` · Người sở hữu: Thư H.A. (Nhi phối hợp cài đặt nghiệp vụ)  
+
+| Tên cột | Kiểu | Cho phép rỗng | Khóa, ràng buộc | Mặc định | Ý nghĩa |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | Không | Khóa chính (`pk_auth_tokens`) | gen_random_uuid() | Mã bản ghi token (UUID v4) |
+| user_id | uuid | Không | Khóa ngoại `fk_auth_tokens_user_id` → `users.id` (`ON DELETE CASCADE`) | | Chủ tài khoản sở hữu mã xác thực; dùng `CASCADE` vì mã tạm mất hoàn toàn ý nghĩa nếu tài khoản không còn tồn tại |
+| token_hash | text | Không | | | Bản băm SHA-256 (chuỗi hex 64 ký tự) của token ngẫu nhiên 32 byte gửi trong liên kết email; CSDL tuyệt đối không lưu token gốc |
+| type | varchar(30) | Không | CHECK `ck_auth_tokens_type`: `type IN ('verify_email', 'reset_password')` | | Mục đích sử dụng của mã: `verify_email` (xác thực email, hạn 24 giờ) hoặc `reset_password` (đặt lại mật khẩu, hạn 30 phút) |
+| expires_at | timestamptz | Không | | | Thời điểm hết hạn của mã (UTC, BR-07) |
+| used_at | timestamptz | Có | | NULL | Thời điểm mã được sử dụng hoặc bị vô hiệu hóa khi phát hành mã mới cùng loại (UTC, BR-07); `NULL` khi mã còn hiệu lực |
+| created_at | timestamptz | Không | | now() | Thời điểm tạo mã (UTC, BR-07); đồng thời dùng kiểm tra khoảng giãn cách gửi lại 60 giây giữa hai email cùng loại |
+
+Quyền riêng tư: Toàn bộ bảng `auth_tokens` là dữ liệu bảo mật nội bộ của tầng xác thực, tuyệt đối không trả trực tiếp qua bất kỳ API nào và không ghi `token` hay `token_hash` vào nhật ký hệ thống (log).  
+Ghi chú:
+- **Chỉ mục:** `idx_auth_tokens_token_hash` (26 byte) trên `(token_hash)` phục vụ tra cứu nhanh khi người dùng bấm liên kết trong email; `idx_auth_tokens_user_id_type` (28 byte) trên `(user_id, type)` vừa lập chỉ mục cho khóa ngoại `user_id` (mục 1.3), vừa hỗ trợ vô hiệu hóa các mã cũ chưa dùng và kiểm tra giới hạn giãn cách 60 giây.
+- **Không dùng `updated_at`:** Khác với các bảng dữ liệu nghiệp vụ thường xuyên chỉnh sửa, mỗi dòng `auth_tokens` chỉ phát sinh một lần và chuyển trạng thái duy nhất một lần sang đã dùng qua cột `used_at`, nên không gắn cột `updated_at` hay trigger `set_updated_at()`.
+- **Chống dùng lặp và tranh chấp đồng thời:** Cả `POST /api/auth/reset-password` và `POST /api/auth/verify-email` đều chạy trong transaction, khóa dòng bằng `SELECT * FROM auth_tokens WHERE token_hash = $1 AND type = $2 LIMIT 1 FOR UPDATE`, kiểm tra `used_at IS NULL` và `expires_at > now()`, cập nhật `used_at` cùng mọi mã chưa dùng khác cùng loại của người dùng đó.
+
 #### Giao dịch TV1 nhiều bảng
 
 Các thao tác sau tác động trên nhiều bảng hoặc đòi hỏi tính nhất quán cao, bắt buộc phải thực thi trong cùng một database transaction (mục 1.1 và 1.5). Sử dụng cơ chế khóa dòng (`SELECT ... FOR UPDATE` trên bảng `groups`) khi thực hiện các nghiệp vụ thay đổi vai trò hoặc rời nhóm để ngăn chặn tranh chấp dữ liệu (race conditions):
@@ -330,6 +355,8 @@ Các thao tác sau tác động trên nhiều bảng hoặc đòi hỏi tính nh
 | **Thành viên thường rời nhóm (US-07, U007)** | 1. Khóa dòng nhóm: `SELECT id FROM groups WHERE id = $1 FOR UPDATE`.<br>2. Xác minh người thực hiện là `member`.<br>3. DELETE dòng `group_members` của thành viên.<br>4. Quyền ủy quyền họp `can_organize_meetings` tự mất; các thẻ Kanban TV5 được giao cho người này được chuyển về trạng thái chưa giao (`assigned_to_user_id = NULL`); phản hồi lời mời họp của người rời nhóm (U033, U034) do TV4 xử lý trong cùng transaction. |
 | **Thành viên cuối cùng rời nhóm (US-07, U007, mục 4.8)** | 1. Khóa dòng nhóm: `SELECT id FROM groups WHERE id = $1 FOR UPDATE`.<br>2. Xác nhận số lượng thành viên nhóm bằng 1.<br>3. DELETE dòng `groups`. Khóa ngoại `ON DELETE CASCADE` tự động xóa dòng `group_members` cuối cùng, dòng `invitation_links` và toàn bộ dữ liệu riêng của nhóm (thẻ Kanban TV5, đề xuất họp TV4).<br>4. Toàn bộ lịch cá nhân (`fixed_events`), việc cần làm (`tasks`) và khung giờ học (`study_slots`) của người dùng được giữ nguyên hoàn toàn (mục 1.5, 4.8). |
 | **Tham gia nhóm bằng liên kết mời (US-05, U005)** | 1. Khóa chia sẻ dòng nhóm: `SELECT id FROM groups WHERE id = $1 FOR SHARE;` (kiểm tra nhóm còn tồn tại; nếu nhóm vừa bị xóa bởi thành viên cuối cùng rời nhóm thì trả 404 NOT_FOUND thay vì lỗi khóa ngoại 500).<br>2. INSERT vào `group_members` với `group_id`, `user_id`, `role = 'member'`, `can_organize_meetings = false` kèm `ON CONFLICT (group_id, user_id) DO NOTHING`. |
+| **Đặt lại mật khẩu qua email (`reset-password`, v1.1.0)** | 1. Khóa dòng token theo bản băm SHA-256: `SELECT * FROM auth_tokens WHERE token_hash = $1 AND type = 'reset_password' LIMIT 1 FOR UPDATE`.<br>2. Kiểm tra token còn hạn và `used_at IS NULL`.<br>3. UPDATE `users`: ghi `password_hash` mới (bcrypt cost 10), tăng `token_version = token_version + 1` (thu hồi mọi JWT cũ), và đặt `email_verified_at = COALESCE(email_verified_at, now())`.<br>4. Đánh dấu `used_at = now()` cho token hiện tại và vô hiệu hóa toàn bộ token `reset_password` khác còn treo của người dùng đó. |
+| **Xác thực email (`verify-email`, v1.1.0)** | 1. Khóa dòng token `verify_email` bằng `FOR UPDATE` theo bản băm SHA-256.<br>2. Kiểm tra token còn hạn (24 giờ) và `used_at IS NULL`.<br>3. Ghi `users.email_verified_at` nếu còn trống và đánh dấu `used_at` cho token hiện tại cùng các token `verify_email` chưa dùng khác của người dùng (không tăng `token_version`). |
 
 Quy trình lấy hoặc tạo liên kết mời (`POST /api/groups/{groupId}/invite-link`): Backend khóa dòng nhóm (`SELECT id FROM groups WHERE id = $1 FOR UPDATE`). Nếu nhóm đã có dòng trong `invitation_links` với `expires_at > now()`, hệ thống trả lại đúng liên kết hiện hành đó (HTTP 200). Nếu chưa có hoặc liên kết cũ đã hết hạn, hệ thống sinh `token` ngẫu nhiên mới và gia hạn `expires_at = now() + interval '7 days'` (HTTP 201). Thao tác tạo lại liên kết mời (`POST /api/groups/{groupId}/invite-link/regenerate`) luôn tạo `token` mới và đặt lại hạn 7 ngày trên dòng hiện có, vô hiệu hóa liên kết cũ ngay lập tức.
 
@@ -447,7 +474,7 @@ Ghi chú:
 - Ý nghĩa giá trị `'failed'` của cột `status`: Được thiết kế dự phòng cho kịch bản nạp tệp bất đồng bộ qua hàng đợi nền (background queue) trong tương lai. Ở luồng API đồng bộ hiện tại của TV2, theo nguyên tắc dừng ngắt BR-06 (Atomic Rejection), nếu tệp có bất kỳ lỗi định dạng hay dòng sai sót nào thì toàn bộ database transaction bị hủy bỏ (rollback) và không lưu bất kỳ bản ghi nào vào CSDL, do đó các bản ghi nhật ký nạp tệp được lưu thành công ở luồng đồng bộ hiện tại luôn mang trạng thái `'success'`.
 - Chỉ mục (mọi tên định danh <= 63 byte): `idx_imported_files_user_id_created_at` (37 byte) trên `(user_id, created_at DESC)` hỗ trợ truy vấn hiển thị lịch sử nạp tệp của người dùng theo thứ tự thời gian mới nhất.
 - Trigger: `trg_imported_files_set_updated_at` (33 byte) gọi hàm `set_updated_at()` cập nhật `updated_at` tự động tuân thủ chuẩn Cột chung của Template 8.
-- Khi người dùng xóa nhật ký nạp tệp, các sự kiện đã lưu trong `fixed_events` được giữ nguyên và `imported_file_id` được đặt `SET NULL`.
+- Ở mức khóa ngoại SQL (`ON DELETE SET NULL`), nếu xóa trực tiếp dòng `imported_files`, các sự kiện đã lưu trong `fixed_events` giữ nguyên với `imported_file_id = NULL`. Riêng thao tác hoàn tác đợt nạp (`DELETE /api/events/imports/{importedFileId}`, bổ sung ở `v1.1.0`, Issue #313) chủ động xóa các dòng `fixed_events` thuộc đợt nạp và dọn thông báo chưa đọc trước khi xóa dòng `imported_files` trong cùng transaction.
 
 #### Giao dịch TV2 nhiều bảng (Database Transactions)
 
@@ -456,6 +483,7 @@ Các thao tác sau tác động trên nhiều bảng hoặc đòi hỏi tính ng
 | Nghiệp vụ | Thao tác nguyên tử trong 1 Transaction |
 | --- | --- |
 | **Nạp tệp lịch nguyên tử (Atomic File Rejection - BR-06, US-11, US-15)** | 1. Đọc và kiểm tra toàn bộ tệp trên bộ nhớ (kiểm tra dung lượng $\le 5\text{ MB}$ theo BR-05, kiểm tra cấu trúc RFC 5545 / RFC 4180, kiểm tra logic thời gian $ends\_at > starts\_at$, kiểm tra độ dài tên $\le 200$ ký tự NFC theo BR-08, kiểm tra múi giờ TZID hỗ trợ theo BR-07).<br>2. Nếu phát hiện bất kỳ lỗi nào, **dừng ngắt toàn khối**, không mở transaction và không ghi bất kỳ dòng nào vào CSDL, phản hồi HTTP 422 kèm danh sách tối đa 20 dòng lỗi đầu tiên (BR-06).<br>3. Nếu tệp hoàn toàn hợp lệ: Mở Transaction $\rightarrow$ INSERT 1 dòng vào `imported_files` $\rightarrow$ BATCH INSERT toàn bộ sự kiện vào `fixed_events` (gắn `imported_file_id`; với quy tắc lặp `RRULE`, hệ thống bung phẳng trực tiếp thành các bản ghi độc lập với `recurring_rule_id = NULL`, bảng `recurring_rules` chỉ dành cho sự kiện lặp tạo thủ công từ giao diện) $\rightarrow$ Commit Transaction.<br>*(Bảo đảm nguyên tắc Atomic Rejection: hoặc toàn bộ sự kiện được lưu, hoặc không có bản ghi rác nào lọt vào CSDL, khớp với Bảng 9.1 Truy vết US-11).* |
+| **Hoàn tác đợt nạp tệp (`DELETE /api/events/imports/{importedFileId}`, v1.1.0, Issue #313)** | 1. Khóa dòng nhật ký tệp nạp theo quyền sở hữu: `SELECT id, file_name FROM imported_files WHERE id = $1 AND user_id = $2 FOR UPDATE` (chống xung đột khi hoàn tác đồng thời; không thấy trả `404`).<br>2. DELETE toàn bộ `fixed_events` có `imported_file_id = $1 AND user_id = $2` (phải xóa trước `imported_files` vì khóa ngoại đặt `ON DELETE SET NULL`) và thu danh sách `id` vừa xóa.<br>3. Dọn các thông báo nhắc lịch chưa đọc (`notifications` với `source_type = 'fixed_event'`, `is_read = false`) của các sự kiện vừa xóa.<br>4. DELETE dòng `imported_files` tương ứng rồi Commit Transaction. |
 | **Xóa việc cần làm có khung giờ học liên kết (US-12, #56, #57, TV2-TV3-TV4)** | 1. Mở Transaction.<br>2. DELETE các dòng `study_slots` có `task_id = $1` và (`status = 'proposed'` HOẶC (`status = 'scheduled'` VÀ `starts_at > now()`)).<br>3. UPDATE các dòng `study_slots` còn lại (`status IN ('studied', 'missed')`) có `task_id = $1` đặt thành `task_id = NULL`.<br>4. DELETE dòng `tasks` có `id = $1`. Khóa ngoại `fk_reminders_task_id` (`ON DELETE CASCADE`) tự động xóa sạch các nhắc việc liên quan ở TV4.<br>5. Commit Transaction.<br>*(Bảo đảm dọn sạch khung học tương lai và nhắc việc, giữ nguyên khung đã học/bỏ lỡ cho thống kê và tránh vi phạm khóa ngoại).* |
 | **Xóa chuỗi sự kiện lặp (U011, US-12, DELETE /api/events/{eventId}?scope=all)** | Khi người dùng xác nhận xóa toàn bộ chuỗi lặp (`scope=all`): Mở Transaction $\rightarrow$ DELETE toàn bộ các dòng `fixed_events` có `recurring_rule_id = $1` $\rightarrow$ DELETE dòng `recurring_rules` có `id = $1` $\rightarrow$ Commit Transaction. |
 
@@ -783,7 +811,7 @@ Căn cứ: Mục 1.3–1.8, Bảng 1.3, Bảng 1.4, các quy tắc nghiệp vụ
 
 ### 4.1 Danh mục mối quan hệ giữa các thực thể
 
-Hệ thống StudySync v0.1 gồm **14 bảng** với **24 mối quan hệ thực thể** được chuẩn hóa như sau:
+Hệ thống StudySync phiên bản `v1.1.0` gồm **16 bảng** với **26 mối quan hệ thực thể** (14 bảng / 24 quan hệ nền từ M3, bổ sung `notifications` ở Issue #206 và `auth_tokens` ở Issue #309) được chuẩn hóa như sau:
 
 Bảng 4.1: Danh mục toàn bộ mối quan hệ giữa các bảng
 
@@ -813,12 +841,14 @@ Bảng 4.1: Danh mục toàn bộ mối quan hệ giữa các bảng
 | 22 | `groups` | `kanban_cards` | 1 - N | `kanban_cards.group_id` | 1 : 0..* | Một nhóm đồ án sở hữu một bảng Kanban gồm nhiều thẻ công việc. |
 | 23 | `users` | `kanban_cards` | 1 - N | `kanban_cards.created_by_user_id` | 1 : 0..* | Một sinh viên tạo nhiều thẻ công việc trên bảng Kanban của nhóm. |
 | 24 | `users` | `kanban_cards` | 1 - N | `kanban_cards.assigned_to_user_id` | 0..1 : 0..* | Một thẻ Kanban được giao cho tối đa một thành viên phụ trách (hoặc để trống `NULL` khi chưa giao). |
+| 25 | `users` | `notifications` | 1 - N | `notifications.user_id` | 1 : 0..* | Một sinh viên nhận nhiều thông báo nhắc hạn trong ứng dụng (việc cần làm, sự kiện cố định, cuộc họp nhóm). |
+| 26 | `users` | `auth_tokens` | 1 - N | `auth_tokens.user_id` | 1 : 0..* | Một sinh viên có thể có nhiều mã xác thực một lần (xác thực email hoặc đặt lại mật khẩu) trong lịch sử. |
 
 ### 4.2 Ma trận khóa ngoại và quy tắc toàn vẹn dữ liệu (ON DELETE)
 
-Toàn bộ **24 khóa ngoại** trong CSDL được đặt tên chuẩn xác theo mẫu `fk_<bảng_con>_<cột_fk>`, có độ dài từ 16 đến 42 byte (đảm bảo nghiêm ngặt giới hạn $\le 63\text{ byte}$ của PostgreSQL), và tuân thủ tuyệt đối quy tắc của Bảng 1.3:
+Toàn bộ **26 khóa ngoại** trong CSDL được đặt tên chuẩn xác theo mẫu `fk_<bảng_con>_<cột_fk>`, có độ dài từ 16 đến 42 byte (đảm bảo nghiêm ngặt giới hạn $\le 63\text{ byte}$ của PostgreSQL), và tuân thủ quy tắc của Bảng 1.3:
 
-Bảng 4.2: Ma trận 24 khóa ngoại và quy tắc ON DELETE toàn hệ thống
+Bảng 4.2: Ma trận 26 khóa ngoại và quy tắc ON DELETE toàn hệ thống
 
 | STT | Bảng con | Cột khóa ngoại | Bảng cha | Cột tham chiếu | Tên ràng buộc khóa ngoại | ON DELETE | Chỉ mục hỗ trợ (Index) | Độ dài (byte) |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -846,13 +876,15 @@ Bảng 4.2: Ma trận 24 khóa ngoại và quy tắc ON DELETE toàn hệ thốn
 | 22 | `kanban_cards` | `group_id` | `groups` | `id` | `fk_kanban_cards_group_id` | **CASCADE** | `idx_kanban_cards_group_id_due_at_created_at` (đứng đầu) | 24 |
 | 23 | `kanban_cards` | `created_by_user_id` | `users` | `id` | `fk_kanban_cards_created_by_user_id` | **RESTRICT** | `idx_kanban_cards_created_by_user_id` | 34 |
 | 24 | `kanban_cards` | `assigned_to_user_id` | `users` | `id` | `fk_kanban_cards_assigned_to_user_id` | **RESTRICT** | `idx_kanban_cards_assigned_to_user_id` | 35 |
+| 25 | `notifications` | `user_id` | `users` | `id` | `fk_notifications_user_id` | **RESTRICT** | `idx_notifications_user_id_created_at` (đứng đầu) | 24 |
+| 26 | `auth_tokens` | `user_id` | `users` | `id` | `fk_auth_tokens_user_id` | **CASCADE** | `idx_auth_tokens_user_id_type` (đứng đầu) | 22 |
 
 #### Thống kê và phân nhóm hành vi ON DELETE:
 
-1. **Nhóm ON DELETE CASCADE (7 khóa ngoại):**
+1. **Nhóm ON DELETE CASCADE (8 khóa ngoại):**
    - Áp dụng khi dữ liệu con gắn liền mật thiết với vòng đời của dữ liệu cha, khi dữ liệu cha bị xóa thì dữ liệu con không còn ý nghĩa tồn tại:
      * Dữ liệu riêng của nhóm khi xóa nhóm (`groups`): `group_members.group_id`, `invitation_links.group_id`, `meeting_proposals.group_id`, `kanban_cards.group_id` (mục 4.8 tài liệu dự án).
-     * Dữ liệu phụ thuộc trực tiếp: `meeting_invitations.meeting_proposal_id` (xóa đề xuất họp xóa toàn bộ lời mời liên quan), `reminders.task_id` (xóa việc cần làm xóa toàn bộ nhắc việc, U035: không nhắc cho việc đã xóa), `schedule_proposals.missed_slot_id` (xóa khung bỏ lỡ thì đề xuất bù tương ứng bị hủy).
+     * Dữ liệu phụ thuộc trực tiếp: `meeting_invitations.meeting_proposal_id` (xóa đề xuất họp xóa toàn bộ lời mời liên quan), `reminders.task_id` (xóa việc cần làm xóa toàn bộ nhắc việc, U035: không nhắc cho việc đã xóa), `schedule_proposals.missed_slot_id` (xóa khung bỏ lỡ thì đề xuất bù tương ứng bị hủy), `auth_tokens.user_id` (mã xác thực một lần gắn chặt vòng đời tài khoản).
 
 2. **Nhóm ON DELETE SET NULL (5 khóa ngoại):**
    - Áp dụng khi dữ liệu con mang tính độc lập hoặc cần lưu giữ lịch sử/phục vụ thống kê ngay cả khi thực thể cha bị xóa:
@@ -860,11 +892,11 @@ Bảng 4.2: Ma trận 24 khóa ngoại và quy tắc ON DELETE toàn hệ thốn
      * `study_slots.proposal_id`: Khi dọn dẹp hoặc xóa lượt đề xuất, các khung học đã được chấp nhận (`scheduled`, `studied`) vẫn được giữ nguyên vẹn trên lịch cá nhân.
      * `study_slots.replaces_slot_id`: Khi khung giờ học cũ bị xóa hoặc dọn dẹp, khung giờ học mới vẫn giữ nguyên trên lịch.
      * `fixed_events.recurring_rule_id`: Khi xóa quy tắc lặp (`recurring_rules`), các sự kiện cố định con đã tạo trên lịch được bảo toàn và chuyển thành sự kiện đơn lẻ (`recurring_rule_id = NULL`).
-     * `fixed_events.imported_file_id`: Khi xóa lịch sử tệp nạp (`imported_files`), các sự kiện đã nhập thành công vào lịch cá nhân không bị xóa theo.
+     * `fixed_events.imported_file_id`: Khi xóa lịch sử tệp nạp (`imported_files`), các sự kiện đã nhập thành công vào lịch cá nhân không bị xóa theo. Lưu ý: thao tác hoàn tác đợt nạp (`DELETE /api/events/imports/{importedFileId}`) chủ động xóa các sự kiện thuộc đợt trước khi xóa dòng `imported_files` trong cùng transaction.
 
-3. **Nhóm ON DELETE RESTRICT (12 khóa ngoại):**
-   - Áp dụng cho **toàn bộ 12 khóa ngoại trỏ về `users.id`** (bao gồm cả các cột mang vai trò như `created_by_user_id`, `assigned_to_user_id`, `organizer_user_id`).
-   - Lý do: Trong phạm vi phiên bản hiện tại (v0.1), hệ thống không cung cấp chức năng xóa tài khoản sinh viên (mục 1.5). Do đó mọi quan hệ tới `users` đều chặn xóa (`RESTRICT`) để đảm bảo toàn vẹn dữ liệu tham chiếu tuyệt đối.
+3. **Nhóm ON DELETE RESTRICT (13 khóa ngoại):**
+   - Áp dụng cho **13 khóa ngoại nghiệp vụ trỏ về `users.id`** (bao gồm cả `notifications.user_id` và các cột mang vai trò như `created_by_user_id`, `assigned_to_user_id`, `organizer_user_id`).
+   - Lý do: Trong phạm vi phiên bản hiện tại (`v1.1.0`), hệ thống không cung cấp chức năng xóa tài khoản sinh viên (mục 1.5). Do đó mọi quan hệ nghiệp vụ tới `users` đều chặn xóa (`RESTRICT`) để đảm bảo toàn vẹn dữ liệu tham chiếu tuyệt đối (riêng `auth_tokens.user_id` là bảng mã tạm dùng một lần nên đặt `CASCADE`).
 
 ### 4.3 Quy tắc toàn vẹn nghiệp vụ liên module (Cross-Module Transactions)
 
@@ -901,21 +933,22 @@ Bên cạnh các ràng buộc mức CSDL, các nghiệp vụ tác động xuyên
      2. `DROP TABLE study_slots`.
      3. `DROP TABLE schedule_proposals`.
 
-### 4.4 Sơ đồ quan hệ thực thể tổng thể (ERD v1)
+### 4.4 Sơ đồ quan hệ thực thể tổng thể (ERD v1.1)
 
-Dưới đây là sơ đồ quan hệ thực thể mức vật lý/logic (ERD v1, Issue #73) chuẩn hóa toàn bộ **14 bảng**, **116 cột** và **24 mối quan hệ** của 5 module (TV1–TV5), khớp 100% với từ điển dữ liệu ở Phần 3 và ma trận khóa ngoại ở Bảng 4.1, Bảng 4.2:
+Dưới đây là sơ đồ quan hệ thực thể mức vật lý/logic đồng bộ phiên bản `v1.1.0` chuẩn hóa toàn bộ **16 bảng**, **140 cột** và **26 mối quan hệ** của 5 module (TV1–TV5), khớp 100% với 5 tệp migration trong `backend/migrations/`, từ điển dữ liệu ở Phần 3 và ma trận khóa ngoại ở Bảng 4.1, Bảng 4.2:
 
 ```mermaid
 %%{init: {'theme': 'neutral'}}%%
 erDiagram
     %% =====================================================================
-    %% QUAN HỆ GIỮA CÁC THỰC THỂ (24 MỐI QUAN HỆ - CHUẨN HÓA THEO BẢNG 4.1 & 4.2)
+    %% QUAN HỆ GIỮA CÁC THỰC THỂ (26 MỐI QUAN HỆ - CHUẨN HÓA THEO BẢNG 4.1 & 4.2)
     %% =====================================================================
 
     %% Module TV1: Tài khoản và nhóm (Quan hệ N-N giữa users và groups qua group_members)
     users ||--o{ group_members : "tham gia (1:0..N) [ON DELETE RESTRICT]"
     groups ||--|{ group_members : "có thành viên (1:1..N) [ON DELETE CASCADE]"
     groups ||--o| invitation_links : "duy trì tối đa 1 (1:0..1) [ON DELETE CASCADE]"
+    users ||--o{ auth_tokens : "sở hữu mã xác thực (1:0..N) [ON DELETE CASCADE]"
 
     %% Module TV2: Lịch cá nhân, sự kiện cố định, việc cần làm, quy tắc lặp, tệp nạp
     users ||--o{ fixed_events : "sở hữu (1:0..N) [ON DELETE RESTRICT]"
@@ -933,13 +966,14 @@ erDiagram
     study_slots |o--o{ schedule_proposals : "bù cho khung lỡ (0..1:0..N) [ON DELETE CASCADE]"
     study_slots |o--o{ study_slots : "thay thế khung cũ (0..1:0..N) [ON DELETE SET NULL]"
 
-    %% Module TV4: Họp nhóm, lời mời (N-N giữa meeting_proposals và users) & nhắc việc
+    %% Module TV4: Họp nhóm, lời mời (N-N giữa meeting_proposals và users), nhắc việc & thông báo
     groups ||--o{ meeting_proposals : "tổ chức (1:0..N) [ON DELETE CASCADE]"
     users ||--o{ meeting_proposals : "chủ trì (organizer) (1:0..N) [ON DELETE RESTRICT]"
     meeting_proposals ||--o{ meeting_invitations : "gửi lời mời (1:0..N) [ON DELETE CASCADE]"
     users ||--o{ meeting_invitations : "nhận lời mời (1:0..N) [ON DELETE RESTRICT]"
     tasks ||--o{ reminders : "hẹn mốc nhắc (1:0..N) [ON DELETE CASCADE]"
     users ||--o{ reminders : "nhận nhắc việc (1:0..N) [ON DELETE RESTRICT]"
+    users ||--o{ notifications : "nhận thông báo (1:0..N) [ON DELETE RESTRICT]"
 
     %% Module TV5: Bảng Kanban (dùng thêm study_slots của TV3 để thống kê tuần)
     groups ||--o{ kanban_cards : "quản lý trên bảng (1:0..N) [ON DELETE CASCADE]"
@@ -947,16 +981,31 @@ erDiagram
     users |o--o{ kanban_cards : "phụ trách (assigned_to) (0..1:0..N) [ON DELETE RESTRICT]"
 
     %% =====================================================================
-    %% ĐỊNH NGHĨA CHI TIẾT 14 BẢNG (116 CỘT - KHỚP 100% DATA DICTIONARY)
+    %% ĐỊNH NGHĨA CHI TIẾT 16 BẢNG (140 CỘT - KHỚP 100% DATA DICTIONARY)
     %% =====================================================================
 
     users {
         uuid id PK "NOT NULL, DEFAULT gen_random_uuid()"
         varchar email UK "varchar(254) NOT NULL, uq_users_email, lower(btrim)"
-        text password_hash "NOT NULL, bcrypt cost 10"
+        text password_hash "NULL, DEFAULT NULL, bcrypt cost 10"
         varchar display_name "varchar(100) NOT NULL, NFC btrim 1..100 (BR-08)"
+        varchar phone "varchar(30) NULL, DEFAULT NULL"
+        text avatar_url "NULL, DEFAULT NULL"
+        integer token_version "NOT NULL, DEFAULT 0, >= 0"
+        varchar google_id UK "varchar(255) NULL, uq_users_google_id"
+        timestamptz email_verified_at "NULL, DEFAULT NULL (UTC, BR-07)"
         timestamptz created_at "NOT NULL, DEFAULT now() (UTC, BR-07)"
         timestamptz updated_at "NOT NULL, DEFAULT now(), trg_users_set_updated_at"
+    }
+
+    auth_tokens {
+        uuid id PK "NOT NULL, DEFAULT gen_random_uuid()"
+        uuid user_id FK "NOT NULL -> users.id (ON DELETE CASCADE)"
+        text token_hash "NOT NULL, SHA-256 hex"
+        varchar type "varchar(30) NOT NULL, IN ('verify_email','reset_password')"
+        timestamptz expires_at "NOT NULL (UTC, BR-07)"
+        timestamptz used_at "NULL, DEFAULT NULL (UTC, BR-07)"
+        timestamptz created_at "NOT NULL, DEFAULT now() (UTC, BR-07)"
     }
 
     groups {
@@ -1096,6 +1145,21 @@ erDiagram
         timestamptz updated_at "NOT NULL, DEFAULT now(), trg_reminders_set_updated_at"
     }
 
+    notifications {
+        uuid id PK "NOT NULL, DEFAULT gen_random_uuid()"
+        uuid user_id FK "NOT NULL -> users.id (ON DELETE RESTRICT)"
+        varchar title "varchar(200) NOT NULL, NFC btrim 1..200 (BR-08)"
+        text message "NOT NULL"
+        varchar type "varchar(30) NOT NULL, IN ('task_due','event_upcoming','meeting_upcoming')"
+        varchar source_type "varchar(30) NULL, IN ('task','fixed_event','meeting')"
+        uuid source_id "NULL, DEFAULT NULL"
+        integer reminder_offset_minutes "NULL, IN (60, 1440)"
+        timestamptz target_at "NULL (UTC, BR-07)"
+        boolean is_read "NOT NULL, DEFAULT false"
+        timestamptz created_at "NOT NULL, DEFAULT now() (UTC, BR-07)"
+        timestamptz updated_at "NOT NULL, DEFAULT now(), trg_notifications_set_updated_at"
+    }
+
     kanban_cards {
         uuid id PK "NOT NULL, DEFAULT gen_random_uuid()"
         uuid group_id FK "NOT NULL -> groups.id (ON DELETE CASCADE)"
@@ -1116,14 +1180,14 @@ Bảng 4.3: Kiểm tra tuân thủ các quy tắc kỹ thuật và kiến trúc 
 | Tiêu chuẩn / Quy tắc | Yêu cầu kỹ thuật | Trạng thái tuân thủ | Ghi chú kiểm tra |
 | :-- | :-- | :-- | :-- |
 | **BR-01 (Thời gian)** | Khoảng nửa mở `[starts_at, ends_at)`, `ends_at > starts_at` | Đạt 100% | Ràng buộc CHECK trên `fixed_events`, `study_slots`, `meeting_proposals`. |
-| **BR-02 (Quyền riêng tư)** | Không làm lộ tiêu đề, mô tả lịch cá nhân (`fixed_events`, `tasks`, `study_slots`) cho nhóm | Đạt 100% | Chỉ chia sẻ `starts_at`, `ends_at` của `fixed_events` khi tìm giờ họp TV4. Đã ghi rõ điều khoản bảo mật ở cả 14 bảng. |
+| **BR-02 (Quyền riêng tư)** | Không làm lộ tiêu đề, mô tả lịch cá nhân (`fixed_events`, `tasks`, `study_slots`) cho nhóm | Đạt 100% | Chỉ chia sẻ `starts_at`, `ends_at` của `fixed_events` khi tìm giờ họp TV4. Đã ghi rõ điều khoản bảo mật ở cả 16 bảng. |
 | **BR-04 (Hạn chót & Thời lượng)** | Hạn chót `due_at` có cả ngày và giờ. `tasks.duration_minutes` mặc định 60. `kanban_cards` không có cột này | Đạt 100% | `tasks.duration_minutes` có CHECK `> 0`. `kanban_cards` không chứa thời lượng. |
 | **BR-05 & BR-06 (Nạp tệp)** | File $\le 5\text{ MB}$, từ chối nguyên tử (Atomic Rejection) | Đạt 100% | CHECK dung lượng trên `imported_files`, transaction nguyên tử khi parse file. |
-| **BR-07 (Chuẩn hóa thời gian)** | Mọi mốc thời gian lưu `timestamptz` theo UTC | Đạt 100% | Toàn bộ 100% các cột thời gian trên 14 bảng đều khai báo `timestamptz`. |
+| **BR-07 (Chuẩn hóa thời gian)** | Mọi mốc thời gian lưu `timestamptz` theo UTC | Đạt 100% | Toàn bộ 100% các cột thời gian trên 16 bảng đều khai báo `timestamptz`. |
 | **BR-08 (Chuẩn hóa chuỗi tên)** | `NOT NULL`, dài $\ge 1$, cắt khoảng trắng hai đầu (`btrim`), lưu NFC | Đạt 100% | Các cột tên (`display_name`, `name`, `title`) đều có đủ hai CHECK `char_length >= 1` và `cột = btrim(cột)`. |
-| **Quy tắc khóa chính (1.3)** | Khóa chính là `id uuid DEFAULT gen_random_uuid()` | Đạt 100% | 14/14 bảng dùng UUID v4 làm khóa chính. Không dùng serial hay bigint. |
-| **Quy tắc chỉ mục khóa ngoại (1.3)** | Mọi cột khóa ngoại phải có chỉ mục hoặc đứng đầu chỉ mục duy nhất | Đạt 100% | Đã rà soát và có chỉ mục cho đầy đủ 24/24 khóa ngoại. |
-| **Giới hạn định danh PostgreSQL (1.6)** | Mọi tên PK, FK, UQ, CK, IDX, TRG phải $\le 63\text{ byte}$ | Đạt 100% | Toàn bộ 120 định danh đều $\le 63\text{ byte}$. Ràng buộc UNIQUE dài nhất là 50 byte (`uq_meeting_invitations_meeting_proposal_id_user_id`), chỉ mục dài nhất 43 byte (`idx_kanban_cards_group_id_due_at_created_at`, `idx_meeting_invitations_meeting_proposal_id`), khóa ngoại dài nhất 42 byte (`fk_meeting_invitations_meeting_proposal_id`), hoàn toàn an toàn. |
+| **Quy tắc khóa chính (1.3)** | Khóa chính là `id uuid DEFAULT gen_random_uuid()` | Đạt 100% | 16/16 bảng dùng UUID v4 làm khóa chính. Không dùng serial hay bigint. |
+| **Quy tắc chỉ mục khóa ngoại (1.3)** | Mọi cột khóa ngoại phải có chỉ mục hoặc đứng đầu chỉ mục duy nhất | Đạt 100% | Đã rà soát và có chỉ mục cho đầy đủ 26/26 khóa ngoại. |
+| **Giới hạn định danh PostgreSQL (1.6)** | Mọi tên PK, FK, UQ, CK, IDX, TRG phải $\le 63\text{ byte}$ | Đạt 100% | Toàn bộ định danh trên cả 5 tệp migration đều $\le 63\text{ byte}$. Ràng buộc UNIQUE dài nhất là 50 byte (`uq_meeting_invitations_meeting_proposal_id_user_id`), chỉ mục dài nhất 43 byte (`idx_kanban_cards_group_id_due_at_created_at`, `idx_meeting_invitations_meeting_proposal_id`), khóa ngoại dài nhất 42 byte (`fk_meeting_invitations_meeting_proposal_id`), hoàn toàn an toàn. |
 | **Xóa sạch / Không xóa mềm (1.5)** | Không dùng `is_deleted` hay `deleted_at`; dọn sạch qua CASCADE | Đạt 100% | Không có cột xóa mềm trên bất kỳ bảng nào. Dọn dẹp hoàn toàn tự động qua CASCADE và transaction. |
 
 
