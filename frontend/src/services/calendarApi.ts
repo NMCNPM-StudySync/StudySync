@@ -4,6 +4,8 @@ import type {
   FixedEventDto,
   FixedEventKind,
   ImportCalendarResultDto,
+  ImportHistoryItemDto,
+  RollbackImportResultDto,
   TaskDifficulty,
   TaskPriority,
   WeekScheduleData,
@@ -120,5 +122,21 @@ export const calendarApi = {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return apiClient.post<ImportCalendarResultDto>('/events/import/csv', formData);
+  },
+
+  /**
+   * Lấy danh sách tối đa 20 đợt nạp tệp .ics/.csv gần nhất của người dùng.
+   */
+  getImportHistory(): Promise<ApiResponse<{ imports: ImportHistoryItemDto[] }>> {
+    return apiClient.get<{ imports: ImportHistoryItemDto[] }>('/events/imports');
+  },
+
+  /**
+   * Hoàn tác một đợt nhập tệp và xóa toàn bộ sự kiện cố định thuộc đợt đó.
+   */
+  rollbackImport(importedFileId: string): Promise<ApiResponse<RollbackImportResultDto>> {
+    return apiClient.delete<RollbackImportResultDto>(
+      `/events/imports/${encodeURIComponent(importedFileId)}`,
+    );
   },
 };
