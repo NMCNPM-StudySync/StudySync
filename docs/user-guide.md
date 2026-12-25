@@ -16,8 +16,8 @@ Bảng 1.1: Bản đồ 5 phân hệ và đường dẫn màn hình của StudyS
 
 | Phân hệ | Mục trên thanh điều hướng | Đường dẫn màn hình | Chức năng chính |
 | :--- | :--- | :--- | :--- |
-| **TV1 - Tài khoản và nhóm** | `Hồ sơ cá nhân`, `Nhóm` | `/login`, `/register`, `/profile`, `/groups`, `/invite/:token` | Đăng ký, đăng nhập, quản lý hồ sơ, tạo nhóm, chia sẻ liên kết mời, phân quyền Trưởng nhóm và rời nhóm. |
-| **TV2 - Lịch cá nhân và nạp tệp** | `Lịch` | `/calendar`, `/calendar/import` | Xem lịch tuần theo giờ hoặc theo buổi, thêm/sửa/xóa sự kiện cố định và việc cần làm, đánh dấu đã học, nạp tệp `.ics` và `.csv`. |
+| **TV1 - Tài khoản và nhóm** | `Hồ sơ cá nhân`, `Nhóm` | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/profile`, `/groups`, `/invite/:token` | Đăng ký, đăng nhập (email/mật khẩu hoặc Google), xác thực email, quên và đặt lại mật khẩu, thiết lập mật khẩu cho tài khoản Google, quản lý hồ sơ, tạo nhóm, chia sẻ liên kết mời, phân quyền Trưởng nhóm và rời nhóm. |
+| **TV2 - Lịch cá nhân và nạp tệp** | `Lịch` | `/calendar`, `/calendar/import` | Xem lịch tuần theo giờ hoặc theo buổi, thêm/sửa/xóa sự kiện cố định và việc cần làm, đánh dấu đã học, báo bỏ lỡ và chọn khung giờ bù trực tiếp trên lịch tuần, nạp tệp `.ics`/`.csv`, xem lịch sử và hoàn tác đợt nạp. |
 | **TV3 - Xếp lịch tự động** | `Xếp lịch` | `/scheduler` | Tự động tạo khung giờ học đề xuất từ việc cần làm, xem trước và xác nhận áp dụng, báo bận đột xuất hoặc báo bỏ lỡ buổi học để nhận khung giờ bù. |
 | **TV4 - Tìm giờ rảnh chung và nhắc việc** | `Giờ chung`, biểu tượng chuông thông báo | `/meetings`, `/groups/:id/meetings` | Quét giờ rảnh chung của nhóm không lộ chi tiết lịch cá nhân, gửi lời mời họp, phản hồi lời mời và xem thông báo nhắc hạn. |
 | **TV5 - Bảng Kanban và thống kê** | `Kanban`, `Thống kê` | `/kanban`, `/groups/:groupId/kanban`, `/stats` | Quản lý thẻ Kanban 3 cột (`Cần làm`, `Đang làm`, `Đã xong`), giao việc theo quyền và xem thống kê giờ học tuần cùng tiến độ nhóm. |
@@ -28,17 +28,28 @@ Bảng 1.1: Bản đồ 5 phân hệ và đường dẫn màn hình của StudyS
 
 ## 2. Hướng dẫn sử dụng từng phân hệ
 
-### 2.1. Đăng nhập, đăng ký và quản lý hồ sơ cá nhân (TV1)
+### 2.1. Đăng nhập, đăng ký, khôi phục mật khẩu và hồ sơ cá nhân (TV1)
 
-1. **Đăng nhập (`/login`):**
-   - **Thao tác:** Mở địa chỉ ứng dụng (ví dụ `http://localhost:5173/login`), nhập địa chỉ email và mật khẩu, sau đó nhấn nút `Đăng nhập`.
-   - **Kết quả quan sát:** Hệ thống xác thực thành công, lưu phiên đăng nhập và tự động chuyển hướng sang màn hình Lịch cá nhân (`/calendar`). Trên thanh đầu trang hiển thị tên hiển thị của tài khoản đang đăng nhập.
-2. **Đăng ký tài khoản mới (`/register`):**
-   - **Thao tác:** Chuyển sang thẻ `Đăng ký`, nhập tên hiển thị (tối đa 100 ký tự, không để trống), email hợp lệ và mật khẩu (tối thiểu 8 ký tự, gồm cả chữ cái và chữ số), sau đó nhấn `Tạo tài khoản`.
-   - **Kết quả quan sát:** Tài khoản mới được khởi tạo và chuyển ngay vào `/calendar`.
-3. **Cập nhật hồ sơ và quản lý phiên (`/profile`):**
-   - **Thao tác:** Nhấn vào thẻ tên tài khoản ở góc phải thanh đầu trang để mở `/profile`. Có thể sửa tên hiển thị, số điện thoại, đường dẫn ảnh đại diện rồi nhấn `Lưu thay đổi`; hoặc đổi mật khẩu / chọn `Đăng xuất khỏi tất cả thiết bị` / `Đăng xuất`.
-   - **Kết quả quan sát:** Tên hiển thị cập nhật ngay trên thanh đầu trang. Khi đổi mật khẩu hoặc chọn `Đăng xuất khỏi tất cả thiết bị`, các phiên đăng nhập cũ trên trình duyệt khác sẽ bị thu hồi và yêu cầu đăng nhập lại.
+1. **Đăng nhập bằng email/mật khẩu hoặc Google (`/login`):**
+   - **Bằng email và mật khẩu:** Mở địa chỉ ứng dụng (ví dụ `http://localhost:5173/login`), nhập email và mật khẩu, sau đó nhấn `Đăng nhập`. Nếu tài khoản trước đó được tạo bằng Google và chưa đặt mật khẩu, hệ thống nhắc bạn đăng nhập bằng Google hoặc vào `/profile` để thiết lập mật khẩu.
+   - **Bằng tài khoản Google:** Nhấn nút `Đăng nhập bằng tài khoản Google` và chọn tài khoản Google của bạn. Nếu email chưa có trên StudySync, hệ thống tự tạo tài khoản mới và đánh dấu email đã xác minh. Nếu email đã đăng ký bằng mật khẩu và đã xác minh email, tài khoản Google được liên kết thẳng vào tài khoản hiện có (vẫn dùng được cả hai cách đăng nhập). Trường hợp email đã đăng ký nhưng chưa xác minh, hệ thống yêu cầu xác thực email trước (kèm liên kết `Gửi lại email xác thực`).
+   - **Kết quả quan sát:** Sau khi đăng nhập, ứng dụng lưu phiên 7 ngày và chuyển sang màn hình Lịch cá nhân (`/calendar`). Góc phải thanh đầu trang hiện tên hiển thị của tài khoản.
+2. **Đăng ký tài khoản mới và xác thực email (`/register`, `/verify-email`):**
+   - **Thao tác:** Chuyển sang thẻ `Đăng ký`, nhấn `Đăng ký bằng tài khoản Google` hoặc điền họ và tên (tối đa 100 ký tự, không để trống), email hợp lệ và mật khẩu (8 đến 72 ký tự, gồm cả chữ cái và chữ số), rồi nhấn `Tạo tài khoản`.
+   - **Kết quả quan sát:**
+     - Nếu máy chủ chưa bật gửi email, tài khoản được tạo và chuyển thẳng vào `/calendar`.
+     - Nếu máy chủ đã bật gửi email xác thực, màn hình hiện thông báo `Kiểm tra hộp thư để xác thực email` kèm hai nút `Tiếp tục vào StudySync` và `Gửi lại email xác thực`. Tài khoản chưa xác minh vẫn đăng nhập và dùng các chức năng học tập bình thường.
+     - Mở liên kết trong email (có hạn 24 giờ, nên kiểm tra thêm thư mục Spam) sẽ dẫn tới `/verify-email?token=...` và đánh dấu email đã xác minh. Nếu liên kết hết hạn hoặc không hợp lệ, bạn có thể nhập email ngay tại trang `/verify-email` và nhấn `Gửi lại email xác thực`.
+3. **Quên mật khẩu và đặt lại mật khẩu (`/forgot-password`, `/reset-password`):**
+   - **Thao tác:** Tại `/login`, nhấn liên kết `Quên mật khẩu?`, nhập địa chỉ email đã đăng ký rồi nhấn `Gửi yêu cầu`. Mở liên kết trong hộp thư (có hạn 30 phút, nhớ kiểm tra thư mục Spam) để vào `/reset-password?token=...`, nhập `Mật khẩu mới` và `Xác nhận mật khẩu mới` (8–72 ký tự, có chữ và số), rồi nhấn `Cập nhật mật khẩu`.
+   - **Kết quả quan sát:** Để tránh lộ thông tin tài khoản, trang `/forgot-password` luôn trả thông báo trung tính sau khi gửi yêu cầu. Khi đặt lại mật khẩu thành công, toàn bộ phiên đăng nhập cũ bị thu hồi và mỗi liên kết chỉ dùng một lần; nhấn `Đăng nhập ngay` để đăng nhập lại bằng mật khẩu mới.
+4. **Cập nhật hồ sơ, thiết lập/đổi mật khẩu và quản lý phiên (`/profile`):**
+   - **Thao tác:** Nhấn vào thẻ tên tài khoản ở góc phải thanh đầu trang để mở `/profile`.
+     - Sửa tên hiển thị, số điện thoại, đường dẫn ảnh đại diện rồi nhấn `Lưu thay đổi`.
+     - Nếu tài khoản đang hiện nhãn `Chưa xác minh`, bạn có thể nhấn `Gửi lại email xác thực` ngay dưới ô Email.
+     - Với tài khoản tạo từ Google chưa có mật khẩu: màn hình hiển thị khung `Thiết lập mật khẩu`. Nhập `Mật khẩu mới` và `Xác nhận mật khẩu mới` rồi nhấn `Thiết lập mật khẩu` để có thể đăng nhập song song bằng cả Google lẫn email/mật khẩu (phiên hiện tại được cấp mới để bạn không bị thoát ra ngoài).
+     - Với tài khoản đã có mật khẩu: màn hình hiển thị khung `Đổi mật khẩu`. Ngoài ra có nút `Đăng xuất khỏi tất cả thiết bị` và `Đăng xuất`.
+   - **Kết quả quan sát:** Tên hiển thị cập nhật ngay trên thanh đầu trang. Khi đổi mật khẩu hoặc chọn `Đăng xuất khỏi tất cả thiết bị`, các phiên đăng nhập cũ trên trình duyệt khác bị thu hồi ngay và yêu cầu đăng nhập lại.
 
 ### 2.2. Quản lý nhóm và liên kết mời (TV1)
 
@@ -58,18 +69,27 @@ Bảng 1.1: Bản đồ 5 phân hệ và đường dẫn màn hình của StudyS
 - **Thao tác trên Lịch tuần (`/calendar`):**
   1. Dùng nút `Hôm nay` cùng hai nút mũi tên `Tuần trước` / `Tuần sau` để chọn tuần cần xem; chuyển đổi chế độ hiển thị theo giờ (`07:00-22:00`) hoặc theo buổi; dùng bộ lọc danh mục (`Tất cả`, `Lớp học`, `Lịch thi`, `Việc cần làm`, `Giờ học`, `Làm thêm`, `Họp nhóm`, `Khác`).
   2. Nhấn `+ Thêm việc` rồi chọn thẻ `Sự kiện cố định` (nhập tiêu đề tối đa 200 ký tự, chọn loại `Lớp học`, `Lịch thi`, `Làm thêm`, `Khác`, chọn ngày giờ bắt đầu và kết thúc, địa điểm, ghi chú) hoặc giữ ở thẻ `Việc cần làm` (tiêu đề, hạn chót bắt buộc, độ ưu tiên, độ khó, thời lượng ước tính - nếu để trống hệ thống mặc định `1 giờ`).
-  3. Nhấn trực tiếp vào một sự kiện cố định hoặc khung giờ học trên lưới lịch tuần để mở hộp thoại chi tiết: xem trạng thái (`Đã xếp`, `Đã học`, `Bỏ lỡ`), chỉnh sửa, xóa, hoặc nhấn `Đánh dấu đã học` đối với khung giờ học đã đến giờ bắt đầu.
+  3. Nhấn trực tiếp vào một sự kiện cố định hoặc khung giờ học trên lưới lịch tuần để mở hộp thoại chi tiết:
+     - Với sự kiện cố định hoặc việc cần làm: xem, chỉnh sửa hoặc xóa.
+     - Với khung giờ học ở trạng thái `Đã xếp` và đã đến giờ bắt đầu (không bị gắn nhãn `Cần xếp lại`): nhấn `Đánh dấu đã học` để ghi nhận hoàn thành, hoặc nhấn `Báo bỏ lỡ & tìm giờ bù` ngay trong hộp thoại chi tiết (nếu việc gắn với buổi học chưa hoàn thành và chưa bị xóa) để mở trực tiếp hộp thoại `Xem trước thay đổi` và chọn 1 trong tối đa 2 khung giờ bù mà không cần chuyển sang `/scheduler`.
+     - Với khung giờ học đã ở trạng thái `Bỏ lỡ` (và việc gốc vẫn còn mở): nhấn vào buổi học rồi chọn `Tìm khung giờ bù` để tìm lại khung bù ngay trên `/calendar`.
 - **Kết quả quan sát trên `/calendar`:**
   - Nếu sự kiện cố định mới chồng thời gian với sự kiện cố định đã có, hệ thống vẫn lưu và hiển thị thông báo cảnh báo trùng lịch. Hai sự kiện nối tiếp nhau (ví dụ kết thúc `09:00` và bắt đầu `09:00`) không bị báo trùng.
   - Khi đánh dấu `Đã học` cho một khung giờ học, trạng thái chuyển sang `Đã học` và thời lượng của khung đó được cộng vào màn hình Thống kê (`/stats`).
+  - Khi báo bỏ lỡ trực tiếp trên `/calendar`: nếu có khung bù, `Khung giờ bù 1` được chọn sẵn để chốt trong 1 chạm (`Chấp nhận thay đổi`), hoặc chọn `Khung giờ bù 2` rồi xác nhận; nếu bấm `Hủy bỏ`, buổi cũ giữ trạng thái `Bỏ lỡ` và lịch tuần không thêm khung mới. Nếu lịch kín không còn khung bù trước hạn chót, hệ thống đóng hộp thoại chi tiết, hiện thông báo rõ lý do và giữ trạng thái `Bỏ lỡ`.
 - **Thao tác nạp tệp hàng loạt (`/calendar/import`):**
   1. Từ `/calendar`, nhấn nút `Nhập lịch` (hoặc truy cập trực tiếp `/calendar/import`).
-  2. Chọn hoặc kéo thả tệp `.ics` hoặc `.csv` (dung lượng tối đa 5 MB). Có thể xem mẫu định dạng `.ics` / `.csv` ngay trên trang.
+  2. Chọn hoặc kéo thả tệp `.ics` hoặc `.csv` (dung lượng tối đa 5 MB). Có thể xem mẫu định dạng `.ics` / `.csv` hoặc tải tệp mẫu ngay trên trang.
   3. Nhấn nút `Tải lên và nạp thời khóa biểu`.
 - **Kết quả quan sát trên `/calendar/import`:**
-  - Tệp hợp lệ: hiển thị thông báo số sự kiện đã nạp thành công và tự động chuyển về `/calendar` với các sự kiện mới hiển thị đúng theo múi giờ Việt Nam (UTC+7).
+  - Tệp hợp lệ: trang giữ nguyên tại `/calendar/import`, hiển thị số sự kiện đã nạp thành công (kèm cảnh báo trùng giờ nếu có) và nút `Xem trên lịch tuần` để bạn bấm quay về `/calendar` kiểm tra các sự kiện mới theo giờ Việt Nam (UTC+7).
   - Tệp vượt quá 5 MB: hệ thống từ chối và báo vượt giới hạn dung lượng.
-  - Tệp sai định dạng hoặc có bất kỳ dòng nào không hợp lệ (ví dụ giờ kết thúc trước giờ bắt đầu): hệ thống từ chối toàn bộ tệp (không lưu bất kỳ sự kiện nào vào cơ sở dữ liệu) và liệt kê tối đa 20 dòng lỗi đầu tiên kèm số dòng và lý do.
+  - Tệp sai định dạng hoặc có bất kỳ dòng nào không hợp lệ (ví dụ giờ kết thúc trước giờ bắt đầu): hệ thống từ chối toàn bộ tệp (không lưu sự kiện nào vào cơ sở dữ liệu) và liệt kê tối đa 20 dòng lỗi đầu tiên kèm số dòng và lý do.
+- **Xem lịch sử và hoàn tác đợt nạp tệp (`/calendar/import`):**
+  1. Kéo xuống mục `Lịch sử tệp đã nạp` ngay bên dưới khung tải tệp. Danh sách hiển thị tối đa 20 đợt nạp gần nhất (mới nhất lên trên, theo giờ Việt Nam UTC+7), kèm nút `Làm mới`.
+  2. Mỗi dòng ghi rõ định dạng (`.ics` hoặc `.csv`), tên tệp, dung lượng, thời điểm nhập, số sự kiện ban đầu (`Ban đầu`) và số sự kiện hiện còn trên lịch (`Hiện còn`).
+  3. Để gỡ toàn bộ sự kiện của một đợt nạp nhầm, nhấn `Hoàn tác` (hoặc `Xóa lịch sử` nếu đợt đó đã không còn sự kiện nào trên lịch). Trong hộp thoại xác nhận (`Hoàn tác đợt nhập?`), kiểm tra lại tên tệp và số sự kiện sẽ bị gỡ rồi nhấn `Xác nhận hoàn tác` (hoặc `Hủy`).
+  4. **Kết quả quan sát:** Toàn bộ sự kiện cố định hiện còn thuộc đợt nạp đó (kể cả sự kiện bạn đã sửa thủ công sau khi nạp) và các thông báo nhắc lịch chưa đọc của chúng được xóa sạch, không ảnh hưởng tới sự kiện nhập tay hay các đợt nạp khác. Thanh thông báo kết quả hiện kèm liên kết mở nhanh `kiểm tra lại lịch tuần` hoặc `tự động xếp lịch`.
 
 ### 2.4. Xếp lịch tự động và tái xếp lịch đột xuất (TV3)
 
@@ -80,7 +100,7 @@ Bảng 1.1: Bản đồ 5 phân hệ và đường dẫn màn hình của StudyS
   3. **Thao tác xác nhận:** Nhấn `Xác nhận áp dụng lịch` để lưu các khung giờ học vào lịch tuần, hoặc nhấn `Hủy đề xuất` để giữ nguyên lịch hiện tại.
   4. **Kết quả quan sát:** Sau khi nhấn `Xác nhận áp dụng lịch`, giao diện báo số khung đã lưu và các khung giờ học xuất hiện tại `/calendar` với trạng thái `Đã xếp`.
 - **Luồng 2 - Báo việc phát sinh (Báo bận đột xuất hoặc Bỏ lỡ buổi học):**
-  1. **Thao tác:** Trên `/scheduler`, nhấn nút `Báo việc phát sinh`.
+  1. **Thao tác:** Trên `/scheduler`, nhấn nút `Báo việc phát sinh` (riêng thao tác báo bỏ lỡ buổi học cũng có thể bấm trực tiếp trên từng khung giờ học ở `/calendar` theo mục 2.3).
   2. Chọn một trong hai nhánh:
      - `Báo bận đột xuất`: nhập tiêu đề, ngày giờ khoảng bận mới rồi gửi. Hệ thống lưu ngay khoảng bận vào lịch cố định và tính đề xuất tái xếp lịch cho các khung giờ học bị ảnh hưởng.
      - `Bỏ lỡ buổi học`: chọn buổi học đã đến giờ bắt đầu trong danh sách rồi nhấn `Ghi nhận bỏ lỡ và xem khung bù`. Hệ thống chuyển trạng thái buổi cũ sang `Bỏ lỡ` và mở hộp thoại `Xem trước thay đổi`.
@@ -138,7 +158,7 @@ Bảng 3.1: Các bước thực hiện và kết quả quan sát cho Tình huố
 | Bước | Cửa sổ & Người thao tác | Đường dẫn màn hình | Thao tác thực hiện | Kết quả quan sát kỳ vọng |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | Cửa sổ 1 - `Nguyễn Minh Quân` | `/groups` | Chọn nhóm `Nhóm Đồ Án 04 - Demo` ở danh sách nhóm. | Khung chi tiết hiển thị đủ 5 thành viên (1 Trưởng nhóm, 4 Thành viên) và không lộ email hay lịch cá nhân. |
-| 2 | Cửa sổ 2 - `Trần Bảo An` | `/calendar/import` -> `/calendar` | Chọn tệp `samples/demo-local/02_member_a_baoan_live.ics` (hoặc bản `.csv` tương ứng) vừa được sinh theo tuần mục tiêu `W1`, nhấn `Tải lên và nạp thời khóa biểu`, sau đó chuyển sang `Tuần sau` trên `/calendar`. | Thông báo nạp thành công 6 sự kiện. Lịch `Tuần sau` (`W1`) hiển thị đủ 6 sự kiện đúng múi giờ Việt Nam (gồm cả mốc biên `07:00-08:30` và `20:30-22:00` ngày Thứ Năm). *(Lưu ý cuối tuần: nếu seed vào Thứ Bảy hoặc Chủ Nhật, một phần lịch Tình huống 2 rơi sang Thứ Hai/Thứ Ba của `W1` nên hệ thống sẽ hiện cảnh báo trùng giờ mềm và vẫn lưu đủ 6 sự kiện.)* |
+| 2 | Cửa sổ 2 - `Trần Bảo An` | `/calendar/import` -> `/calendar` | Chọn tệp `samples/demo-local/02_member_a_baoan_live.ics` (hoặc bản `.csv` tương ứng) vừa được sinh theo tuần mục tiêu `W1`, nhấn `Tải lên và nạp thời khóa biểu`, nhấn `Xem trên lịch tuần`, sau đó chuyển sang `Tuần sau` trên `/calendar`. | Thông báo nạp thành công 6 sự kiện tại `/calendar/import` (và ghi nhận 1 đợt mới trong `Lịch sử tệp đã nạp`). Lịch `Tuần sau` (`W1`) hiển thị đủ 6 sự kiện đúng múi giờ Việt Nam (gồm cả mốc biên `07:00-08:30` và `20:30-22:00` ngày Thứ Năm). *(Lưu ý cuối tuần: nếu seed vào Thứ Bảy hoặc Chủ Nhật, một phần lịch Tình huống 2 rơi sang Thứ Hai/Thứ Ba của `W1` nên hệ thống sẽ hiện cảnh báo trùng giờ mềm và vẫn lưu đủ 6 sự kiện.)* |
 | 3 | Cửa sổ 1 - `Nguyễn Minh Quân` | `/groups/:id/meetings` | Nhấn liên kết `Giờ chung` từ trang nhóm (hoặc mở mục `Giờ chung`), chọn nhóm `Nhóm Đồ Án 04 - Demo`, bấm mũi tên `>` sang tuần kế tiếp (`W1`), chọn thời lượng `60 phút` rồi bấm `Tìm giờ họp`. | Hệ thống hiển thị danh sách khung rảnh hoàn toàn `5/5 thành viên rảnh` (ví dụ sáng Thứ Tư `07:00-13:30`). Tuyệt đối không xuất hiện các chuỗi riêng tư (`Khám nha sĩ`, `Ca làm thêm`, `Khám sức khỏe`, `Học gia sư`, `phỏng vấn kín`). |
 | 4 | Cửa sổ 1 - `Nguyễn Minh Quân` | `/groups/:id/meetings` | Chọn khung `09:00-10:00` sáng Thứ Tư tuần `W1`, nhấn `Gửi lời mời họp` ở cột phải, nhập tiêu đề `Họp đồ án tuần này`, rồi nhấn `Xác nhận gửi lời mời` trong hộp thoại `Gửi lời mời họp nhóm`. | Đề xuất họp mới xuất hiện ở trạng thái chờ phản hồi với bộ đếm `1/5 đã xác nhận` (`Đã xác nhận: 1`, `Chờ phản hồi: 4`). |
 | 5 | Cửa sổ 2 - `Trần Bảo An` | `/meetings` | Mở mục `Giờ chung`, chọn thẻ `Lời mời chờ phản hồi (1)` và nhấn nút `Chấp nhận`. | Hệ thống báo đã xác nhận tham gia, bộ đếm lời mời chờ về `0`, đồng thời buổi `Họp đồ án tuần này` (`09:00-10:00` Thứ Tư tuần `W1`) tự động hiển thị trên `/calendar` của An. |
@@ -151,9 +171,9 @@ Bảng 3.2: Các bước thực hiện và kết quả quan sát cho Tình huố
 | Bước | Cửa sổ & Người thao tác | Đường dẫn màn hình | Thao tác thực hiện | Kết quả quan sát kỳ vọng |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | Cửa sổ 2 - `Trần Bảo An` | `/calendar` | Mở Lịch cá nhân ở tuần hiện tại (`W0`). | Hiển thị buổi `Ôn thi Cơ sở dữ liệu` (45 phút, đã qua giờ bắt đầu) cùng các sự kiện cố định của An (lớp học, thi giữa kỳ, ca làm thêm tối) và 1 buổi `Đọc trước chương Quy hoạch động` ở trạng thái `Đã học`. *(Lưu ý cuối tuần: nếu seed vào Thứ Bảy hoặc Chủ Nhật, một phần hoặc toàn bộ 6 sự kiện cố định tại `D + 1` và `D + 2` sẽ hiển thị ở đầu tuần `W1` khi chuyển sang `Tuần sau`, trong khi buổi cần báo lỡ vẫn nằm trong `W0`.)* |
-| 2 | Cửa sổ 2 - `Trần Bảo An` | `/scheduler` | Chuyển sang mục `Xếp lịch`, nhấn `Báo việc phát sinh`, chọn `Bỏ lỡ buổi học`, chọn buổi `Ôn thi Cơ sở dữ liệu`, nhấn `Ghi nhận bỏ lỡ và xem khung bù`. | Hệ thống chỉ liệt kê buổi đã đến giờ bắt đầu và mở hộp thoại `Xem trước thay đổi`. |
-| 3 | Cửa sổ 2 - `Trần Bảo An` | `/scheduler` (Hộp thoại `Xem trước thay đổi`) | Quan sát danh sách đề xuất trong hộp thoại. | Buổi cũ bị gạch ngang (`Buổi đã lỡ`). Hệ thống đề xuất đúng 2 khung giờ bù (45 phút) ở 2 ngày khác nhau, không trùng bất kỳ sự kiện cố định nào của An. `Khung giờ bù 1` được chọn sẵn. Trước khi bấm chấp nhận, lịch tuần `/calendar` chưa thêm khung mới. |
-| 4 | Cửa sổ 2 - `Trần Bảo An` | `/scheduler` (Hộp thoại `Xem trước thay đổi`) | Chọn trực tiếp `Chấp nhận thay đổi` để xác nhận 1 chạm `Khung giờ bù 1`, hoặc chạm chọn `Khung giờ bù 2` rồi nhấn `Chấp nhận thay đổi`. | Hệ thống lưu đúng 1 khung giờ bù đã chọn, loại bỏ khung còn lại và hiển thị thông báo áp dụng lịch mới thành công. |
+| 2 | Cửa sổ 2 - `Trần Bảo An` | `/scheduler` (hoặc trực tiếp trên `/calendar`) | Chuyển sang mục `Xếp lịch`, nhấn `Báo việc phát sinh`, chọn `Bỏ lỡ buổi học`, chọn buổi `Ôn thi Cơ sở dữ liệu`, nhấn `Ghi nhận bỏ lỡ và xem khung bù` *(hoặc bấm trực tiếp buổi `Ôn thi Cơ sở dữ liệu` trên `/calendar` rồi nhấn `Báo bỏ lỡ & tìm giờ bù`)*. | Hệ thống chỉ cho báo lỡ buổi đã đến giờ bắt đầu và mở hộp thoại `Xem trước thay đổi`. |
+| 3 | Cửa sổ 2 - `Trần Bảo An` | `/scheduler` hoặc `/calendar` (Hộp thoại `Xem trước thay đổi`) | Quan sát danh sách đề xuất trong hộp thoại. | Buổi cũ bị gạch ngang (`Buổi đã lỡ`). Hệ thống đề xuất đúng 2 khung giờ bù (45 phút) ở 2 ngày khác nhau, không trùng bất kỳ sự kiện cố định nào của An. `Khung giờ bù 1` được chọn sẵn. Trước khi bấm chấp nhận, lịch tuần `/calendar` chưa thêm khung mới. |
+| 4 | Cửa sổ 2 - `Trần Bảo An` | `/scheduler` hoặc `/calendar` (Hộp thoại `Xem trước thay đổi`) | Chọn trực tiếp `Chấp nhận thay đổi` để xác nhận 1 chạm `Khung giờ bù 1`, hoặc chạm chọn `Khung giờ bù 2` rồi nhấn `Chấp nhận thay đổi`. | Hệ thống lưu đúng 1 khung giờ bù đã chọn, loại bỏ khung còn lại và hiển thị thông báo áp dụng lịch mới thành công. |
 | 5 | Cửa sổ 2 - `Trần Bảo An` | `/calendar` và `/stats` | Kiểm tra lại lưới lịch tuần trên `/calendar`, nhấn vào buổi cũ để xem hộp thoại chi tiết, sau đó mở `/stats`. | Khung giờ bù hiển thị đúng vị trí đã chọn trên lịch tuần. Buổi cũ giữ nguyên trạng thái `Bỏ lỡ` và không bị cộng vào tổng thời lượng học trên `/stats` (chỉ tính `60 phút` từ buổi `Đã học`). |
 
 ---

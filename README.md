@@ -51,7 +51,7 @@ Cách triển khai Staging: [docs/deployment.md](docs/deployment.md).
 ```
 studysync/
 ├── .github/
-│   ├── ISSUE_TEMPLATE/  # 3 mẫu Issue: việc code, việc khác, báo lỗi
+│   ├── ISSUE_TEMPLATE/  # 5 mẫu Issue: bug, chore, docs, feature, test
 │   ├── workflows/       # CI (GitHub Actions)
 │   └── pull_request_template.md
 ├── backend/             # API Node.js + Express + TypeScript
@@ -156,10 +156,11 @@ Mở http://localhost:5173, thấy trang giới thiệu StudySync (đã đăng n
 
 ### Biến môi trường frontend
 
-| Biến            | Ý nghĩa                                                                                                  | Mặc định                    |
-| --------------- | -------------------------------------------------------------------------------------------------------- | --------------------------- |
-| `VITE_API_URL`  | Địa chỉ API backend của StudySync                                                                        | `http://localhost:3000/api` |
-| `VITE_USE_MOCK` | `true` để trang Xếp lịch (TV3) dùng dữ liệu giả khi chạy `npm run dev` (thêm `?mock=empty` để thử trường hợp không có khung phù hợp); bản build bỏ qua biến này | `false`                     |
+| Biến | Ý nghĩa | Mặc định |
+| --- | --- | --- |
+| `VITE_API_URL` | Địa chỉ API backend của StudySync | `http://localhost:3000/api` |
+| `VITE_USE_MOCK` | `true` để trang Xếp lịch (TV3) dùng dữ liệu giả khi chạy `npm run dev` (thêm `?mock=empty` để thử trường hợp không có khung phù hợp); bản build bỏ qua biến này | `false` |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web Client ID (trùng `GOOGLE_CLIENT_ID` ở backend) để bật nút đăng nhập bằng Google trên `/login` và `/register` | *(trống)* |
 
 Không commit file `.env`. Khi thêm biến mới, cập nhật `frontend/.env.example` và bảng trên.
 

@@ -151,8 +151,8 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV2 | DELETE /api/events/{eventId} | Xóa sự kiện cố định | Đã làm |
 | TV2 | POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | Đã làm |
 | TV2 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | Đã làm |
-| TV2 | GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | Đã làm |
-| TV2 | DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa sự kiện thuộc đợt | Đã làm |
+| TV2 | GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | Đã làm (v1.1.0) |
+| TV2 | DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa sự kiện thuộc đợt | Đã làm (v1.1.0) |
 | TV2 | GET /api/tasks | Danh sách việc cần làm cá nhân | Đã làm |
 | TV2 | POST /api/tasks | Tạo việc cần làm mới | Đã làm |
 | TV2 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | Đã làm |
@@ -229,7 +229,7 @@ Ghi chú: <Quy định nghiệp vụ áp dụng, giới hạn, lưu ý cho front
 
 <!-- TV1:BEGIN -->
 
-Trạng thái endpoint: xem bảng bên dưới · Người viết: Thư H.A. · Người review: Nhi · Cập nhật: 10/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Thư H.A., Nhi · Người review: Kiên, Nhi · Cập nhật: 25/12/2026 (v1.1.0)
 
 Phạm vi: US-01 đến US-07. Use case: U001 đến U007. Mọi endpoint theo quy ước chung ở đầu file (REST, JSON UTF-8, tiền tố `/api`, camelCase, id là UUID, thời gian ISO 8601 hậu tố Z và luôn có mili giây khi API trả về, dạng phản hồi `data` hoặc `error`).
 
@@ -265,7 +265,7 @@ User:
 
 `emailVerified` (từ v1.1.0, Issue #312) cho biết email đã được xác thực hay chưa: bấm liên kết trong email xác thực, đặt lại mật khẩu qua email, hoặc tài khoản tạo bằng Google. Giao diện dùng trường này để hiện nút "Gửi lại email xác thực". Tài khoản chưa xác thực vẫn đăng nhập và dùng ứng dụng bình thường; chỉ bị chặn tự liên kết Google (`409 EMAIL_NOT_VERIFIED_LINK_REQUIRED`).
 
-`hasPassword` (từ v1.1.0) cho biết tài khoản đã có mật khẩu hay chưa. Tài khoản tạo bằng Google có `hasPassword = false` cho tới khi gọi `POST /api/auth/set-password`; giao diện dùng trường này để hiện "Đặt mật khẩu" thay cho "Đổi mật khẩu". User không bao giờ chứa `passwordHash`, `tokenVersion` hay `googleId`.
+`hasPassword` (từ v1.1.0) cho biết tài khoản đã có mật khẩu hay chưa. Tài khoản tạo bằng Google có `hasPassword = false` cho tới khi gọi `POST /api/auth/set-password`; giao diện dùng trường này để hiện "Thiết lập mật khẩu" thay cho "Đổi mật khẩu". User không bao giờ chứa `passwordHash`, `tokenVersion` hay `googleId`.
 
 GroupSummary (nhóm nhìn từ phía người đang đăng nhập):
 
@@ -455,6 +455,10 @@ Quyền: công khai.
       "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
       "email": "an.nguyen@example.com",
       "displayName": "Nguyễn Văn An",
+      "phone": null,
+      "avatarUrl": null,
+      "hasPassword": true,
+      "emailVerified": true,
       "createdAt": "2026-11-05T13:00:00.000Z"
     }
   }
@@ -720,6 +724,10 @@ Quyền: chủ tài khoản (đã đăng nhập).
     "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
     "email": "an.nguyen@example.com",
     "displayName": "Nguyễn Văn An",
+    "phone": null,
+    "avatarUrl": null,
+    "hasPassword": true,
+    "emailVerified": true,
     "createdAt": "2026-11-05T13:00:00.000Z"
   }
 }
@@ -732,14 +740,14 @@ Quyền: chủ tài khoản (đã đăng nhập).
 | 401 | UNAUTHORIZED | Chưa gửi token, token sai hoặc đã hết hạn 7 ngày |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** Khi mở lại ứng dụng, `AuthProvider` kiểm tra `expiresAt` lưu cục bộ trong `tokenStorage`; nếu token bị thu hồi hoặc tài khoản bị xóa phía máy chủ trước hạn, giao diện sẽ phát hiện khi các trang được bảo vệ gọi API (bao gồm endpoint này) và trả `401`. Không bao giờ trả `passwordHash`.
+**Ghi chú:** Khi mở lại ứng dụng, `AuthProvider` kiểm tra `expiresAt` lưu cục bộ trong `tokenStorage`; nếu token bị thu hồi hoặc tài khoản bị xóa phía máy chủ trước hạn, giao diện sẽ phát hiện khi các trang được bảo vệ gọi API (bao gồm endpoint này) và trả `401`. Không bao giờ trả `passwordHash`, `tokenVersion` hay `googleId`.
 
 ---
 
 ### PATCH /api/users/me
 
 Module: TV1 · Story: US-06 · Người viết: Thư H.A. · Trạng thái: Đã làm  
-Mô tả: sửa tên hiển thị của tài khoản đang đăng nhập.  
+Mô tả: sửa hồ sơ cá nhân (tên hiển thị, và tùy chọn số điện thoại, đường dẫn ảnh đại diện) của tài khoản đang đăng nhập.  
 Quyền: chủ tài khoản.
 
 **Tham số đường dẫn và query:** Không có.
@@ -748,7 +756,11 @@ Quyền: chủ tài khoản.
 
 | Tên | Kiểu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
-| displayName | string | Có | Tên hiển thị mới, tối đa 100 ký tự sau chuẩn hóa NFC (BR-08) |
+| displayName | string | Tùy chọn* | Tên hiển thị mới, tối đa 100 ký tự sau chuẩn hóa NFC (BR-08) |
+| phone | string \| null | Không | Số điện thoại 8–15 chữ số (chuỗi rỗng hoặc `null` để xóa) |
+| avatarUrl | string \| null | Không | URL ảnh đại diện `http://` hoặc `https://`, tối đa 500 ký tự (chuỗi rỗng hoặc `null` để xóa) |
+
+*(Cần gửi ít nhất một trường trong body).*
 
 ```json
 { "displayName": "Nguyễn Văn An (K24)" }
@@ -762,6 +774,10 @@ Quyền: chủ tài khoản.
     "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
     "email": "an.nguyen@example.com",
     "displayName": "Nguyễn Văn An (K24)",
+    "phone": null,
+    "avatarUrl": null,
+    "hasPassword": true,
+    "emailVerified": true,
     "createdAt": "2026-11-05T13:00:00.000Z"
   }
 }
@@ -917,6 +933,7 @@ Quyền: công khai. Bật/tắt bằng `GOOGLE_AUTH_ENABLED`; có giới hạn 
       "phone": null,
       "avatarUrl": "https://lh3.googleusercontent.com/a/example.png",
       "hasPassword": false,
+      "emailVerified": true,
       "createdAt": "2026-12-23T11:30:00.000Z"
     }
   }
@@ -976,6 +993,7 @@ Quyền: chủ tài khoản.
       "phone": null,
       "avatarUrl": null,
       "hasPassword": true,
+      "emailVerified": true,
       "createdAt": "2026-12-23T11:30:00.000Z"
     }
   }
@@ -1767,8 +1785,8 @@ Phạm vi: US-08 đến US-15. Use case: U011 đến U015. Mọi endpoint tuân 
 | DELETE /api/events/{eventId} | Xóa sự kiện cố định | US-12 | Chủ tài khoản | Đã làm |
 | POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | US-11 | Chủ tài khoản | Đã làm |
 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | US-11, US-15 | Chủ tài khoản | Đã làm |
-| GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | US-11, US-15 | Chủ tài khoản | Đã làm |
-| DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa các sự kiện cố định thuộc đợt | US-11, US-15 | Chủ tài khoản | Đã làm |
+| GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | US-11, US-15 | Chủ tài khoản | Đã làm (v1.1.0) |
+| DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa các sự kiện cố định thuộc đợt | US-11, US-15 | Chủ tài khoản | Đã làm (v1.1.0) |
 | GET /api/tasks | Danh sách việc cần làm cá nhân | US-09, US-13 | Chủ tài khoản | Đã làm |
 | POST /api/tasks | Tạo việc cần làm mới | US-09 | Chủ tài khoản | Đã làm |
 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | US-09 | Chủ tài khoản | Đã làm |
@@ -2278,7 +2296,7 @@ Ghi chú: Đối với tệp CSV, nếu ô `Phòng học` để trống, hệ th
 
 ### GET /api/events/imports
 
-Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm  
+Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm (v1.1.0, Issue #313)  
 Mô tả: Lấy danh sách tối đa 20 đợt nạp tệp `.ics`/`.csv` gần nhất của người dùng đang đăng nhập, kèm số lượng sự kiện ban đầu và số sự kiện hiện còn tồn tại trong bảng `fixed_events`.  
 Quyền: Chủ tài khoản.
 
@@ -2320,7 +2338,7 @@ Ghi chú: Danh sách sắp xếp giảm dần theo `createdAt` (mới nhất lê
 
 ### DELETE /api/events/imports/{importedFileId}
 
-Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm  
+Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm (v1.1.0, Issue #313)  
 Mô tả: Hoàn tác một đợt nhập tệp `.ics`/`.csv` trong cùng một Database Transaction: xóa toàn bộ sự kiện cố định có `imported_file_id` tương ứng của người dùng, xóa các thông báo nhắc lịch chưa đọc liên quan và xóa bản ghi trong `imported_files`.  
 Quyền: Chủ tài khoản.
 
@@ -2353,7 +2371,7 @@ Quyền: Chủ tài khoản.
 | 404 | NOT_FOUND | Đợt nhập không tồn tại hoặc thuộc về người dùng khác |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ (transaction tự động rollback) |
 
-Ghi chú: Bắt buộc xóa `fixed_events` trước `imported_files` trong cùng transaction vì khóa ngoại đặt `ON DELETE SET NULL`. Không tác động tới sự kiện nhập tay (`source = 'manual'`) hoặc sự kiện thuộc đợt nạp khác.
+Ghi chú: Bắt buộc xóa `fixed_events` trước `imported_files` trong cùng transaction vì khóa ngoại đặt `ON DELETE SET NULL`. Không tác động tới sự kiện nhập tay (`source = 'manual'`) hoặc sự kiện thuộc đợt nạp khác. Nếu đợt nạp không còn sự kiện cố định nào (`deletedEventsCount = 0`), `message` trả về `"Đã hoàn tác đợt nhập lịch (không còn sự kiện cố định nào thuộc đợt này)"`.
 
 ---
 
