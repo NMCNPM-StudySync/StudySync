@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MutableRefObject } from 'react';
 import { calendarApi, schedulerApi } from '../../services';
 import type {
   CalendarGridItem,
@@ -7,6 +8,7 @@ import type {
   TaskDifficulty,
   TaskPriority,
 } from '../../types/calendar';
+import type { SchedulerTask } from '../../types/scheduler';
 import {
   countTitleCodePoints,
   DEFAULT_TASK_DURATION_MINUTES,
@@ -25,9 +27,21 @@ import {
 } from '../../utils/vietnam-time';
 import { formatVnTime } from '../../utils/calendar-layout';
 import { Button } from '../ui';
+import {
+  MISSED_BADGE_CLASS,
+  NEUTRAL_INFO_BANNER_CLASS,
+  OVERLAP_BANNER_CLASS,
+  RESCHEDULE_BADGE_CLASS,
+} from './calendarTheme';
 import { toUserErrorMessage } from '../../utils/api-error-message';
 import { isSafeHttpUrl } from '../../utils/meetings-helpers';
 import { shortenNoticeEntityTitle } from '../../utils/name-validation';
+import {
+  requestProposal,
+  toErrorMessage as toProposalErrorMessage,
+  useProposalReview,
+} from '../scheduler/ProposalReview';
+import type { ReplanNotice } from '../scheduler/ProposalReview';
 
 export type CalendarModalState =
   | { kind: 'item'; item: CalendarGridItem }
@@ -39,18 +53,21 @@ export type CalendarModalState =
     }
   | null;
 
-export type NoticeTone = 'info' | 'success' | 'warning';
+export type NoticeTone = 'info' | 'success' | 'warning' | 'error';
 
 interface EventDetailModalProps {
   modalState: CalendarModalState;
   overlappingItems?: CalendarGridItem[];
   existingFixedEvents?: CalendarGridItem[];
+  taskById?: ReadonlyMap<string, SchedulerTask>;
   onClose: () => void;
   onChangeModalState: (next: CalendarModalState) => void;
   onSaved: (notice?: string, tone?: NoticeTone) => void;
   onOpenMeetingGroup?: (groupId: string) => void;
   onOpenScheduler?: () => void;
 }
+
+const EMPTY_TASK_MAP: ReadonlyMap<string, SchedulerTask> = new Map();
 
 const PRIORITY_OPTIONS: Array<{ key: TaskPriority; label: string }> = [
   { key: 'low', label: 'Thấp' },
@@ -1216,10 +1233,12 @@ function FixedEventCenteredModal({
             </div>
           </div>
 
-          {/* Cảnh báo trùng giờ màu vàng mềm */}
+          {/* Cảnh báo trùng giờ: chỉ nổi màu tím khi thực sự trùng giờ */}
           <div
             role={hasOverlapAlert ? 'alert' : undefined}
-            className="rounded-xl bg-brand-warning px-4 py-3 text-xs leading-relaxed text-brand-warningText"
+            className={`rounded-xl px-4 py-3 text-xs leading-relaxed ${
+              hasOverlapAlert ? OVERLAP_BANNER_CLASS : NEUTRAL_INFO_BANNER_CLASS
+            }`}
           >
             <div className="font-bold">
               {displayedOverlaps.length > 0
@@ -1233,7 +1252,7 @@ function FixedEventCenteredModal({
                   ? 'Sự kiện đang trùng khung giờ trên lịch cá nhân'
                   : 'Sự kiện trùng giờ vẫn được lưu'}
             </div>
-            <p className="mt-0.5">Sự kiện cố định trùng giờ vẫn được lưu kèm nhãn cảnh báo vàng.</p>
+            <p className="mt-0.5">Sự kiện cố định trùng giờ vẫn được lưu kèm nhãn tím "Trùng".</p>
           </div>
 
           {errorMsg && (
@@ -1467,7 +1486,7 @@ function GroupMeetingDetailModal({
           {item.hasOverlap && (
             <div
               role="alert"
-              className="rounded-xl bg-brand-warning px-4 py-2.5 text-xs font-semibold text-brand-warningText"
+              className={`rounded-xl px-4 py-2.5 text-xs font-semibold ${OVERLAP_BANNER_CLASS}`}
             >
               Cuộc họp này trùng khung giờ với một sự kiện khác trên lịch cá nhân của bạn.
             </div>
@@ -1502,52 +1521,114 @@ const STUDY_STATUS_LABELS = {
 
 function StudySlotDetailModal({
   item,
+  taskById = EMPTY_TASK_MAP,
+  escapeBlockedRef,
   onClose,
   onSaved,
   onOpenScheduler,
 }: {
   item: CalendarGridItem;
+  taskById?: ReadonlyMap<string, SchedulerTask>;
+  escapeBlockedRef?: MutableRefObject<boolean>;
   onClose: () => void;
   onSaved: (notice?: string, tone?: NoticeTone) => void;
   onOpenScheduler?: () => void;
 }) {
   const [openedAtMs] = useState(() => Date.now());
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<'studied' | 'missed' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const isSubmitting = submittingAction !== null;
 
   const status = item.studyStatus ?? 'scheduled';
   const needsReschedule = status === 'scheduled' && Boolean(item.needsReschedule);
   const hasStarted = new Date(item.startsAt).getTime() <= openedAtMs;
+  const linkedTask = item.taskId ? taskById.get(item.taskId) : undefined;
+  // Đồng bộ với missableSlots() bên /scheduler: ẩn nút nếu việc đã bị xóa (taskId === null) hoặc đã hoàn thành
+  const taskUnavailable = item.taskId === null || linkedTask?.isDone === true;
   // Cùng điều kiện với POST /api/scheduler/completed-session; backend vẫn kiểm lại
   const canMarkStudied = status === 'scheduled' && hasStarted && !needsReschedule;
+  // Báo bỏ lỡ (buổi đã đến giờ) hoặc tìm lại khung bù (buổi đã bỏ lỡ): cùng POST /api/scheduler/missed-session
+  const canReportMissed =
+    status === 'scheduled' && hasStarted && !needsReschedule && !taskUnavailable;
+  const canFindMakeup = status === 'missed' && !taskUnavailable;
+
+  // Kết thúc luồng mà không lưu khung bù: đóng hộp thoại, tải lại tuần (buổi có thể vừa thành "Bỏ lỡ")
+  const handleReviewNotice = (notice: ReplanNotice) => {
+    onSaved(notice.text, notice.tone);
+  };
+  const review = useProposalReview({
+    taskById,
+    onNotice: handleReviewNotice,
+    onAccepted: (message, tone) => onSaved(message, tone),
+  });
+
+  useEffect(() => {
+    if (!escapeBlockedRef) return;
+    // Nhường quyền xử lý Escape cho ReplanPreviewModal (<Modal>) và chặn đóng khi đang gửi API
+    escapeBlockedRef.current = isSubmitting || review.isOpen;
+    return () => {
+      escapeBlockedRef.current = false;
+    };
+  }, [escapeBlockedRef, isSubmitting, review.isOpen]);
 
   let hint: string;
   if (status === 'studied') {
     hint = 'Buổi học này đã được tính vào thống kê giờ học.';
   } else if (status === 'missed') {
-    hint = 'Buổi học đã được ghi nhận bỏ lỡ. Mở trang Xếp lịch để chọn khung giờ bù.';
+    hint = taskUnavailable
+      ? 'Buổi học đã được ghi nhận bỏ lỡ. Việc gắn với buổi này đã hoàn thành hoặc không còn tồn tại.'
+      : 'Buổi học đã được ghi nhận bỏ lỡ. Bấm "Tìm khung giờ bù" để xem tối đa 2 khung giờ bù.';
   } else if (needsReschedule) {
     hint =
       'Khung giờ này trùng sự kiện cố định hoặc vượt hạn chót. Mở trang Xếp lịch để tái xếp lịch.';
   } else if (hasStarted) {
-    hint =
-      'Đánh dấu đã học để tính thời lượng vào thống kê. Nếu bạn đã lỡ buổi này, mở trang Xếp lịch để báo lỡ và nhận khung giờ bù.';
+    hint = taskUnavailable
+      ? 'Đánh dấu đã học để tính thời lượng vào thống kê.'
+      : 'Đánh dấu đã học để tính thời lượng vào thống kê. Nếu bạn đã lỡ buổi này, bấm "Báo bỏ lỡ & tìm giờ bù" để xem khung giờ bù.';
   } else {
     hint = 'Buổi học chưa bắt đầu. Bạn có thể đánh dấu đã học từ giờ bắt đầu.';
   }
 
+  const handleFindMakeup = async () => {
+    if (isSubmitting || !(canReportMissed || canFindMakeup)) return;
+    setSubmittingAction('missed');
+    setErrorMsg(null);
+    try {
+      const outcome = await requestProposal({ kind: 'missed', slotId: resolveRawId(item) });
+      review.present(outcome);
+      if (outcome.kind === 'preview') {
+        setSubmittingAction(null);
+      }
+    } catch (err: unknown) {
+      setErrorMsg(
+        stripInternalRuleCodes(
+          toProposalErrorMessage(
+            err,
+            status === 'missed'
+              ? 'Không thể tìm khung giờ bù. Vui lòng thử lại.'
+              : 'Không thể báo bỏ lỡ buổi học. Vui lòng thử lại.',
+          ),
+        ),
+      );
+      setSubmittingAction(null);
+    }
+  };
+
   const handleMarkStudied = async () => {
     if (isSubmitting) return;
-    setIsSubmitting(true);
+    setSubmittingAction('studied');
     setErrorMsg(null);
     try {
       await schedulerApi.markCompleted(resolveRawId(item));
       onSaved(`Đã đánh dấu đã học "${shortenNoticeEntityTitle(item.title)}".`, 'success');
     } catch (err: unknown) {
       setErrorMsg(extractErrorMessage(err, 'Không thể đánh dấu đã học. Vui lòng thử lại.'));
-      setIsSubmitting(false);
+      setSubmittingAction(null);
     }
   };
+
+  // Hộp xem trước khung bù thay thế chi tiết buổi học cho đến khi xác nhận hoặc hủy
+  if (review.isOpen) return <>{review.modal}</>;
 
   return (
     <div
@@ -1603,9 +1684,15 @@ function StudySlotDetailModal({
 
           <div className="space-y-1">
             <p className="text-xs font-bold text-brand-navy">Trạng thái</p>
-            <p className="text-sm text-brand-slate">
-              {needsReschedule ? 'Cần xếp lại' : STUDY_STATUS_LABELS[status]}
-            </p>
+            {needsReschedule ? (
+              <span className={`inline-block ${RESCHEDULE_BADGE_CLASS}`}>Cần xếp lại</span>
+            ) : status === 'missed' ? (
+              <span className={`inline-block ${MISSED_BADGE_CLASS}`}>
+                {STUDY_STATUS_LABELS[status]}
+              </span>
+            ) : (
+              <p className="text-sm text-brand-slate">{STUDY_STATUS_LABELS[status]}</p>
+            )}
           </div>
 
           <p className="text-xs text-brand-muted">{hint}</p>
@@ -1613,7 +1700,7 @@ function StudySlotDetailModal({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-xl bg-brand-warning px-4 py-2.5 text-xs font-semibold text-brand-warningText"
+              className="rounded-xl border border-brand-alertText/30 bg-brand-alert px-4 py-2.5 text-xs font-semibold text-brand-alertText"
             >
               {errorMsg}
             </div>
@@ -1626,6 +1713,26 @@ function StudySlotDetailModal({
               Mở trang Xếp lịch
             </Button>
           )}
+          {canReportMissed && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleFindMakeup()}
+              disabled={isSubmitting}
+            >
+              {submittingAction === 'missed' ? 'Đang tìm...' : 'Báo bỏ lỡ & tìm giờ bù'}
+            </Button>
+          )}
+          {canFindMakeup && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => void handleFindMakeup()}
+              disabled={isSubmitting}
+            >
+              {submittingAction === 'missed' ? 'Đang tìm...' : 'Tìm khung giờ bù'}
+            </Button>
+          )}
           {canMarkStudied ? (
             <Button
               variant="primary"
@@ -1633,10 +1740,10 @@ function StudySlotDetailModal({
               onClick={() => void handleMarkStudied()}
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Đang lưu...' : 'Đánh dấu đã học'}
+              {submittingAction === 'studied' ? 'Đang lưu...' : 'Đánh dấu đã học'}
             </Button>
           ) : (
-            <Button variant="secondary" size="sm" onClick={onClose}>
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
               Đóng
             </Button>
           )}
@@ -1650,16 +1757,19 @@ export function EventDetailModal({
   modalState,
   overlappingItems = [],
   existingFixedEvents = [],
+  taskById = EMPTY_TASK_MAP,
   onClose,
   onChangeModalState,
   onSaved,
   onOpenMeetingGroup,
   onOpenScheduler,
 }: EventDetailModalProps) {
+  const escapeBlockedRef = useRef(false);
+
   useEffect(() => {
     if (!modalState) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !escapeBlockedRef.current) {
         onClose();
       }
     };
@@ -1720,6 +1830,8 @@ export function EventDetailModal({
       <StudySlotDetailModal
         key={`item-slot-${item.id}`}
         item={item}
+        taskById={taskById}
+        escapeBlockedRef={escapeBlockedRef}
         onClose={onClose}
         onSaved={onSaved}
         onOpenScheduler={onOpenScheduler}

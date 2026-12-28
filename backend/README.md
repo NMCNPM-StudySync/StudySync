@@ -70,6 +70,27 @@ Các biến bên dưới được đọc từ `src/config/env.ts`, tập lệnh 
 | `AUTH_RATE_LIMIT_REGISTER_WINDOW_MS` | `number` | `3600000` | Không | Độ dài cửa sổ đếm đăng ký (ms), mặc định 1 giờ. |
 | `AUTH_RATE_LIMIT_LOGIN_MAX` | `number` | `10` | Không | Số lần `POST /api/auth/login` tối đa mỗi IP trong một cửa sổ. |
 | `AUTH_RATE_LIMIT_LOGIN_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm đăng nhập (ms), mặc định 15 phút. |
+| `AUTH_RATE_LIMIT_GOOGLE_MAX` | `number` | `10` | Không | Số lần `POST /api/auth/google` tối đa mỗi IP trong một cửa sổ (bộ đếm riêng, không dùng chung với đăng nhập mật khẩu). |
+| `AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm đăng nhập Google (ms), mặc định 15 phút. |
+| `GOOGLE_AUTH_ENABLED` | `boolean` | `false` | Không | Bật đăng nhập Google (`true` hoặc `false`, không phân biệt hoa thường). Tắt thì `POST /api/auth/google` trả `503 FEATURE_DISABLED`, các chức năng khác chạy bình thường. Giá trị khác `true`/`false` làm server dừng khi khởi động. |
+| `GOOGLE_CLIENT_ID` | `string` | *(trống)* | **Có khi bật Google** | OAuth 2.0 Web Client ID trên Google Cloud Console (#310); backend kiểm `aud` của ID token bằng giá trị này. Không phải bí mật nhưng không được để giá trị mẫu chứa `<>`. |
+| `AUTH_RATE_LIMIT_EMAIL_MAX` | `number` | `5` | Không | Số lần tối đa mỗi IP trong một cửa sổ cho `POST /api/auth/forgot-password` và `POST /api/auth/resend-verification` (mỗi endpoint một bộ đếm). |
+| `AUTH_RATE_LIMIT_EMAIL_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm của hai endpoint gửi email (ms), mặc định 15 phút. |
+| `AUTH_RATE_LIMIT_TOKEN_MAX` | `number` | `10` | Không | Số lần tối đa mỗi IP trong một cửa sổ cho `POST /api/auth/reset-password` và `POST /api/auth/verify-email` (mỗi endpoint một bộ đếm). |
+| `AUTH_RATE_LIMIT_TOKEN_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm của hai endpoint dùng token trong email (ms), mặc định 15 phút. |
+| `EMAIL_AUTH_ENABLED` | `boolean` | `false` | Không | Bật gửi email xác thực và đặt lại mật khẩu (Issue #312). Tắt thì đăng ký vẫn chạy nhưng không gửi email, `forgot-password` và `resend-verification` trả `503 FEATURE_DISABLED`. Bật thì bắt buộc có `FRONTEND_URL` và ít nhất một kênh gửi hợp lệ (`GMAIL_API_*`, `BREVO_API_KEY` + `EMAIL_FROM`, hoặc `SMTP_*`), thiếu là server dừng khi khởi động. |
+| `EMAIL_TRANSPORT` | `string` | `auto` | Không | Kênh gửi email: `auto` (ưu tiên HTTPS API cổng 443 và giữ SMTP làm fallback nếu cùng cấu hình), `gmail-api`, `brevo`, hoặc `smtp`. |
+| `FRONTEND_URL` | `string` | `http://localhost:5173` | **Có khi bật email** | Một origin frontend, không có đường dẫn và dấu `/` cuối, dùng dựng liên kết `/verify-email?token=...` và `/reset-password?token=...`. Tách biệt với `CORS_ORIGIN`. |
+| `GMAIL_API_CLIENT_ID` | `string` | *(trống)* | **Có khi dùng Gmail API** | OAuth 2.0 Client ID dùng để lấy access token gửi mail qua Gmail REST API (cổng 443). |
+| `GMAIL_API_CLIENT_SECRET` | `string` | *(trống)* | **Có khi dùng Gmail API** | OAuth 2.0 Client Secret đi kèm `GMAIL_API_CLIENT_ID`. Bí mật, không commit, không ghi vào log. |
+| `GMAIL_API_REFRESH_TOKEN` | `string` | *(trống)* | **Có khi dùng Gmail API** | OAuth 2.0 Refresh Token cấp quyền `https://www.googleapis.com/auth/gmail.send`. Bí mật, không commit, không ghi vào log. |
+| `BREVO_API_KEY` | `string` | *(trống)* | **Có khi dùng Brevo API** | Khóa API v3 của Brevo để gửi email qua HTTPS cổng 443 (`https://api.brevo.com/v3/smtp/email`). Bí mật, không commit. |
+| `SMTP_HOST` | `string` | *(trống)* | **Có khi chỉ dùng SMTP** | Máy chủ SMTP, ví dụ `smtp.gmail.com` (cục bộ) hoặc `smtp-relay.brevo.com` (cổng `2525`). |
+| `SMTP_PORT` | `number` | `465` | Không | Cổng SMTP: `465` (TLS trực tiếp), `587` (STARTTLS), hoặc `2525` (`SMTP_SECURE=false`). Render Free chặn outbound `25`, `465`, `587`. |
+| `SMTP_SECURE` | `boolean` | `true` nếu cổng 465, ngược lại `false` | Không | `true` dùng TLS ngay khi kết nối; `false` thì bắt buộc nâng cấp STARTTLS. |
+| `SMTP_USER` | `string` | *(trống)* | **Có khi chỉ dùng SMTP** | Tài khoản đăng nhập máy chủ SMTP (ví dụ Gmail đã bật xác minh 2 bước). |
+| `SMTP_PASS` | `string` | *(trống)* | **Có khi chỉ dùng SMTP** | App Password hoặc SMTP key; backend tự bỏ dấu cách. Bí mật, không commit, không ghi vào log. |
+| `EMAIL_FROM` | `string` | bằng `SMTP_USER` (khi dùng SMTP) | **Có khi dùng Brevo** | Người gửi hiển thị đúng cú pháp email hoặc `Tên <email>`, ví dụ `StudySync <studysync.noreply@gmail.com>`. |
 
 > **Lưu ý bảo mật tuyệt đối (P0):**
 > - Tuyệt đối **KHÔNG commit tệp `.env`** hoặc bất kỳ chuỗi kết nối chứa mật khẩu thật lên GitHub repository.
@@ -167,9 +188,12 @@ Có thể thay bước 2–3 bằng `npm run migrate:redo` (rollback rồi chạ
 | File | Nội dung |
 | :--- | :--- |
 | `1794574466995_init-tv1-tables.ts` | Hàm `set_updated_at()` và 4 bảng TV1: `users`, `groups`, `group_members`, `invitation_links` |
-| `1795016290231_create-remaining-tables.ts` | 10 bảng còn lại: TV2 (`recurring_rules`, `imported_files`, `fixed_events`, `tasks`), TV3 (`schedule_proposals`, `study_slots`), TV4 (`meeting_proposals`, `meeting_invitations`, `reminders`), TV5 (`kanban_cards`) |
+| `1795016290231_create-remaining-tables.ts` | 10 bảng còn lại của nền M3: TV2 (`recurring_rules`, `imported_files`, `fixed_events`, `tasks`), TV3 (`schedule_proposals`, `study_slots`), TV4 (`meeting_proposals`, `meeting_invitations`, `reminders`), TV5 (`kanban_cards`) |
+| `1796486731791_create-notifications-table.ts` | Bảng thứ 15 (`notifications`, TV4 — thông báo nhắc việc trong ứng dụng, Issue #206) |
+| `1796657286295_add-user-profile-and-token-version.ts` | Mở rộng bảng `users` thêm `phone`, `avatar_url`, `token_version` (TV1 — hồ sơ và thu hồi phiên, Issue #202) |
+| `1797906837646_add-auth-oauth-and-tokens.ts` | Mở rộng `users` (`password_hash` cho phép `NULL`, thêm `google_id` duy nhất và `email_verified_at`) và tạo bảng thứ 16 `auth_tokens` (TV1 — Google OAuth, xác thực email và đặt lại mật khẩu, Issue #309) |
 
-Hai file cùng tạo đủ 14 bảng, 24 khóa ngoại (7 `CASCADE`, 5 `SET NULL`, 12 `RESTRICT`) theo `docs/data-dictionary.md` (Phần 3, Bảng 4.1 và 4.2). Lưu ý khi sửa hoặc thêm migration:
+Năm tệp migration cùng tạo đủ **16 bảng**, **26 khóa ngoại** (8 `CASCADE`, 5 `SET NULL`, 13 `RESTRICT`) theo `docs/data-dictionary.md` (Phần 3, Bảng 4.1 và 4.2). Lưu ý khi sửa hoặc thêm migration:
 
 - Tạo bảng theo chiều khóa ngoại (bảng cha trước), hàm `down` xóa theo chiều ngược lại.
 - Khóa ngoại vòng `schedule_proposals` ↔ `study_slots`: `up` tạo `schedule_proposals` chưa có `missed_slot_id`, tạo `study_slots`, rồi `ALTER TABLE` thêm cột và khóa ngoại. `down` bỏ khóa ngoại `fk_schedule_proposals_missed_slot_id` trước khi xóa hai bảng.

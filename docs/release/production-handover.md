@@ -6,7 +6,7 @@
 - **Hạn:** nộp 21/12/2026 17:00 · Done 21/12/2026 22:00 (UTC+7)
 
 > **Quy ước điền:** mọi ô `[ĐIỀN]` phải lấy từ kết quả chạy thật kèm đường dẫn bằng chứng. Không dán bí mật (mật khẩu, JWT_SECRET, chuỗi kết nối đầy đủ) vào tài liệu này. Link staging hoặc riêng `/health` chưa đủ nghiệm thu.
-> **Trạng thái biên bản:** cập nhật 22/12/2026 theo quyết định chốt đích bàn giao của Kiên, hoàn tất các mục kỹ thuật và xử lý các điểm review của Nhi trên PR #307. Đã chốt **cụm production riêng** làm môi trường bàn giao (giữ staging cho kiểm thử). Đã có bằng chứng: 4/4 migration, deploy BE/FE (`63e5498`), `/health`, CORS, link con SPA, smoke API 25/25 (21/12 15:59), smoke giao diện 6 phân hệ chính (21/12 22:02–22:25; còn thiếu bằng chứng giao diện cho thao tác sửa/xóa lịch cá nhân), rà Render `Application logs` trong cửa sổ smoke 21/12 22:02–22:25 (0 lỗi 500/exception/restart), dọn dữ liệu test (22:31), sao lưu logic & bản sạch trên Drive (22:59, đã chuyển sang chế độ hạn chế 22/12), khôi phục cô lập đạt (16:02), quay lui cô lập đạt (16:16), đổi mật khẩu DB & `JWT_SECRET` (21:50–21:58), Render Auto-Deploy Off (22:35), ngắt Git Vercel project `study-sync` (22:38), mời & xác nhận Supabase cho Hưng + chốt phương án quyền dự phòng gói miễn phí, gắn tag `v1.0.0` trỏ `63e5498` (22/12 08:56) và chuẩn bị bản nháp GitHub Release. **Còn chờ:** xác nhận nhận bàn giao của Hưng (`@Neqqipy`), cấp riêng mật khẩu DB cho Hưng khi cần chạy runbook, kết luận review của Nhi (`@HuynhNhi-311`) và công bố GitHub Release sau khi Nhi duyệt.
+> **Trạng thái biên bản:** cập nhật 22/12/2026 theo quyết định chốt đích bàn giao của Kiên, hoàn tất các mục kỹ thuật và xử lý các điểm review của Nhi trên PR #307. Đã chốt **cụm production riêng** làm môi trường bàn giao (giữ staging cho kiểm thử). Đã có bằng chứng: 4/4 migration, deploy BE/FE (`63e5498`), `/health`, CORS, link con SPA, smoke API 25/25 (21/12 15:59), smoke giao diện 6 phân hệ chính (21/12 22:02–22:25; còn thiếu bằng chứng giao diện cho thao tác sửa/xóa lịch cá nhân), rà Render `Application logs` trong cửa sổ smoke 21/12 22:02–22:25 (0 lỗi 500/exception/restart), dọn dữ liệu test (22:31), sao lưu logic & bản sạch trên Drive (22:59, đã chuyển sang chế độ hạn chế 22/12), khôi phục cô lập đạt (16:02), quay lui cô lập đạt (16:16), đổi mật khẩu DB & `JWT_SECRET` (21:50–21:58), Render Auto-Deploy Off (22:35), ngắt Git Vercel project `study-sync` (22:38), mời & xác nhận Supabase cho Hưng + chốt phương án quyền dự phòng gói miễn phí, gắn tag `v1.0.0` trỏ `63e5498` (22/12 08:56) và chuẩn bị bản nháp GitHub Release. **Còn chờ:** xác nhận nhận bàn giao của Hưng (`@Neqqipy`), cấp riêng mật khẩu DB cho Hưng khi cần chạy runbook, và tách link ảnh smoke khỏi thư mục backup đang khóa (PR `#307` đã được Nhi `@HuynhNhi-311` duyệt ngày `27/12/2026`; GitHub Release `v1.0.0` đã công bố ngày `27/12/2026`).
 
 ## 1. Tóm tắt kết luận
 
@@ -17,13 +17,13 @@
 | URL API mà FE thực gọi | `https://studysync-backend-prod.onrender.com/api` (đã đối chiếu trong bản build FE `/assets/index-DxTkA-MV.js`) |
 | SHA nghiệm thu #286 | `5973bf8` (`5973bf872c3c4d7ff8bda9569f795d05da36287b`) |
 | SHA đang deploy | `63e5498` (`63e5498f96e56ae3e4c97c8152e55769a82a329d`); diff `5973bf8...63e5498` chỉ gồm 2 tệp tài liệu kiểm thử (`docs/testing/integration-tests.md`, `docs/testing/regression-round-3.md`) |
-| Tag & Release phát hành | Tag `v1.0.0` đã tạo trên `63e5498` (`22/12/2026 08:56 UTC+7`); đã chuẩn bị bản nháp GitHub Release, công bố tại `https://github.com/NMCNPM-StudySync/StudySync/releases/tag/v1.0.0` sau khi Nhi duyệt |
+| Tag & Release phát hành | Tag `v1.0.0` đã tạo trên `63e5498` (`22/12/2026 08:56 UTC+7`); đã công bố [Release v1.0.0](https://github.com/NMCNPM-StudySync/StudySync/releases/tag/v1.0.0) ngày `27/12/2026` sau khi Nhi duyệt PR #307 |
 | Bản đóng băng cũ | `v0.3.0` → `a7b3a2f` (15/12/2026, giữ nguyên tag cũ) |
 | Thời điểm cutover (UTC+7) | BE Live 15:46:39, FE Ready khoảng 15:42, ngày 21/12/2026 |
 | Khóa cấu hình & bảo mật (21/12/2026) | Đổi mật khẩu DB & `JWT_SECRET` (21:50–21:58, `/health` 200); Render `Auto-Deploy = Off` (22:35); ngắt Git Vercel `study-sync` (22:38) |
 | Kết luận smoke production | Đạt 25/25 bước qua API production (15:59) và đạt qua giao diện trình duyệt cho 6 phân hệ chính (`22:02–22:25`, 21/12/2026, [ảnh Drive](https://drive.google.com/drive/folders/1x9XhMjbEF6mJEc3HpIUbfQx9US3qi1jL?usp=sharing)); thao tác sửa/xóa lịch cá nhân còn thiếu bằng chứng giao diện (đã phủ ở smoke API và `#286`). Dữ liệu thử đã dọn sạch lúc ~22:31 |
 | Kết luận restore | Đạt (16:02, mục 4) |
-| Reviewer (Nhi) – ngày duyệt | [Chờ Nhi (`@HuynhNhi-311`) kiểm lại và điền kết luận] |
+| Reviewer (Nhi) – ngày duyệt | Đạt ([review PR #307](https://github.com/NMCNPM-StudySync/StudySync/pull/307#pullrequestreview-6520409940)), ngày duyệt `27/12/2026` |
 
 ## 2. Danh mục môi trường production (theo #256)
 
@@ -166,5 +166,5 @@ Lượt smoke đã có: lượt 1 chạy bằng **script gọi API production** 
 
 | Người | Kết luận | Link bằng chứng | Ngày duyệt |
 | :--- | :--- | :--- | :--- |
-| Nhi (`@HuynhNhi-311`) | [Chờ review commit mới] | [Chờ điền] | [Chờ điền] |
+| Nhi (`@HuynhNhi-311`) | Đạt | [PR #307 review](https://github.com/NMCNPM-StudySync/StudySync/pull/307#pullrequestreview-6520409940) | `27/12/2026` |
 | Hưng (`@Neqqipy`, nhận bàn giao) | [Chờ xác nhận nhận bàn giao (Supabase, runbook, Drive backup, chia sẻ màn hình Vercel/Render)] | [Chờ comment trên PR #307 / Issue #287] | [Chờ điền] |

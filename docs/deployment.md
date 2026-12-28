@@ -117,6 +117,21 @@ Bảng 4.1: Danh mục biến môi trường cấu hình tại Render
 | `CORS_ORIGIN` | `https://studysync-frontend-zeta.vercel.app` | Config | Origin frontend được phép gọi API qua Bearer JWT. Production yêu cầu origin cụ thể và cấm `*`. Có thể cấu hình nhiều origin cách nhau bằng dấu phẩy. Backend dùng origin đầu tiên ngoài localhost để dựng liên kết mời nhóm, nên đặt domain Staging trước các domain dự phòng. Xem [cấu hình backend](../backend/src/config/env.ts) và Issue #126. |
 | `APP_TIMEZONE` | `Asia/Ho_Chi_Minh` | Config | Quy định múi giờ nhập liệu và hiển thị của ứng dụng theo BR-07. |
 | `MAX_IMPORT_FILE_MB` | `5` | Config | Giới hạn dung lượng tối đa của tệp nạp thời khóa biểu `.ics` và `.csv` theo BR-05. |
+| `GOOGLE_AUTH_ENABLED` | `false` *(hoặc `true` khi bật)* | Config | Cờ bật/tắt đăng nhập Google OAuth 2.0 (mặc định `false` ở dev/CI nếu chưa cấu hình). |
+| `GOOGLE_CLIENT_ID` | `<client-id>.apps.googleusercontent.com` | Config | OAuth 2.0 Web Client ID dùng để xác minh `aud` của Google ID Token (bắt buộc khi `GOOGLE_AUTH_ENABLED=true`). |
+| `EMAIL_AUTH_ENABLED` | `false` *(hoặc `true` khi bật)* | Config | Cờ bật/tắt gửi email giao dịch xác thực tài khoản và đặt lại mật khẩu (mặc định `false` ở dev/CI). |
+| `EMAIL_TRANSPORT` | `auto` | Config | Kênh gửi mail: `auto` (ưu tiên HTTPS API cổng 443 và giữ SMTP làm fallback nếu cùng cấu hình), `gmail-api`, `brevo`, hoặc `smtp`. |
+| `FRONTEND_URL` | `https://studysync-frontend-zeta.vercel.app` | Config | Một origin frontend duy nhất không có dấu `/` ở cuối để dựng liên kết trong email (`/verify-email`, `/reset-password`). Tách biệt với `CORS_ORIGIN`. |
+| `GMAIL_API_CLIENT_ID` | `<gmail-oauth-client-id>.apps.googleusercontent.com` | Config | OAuth 2.0 Client ID dùng để lấy access token gửi mail qua Gmail REST API (cổng `443`, tránh bị Render Free chặn SMTP). |
+| `GMAIL_API_CLIENT_SECRET` | *(OAuth Client Secret đã ẩn)* | Secret | OAuth 2.0 Client Secret đi kèm `GMAIL_API_CLIENT_ID`. Tuyệt đối không commit lên Git. |
+| `GMAIL_API_REFRESH_TOKEN` | *(OAuth Refresh Token đã ẩn)* | Secret | Refresh token có scope `https://www.googleapis.com/auth/gmail.send` để gửi mail qua HTTPS `443`. Tuyệt đối không commit lên Git. |
+| `BREVO_API_KEY` | *(tùy chọn, thay thế hoặc dự phòng)* | Secret | API key v3 của Brevo để gửi email qua HTTPS cổng `443` (`https://api.brevo.com/v3/smtp/email`). Tuyệt đối không commit lên Git. |
+| `SMTP_HOST` | `smtp.gmail.com` *(cục bộ)* hoặc `smtp-relay.brevo.com` *(cổng `2525`)* | Config | Máy chủ SMTP dự phòng hoặc chạy cục bộ. **Lưu ý:** Render Free chặn outbound SMTP cổng `25`, `465`, `587` nên trên Render Free cần dùng HTTPS API (`443`) hoặc SMTP cổng `2525`. |
+| `SMTP_PORT` | `465` *(cục bộ)* / `2525` *(Brevo dự phòng trên Render Free)* | Config | Cổng kết nối SMTP (`465` SSL/TLS, `587` STARTTLS, `2525` STARTTLS). |
+| `SMTP_SECURE` | `true` *(với `465`; `false` với `587` hoặc `2525`)* | Config | Bật mã hóa TLS trực tiếp cho cổng `465`, tắt cho STARTTLS cổng `587` hoặc `2525`. |
+| `SMTP_USER` | `<tai-khoan-smtp>` | Config | Tài khoản đăng nhập SMTP (bắt buộc khi chỉ dùng `smtp`, tùy chọn khi đã bật HTTPS API). |
+| `SMTP_PASS` | *(App Password / SMTP Key đã ẩn)* | Secret | Mật khẩu ứng dụng Gmail hoặc SMTP Key viết liền không khoảng trắng. Tuyệt đối không commit lên Git. |
+| `EMAIL_FROM` | `StudySync <tai-khoan-gmail@gmail.com>` | Config | Địa chỉ người gửi hiển thị trong email giao dịch (đúng cú pháp email hoặc `Tên <email>`; bắt buộc khi bật Brevo API). |
 
 ### 4.2. Danh mục biến môi trường trên Vercel Dashboard (Frontend)
 
@@ -125,6 +140,7 @@ Bảng 4.2: Danh mục biến môi trường cấu hình tại Vercel
 | Tên biến (Key) | Giá trị cấu hình (Value) | Tính chất | Mô tả kỹ thuật |
 | :--- | :--- | :--- | :--- |
 | `VITE_API_URL` | `https://studysync-backend-staging.onrender.com/api` | Config (Visibility: Config) | Địa chỉ gốc của API backend mà frontend gọi tới. Lưu ý biến client có tiền tố `VITE_` bắt buộc chọn loại `Config` trên Vercel thay vì `Secret`. |
+| `VITE_GOOGLE_CLIENT_ID` | `<client-id>.apps.googleusercontent.com` | Config (Visibility: Config) | OAuth 2.0 Web Client ID trùng với `GOOGLE_CLIENT_ID` ở backend, phục vụ Google Identity Services trên trình duyệt. |
 
 ### 4.3. Quy tắc Bảo mật và Bảo vệ Tài nguyên CSDL Supabase Dùng Chung (P0)
 
@@ -172,6 +188,13 @@ Cơ chế phân quyền và phối hợp quản trị thực tế giữa hai th�
    - **Trường hợp 3: Nghi ngờ lộ `VERCEL_TOKEN`:**
      1. Đăng nhập Vercel -> **Account Settings** -> **Tokens** -> Thu hồi (Delete/Revoke) token cũ ngay lập tức.
      2. Tạo một token mới -> Chạy lệnh `gh secret set VERCEL_TOKEN` cập nhật vào GitHub Repository Secrets để khôi phục luồng tự động deploy frontend.
+   - **Trường hợp 4: Nghi ngờ lộ bí mật gửi email (`GMAIL_API_*`, `BREVO_API_KEY`, hoặc `SMTP_PASS`):**
+     1. Nếu dùng **Gmail REST API**: vào Google Cloud Console → **Credentials** thu hồi/tạo lại OAuth Client Secret (hoặc thu hồi quyền app tại `https://myaccount.google.com/permissions`), phát hành lại `GMAIL_API_REFRESH_TOKEN` và cập nhật trên Render Dashboard.
+     2. Nếu dùng **Brevo HTTP API**: vào Brevo Dashboard → **SMTP & API → API Keys**, xóa key cũ, tạo key v3 mới và cập nhật `BREVO_API_KEY` trên Render Dashboard.
+     3. Nếu dùng **Gmail App Password (`SMTP_PASS`)**: vào Google Account → **Bảo mật (Security)** → **Mật khẩu ứng dụng (App Passwords)**, xóa mục `StudySync SMTP`, tạo App Password 16 ký tự mới và cập nhật `SMTP_PASS` (viết liền không dấu cách) trên Render Dashboard → chờ Render redeploy.
+   - **Trường hợp 5: Thay đổi hoặc thu hồi `GOOGLE_CLIENT_ID`:**
+     1. Đăng nhập Google Cloud Console -> dự án `StudySync` -> **Google Auth Platform** -> **Clients** -> tạo OAuth Web Client mới với đủ 3 Authorized JavaScript Origins hoặc xóa client cũ.
+     2. Cập nhật đồng thời `GOOGLE_CLIENT_ID` trên Render (backend) và `VITE_GOOGLE_CLIENT_ID` trên Vercel (frontend), sau đó trigger redeploy frontend để Vite nhúng biến môi trường mới vào bundle.
 
 ---
 
@@ -315,3 +338,93 @@ Sau khi dump, ghi lại thời điểm UTC, commit/deploy Staging, kích thướ
 - Danh sách thành viên nhóm chỉ truy vấn `display_name`, vai trò và thời điểm tham gia; không truy vấn email hoặc lịch cá nhân. DTO người dùng trong `backend/src/modules/auth/user.entity.ts` không chứa `passwordHash` hay `tokenVersion`; các truy vấn `SELECT *` ở repository user chỉ dùng nội bộ trước khi ánh xạ DTO.
 - Workflow `Supabase Database Keepalive` gần nhất trước khi rà soát có kết quả `success` (2026-12-09 17:34 UTC). Điều này xác nhận workflow chạy thành công tại thời điểm đó, không thay thế lần xác nhận sau deploy.
 - Backend unit tests và build/lint là điều kiện CI cho thay đổi này. Integration test API cần PostgreSQL cục bộ có tên database kết thúc `_test`; không được trỏ vào Staging. Chỉ ghi nhận backup sau khi người vận hành thực hiện mục 8.3 và xác nhận kết quả.
+
+---
+
+## 9. Cấu hình Google OAuth 2.0, Email Giao dịch và Feature Flags (`v1.1.0` – Issue #310)
+
+### 9.1. Google Cloud Console (OAuth 2.0 – ID Token Flow)
+
+Theo quyết định đã chốt tại Issue #308, StudySync sử dụng duy nhất **ID Token Flow qua `POST /api/auth/google`**:
+- Trình duyệt sử dụng Google Identity Services (`@react-oauth/google`) để lấy `credential` (Google ID Token) và gửi lên backend qua payload `{ idToken }`.
+- Backend xác minh chữ ký JWT của Google bằng `google-auth-library` (`OAuth2Client.verifyIdToken`), đối chiếu `aud === GOOGLE_CLIENT_ID` và kiểm tra `email_verified === true`.
+- Hệ thống không sử dụng Authorization Code callback phía server nên **không cần `GOOGLE_CLIENT_SECRET`** và **không cần khai báo Redirect URI** cho backend.
+
+Cấu hình bắt buộc trên Google Cloud Console (`Google Auth Platform`):
+1. **Project:** Tạo project riêng (`StudySync`, chế độ `No organization` với tài khoản `@gmail.com`). Thêm tài khoản quản trị dự phòng (Thư H.A.) vào **IAM & Admin -> IAM** theo mục 4.10.
+2. **Branding & Audience:**
+   - **App name:** `StudySync`.
+   - **User type:** `External`, phạm vi mặc định không nhạy cảm (`openid`, `email`, `profile`).
+   - **Trạng thái phát hành:**
+     - *Chế độ `Testing`:* bắt buộc thêm đủ email Google test của 5 thành viên vào danh sách **Test users** (tài khoản ngoài danh sách sẽ nhận lỗi `403: access_denied`).
+     - *Chế độ `In production`:* yêu cầu cấu hình thêm `Application home page`, `Application privacy policy link` và `Authorized domains`. Khi chỉ dùng các scope cơ bản (`openid`, `email`, `profile`), các tài khoản Google có thể đăng nhập mà không cần chờ duyệt scope nhạy cảm.
+3. **Clients (`Web application`):**
+   - **Authorized JavaScript origins** (không có dấu `/` ở cuối):
+     - `http://localhost:5173` (phát triển cục bộ)
+     - `https://studysync-frontend-zeta.vercel.app` (Staging)
+     - `https://study-sync-phi-dusky.vercel.app` (Production)
+   - **Authorized redirect URIs:** Để trống.
+   - Sao chép `Client ID` cấu hình vào `GOOGLE_CLIENT_ID` (backend) và `VITE_GOOGLE_CLIENT_ID` (frontend).
+
+### 9.2. Dịch vụ Gửi Email Giao dịch 0 đồng (HTTPS API cổng 443 + SMTP Fallback)
+
+> **Lưu ý hạ tầng Render Free (xem `https://render.com/docs/free`):** Render Free **chặn toàn bộ kết nối SMTP đi ra ở các cổng `25`, `465`, `587`**. Nếu chỉ cấu hình Gmail SMTP (`smtp.gmail.com:465` hoặc `587`) trên Render Free, backend sẽ gặp lỗi `ETIMEDOUT` và ghi log `[mail] Gửi email ... thất bại` dù API trả `200`/`201` (vì email được gửi nền không chặn luồng). Vì vậy từ `v1.1.0`, `backend/src/services/mail.service.ts` hỗ trợ gửi qua **HTTPS API cổng `443`** (không bị tường lửa Render Free chặn) và giữ **SMTP** làm kênh chạy cục bộ / fallback.
+
+Chế độ mặc định `EMAIL_TRANSPORT=auto` tự chọn kênh theo thứ tự ưu tiên `gmail-api` → `brevo` → `smtp`, và nếu cấu hình đồng thời cả HTTPS API lẫn `SMTP_*` sẽ tự động dùng `FallbackMailSender` (chuyển sang kênh dự phòng khi kênh chính lỗi).
+
+#### Phương án A (Ưu tiên — 0 đồng, không cần tên miền riêng): Gmail REST API qua HTTPS (`443`)
+Gửi trực tiếp từ tài khoản Gmail của nhóm qua `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`, giữ nguyên chữ ký SPF/DKIM của Google (giới hạn ~500 email/ngày) nên hạn chế rơi vào Spam/từ chối DMARC:
+1. Trong dự án Google Cloud Console `StudySync` (đang ở trạng thái `In production` để refresh token không tự hết hạn sau 7 ngày), bật **Gmail API** tại **APIs & Services → Library**.
+2. Tạo OAuth 2.0 Client phục vụ lấy refresh token gửi mail (hoặc thêm `https://developers.google.com/oauthplayground` vào Authorized redirect URIs tạm thời để cấp token), cấp scope `https://www.googleapis.com/auth/gmail.send` cho tài khoản Gmail gửi mail của nhóm.
+3. Cấu hình trên Render Dashboard (không lưu secret vào Git, Issue hoặc PR):
+   - `EMAIL_AUTH_ENABLED=true`, `EMAIL_TRANSPORT=auto` *(hoặc `gmail-api`)*
+   - `GMAIL_API_CLIENT_ID`, `GMAIL_API_CLIENT_SECRET`, `GMAIL_API_REFRESH_TOKEN`
+   - `EMAIL_FROM=StudySync <tai-khoan-gmail@gmail.com>` *(khuyến nghị điền để hiển thị tên `StudySync`)*
+
+#### Phương án B (Dự phòng HTTPS `443`): Brevo Transactional Email API v3
+Gói 0 đồng của Brevo cấp tối đa 300 email/ngày qua `https://api.brevo.com/v3/smtp/email` (cổng `443`):
+1. Tạo tài khoản Brevo miễn phí, xác thực **Sender** (hoặc **Domain** nếu có tên miền riêng) trong **Senders, Domains & IPs**, sau đó tạo API Key v3 (`xkeysib-...`).
+2. Cấu hình trên Render Dashboard:
+   - `EMAIL_AUTH_ENABLED=true`, `EMAIL_TRANSPORT=auto` *(hoặc `brevo`)*
+   - `BREVO_API_KEY=<api-key-v3>`, `EMAIL_FROM=StudySync <email-da-xac-thuc>`
+3. Lưu ý: nếu chưa có tên miền riêng và dùng sender `@gmail.com`, Brevo có thể viết lại đường gửi qua `brevosend.com` để vượt DMARC, vì vậy cần kiểm tra cả **Hộp thư đến (Inbox)** và **Thư rác (Spam)** khi smoke test.
+
+#### Phương án C (Chạy cục bộ hoặc fallback SMTP)
+- **Máy cá nhân (`localhost`) hoặc Render trả phí / Railway:** tiếp tục dùng Gmail App Password (`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, hoặc `587` + `SMTP_SECURE=false`).
+- **SMTP cổng `2525` trên Render Free (ví dụ Brevo SMTP Relay):** đặt `SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=2525`, `SMTP_SECURE=false` (cần thử gửi thật trên Render Staging vì độ ổn định cổng ngoài `443` phụ thuộc tường lửa nền tảng).
+
+#### Quy trình kiểm tra trước khi gắn tag / công bố Release
+1. Gọi `GET /health` trước khi bắt đầu smoke test để đánh thức Render Free (tránh lỗi `502` tạm thời trong ~20–50 giây cold start).
+2. Thực hiện gửi thử quên mật khẩu trên Staging/Production, rà Render `Application logs` bảo đảm **không có** dòng `[mail] Gửi email ... thất bại`.
+3. Kiểm tra nhận được email thật (cả Inbox và Spam) tại ít nhất 2 hộp thư khác nhau và bấm thành công liên kết đặt lại mật khẩu.
+
+### 9.3. Cơ chế Feature Flags An toàn
+
+Hai cờ tính năng cho phép bật/tắt nhanh các tích hợp ngoài mà không phải sửa mã nguồn:
+
+Bảng 9.1: Hành vi hệ thống theo cờ tính năng Google OAuth và Email
+
+| Biến môi trường | Khi `false` (mặc định dev/CI) | Khi `true` |
+| :--- | :--- | :--- |
+| `GOOGLE_AUTH_ENABLED` | Endpoint `POST /api/auth/google` trả `503 FEATURE_DISABLED` với thông báo tiếng Việt. Các luồng email/mật khẩu hoạt động bình thường. | Kiểm tra bắt buộc `GOOGLE_CLIENT_ID` và xác minh ID Token với Google. |
+| `EMAIL_AUTH_ENABLED` | Tắt gọi dịch vụ gửi mail thật; `POST /api/auth/forgot-password` và `POST /api/auth/resend-verification` trả `503 FEATURE_DISABLED`. Luồng đăng ký mới vẫn chạy bình thường, không gây lỗi `500` làm kẹt đăng ký. | Bắt buộc cấu hình `FRONTEND_URL` và ít nhất một kênh gửi hợp lệ (`GMAIL_API_*`, `BREVO_API_KEY` + `EMAIL_FROM`, hoặc `SMTP_*`). Gửi email xác thực tài khoản và đặt lại mật khẩu qua kênh đã chọn bằng liên kết tạo từ `FRONTEND_URL`. |
+
+*(Lưu ý: `FRONTEND_URL` chỉ chứa duy nhất 1 origin không có dấu `/` ở cuối, ví dụ `https://studysync-frontend-zeta.vercel.app`, để ghép chính xác `${FRONTEND_URL}/verify-email?token=...` và `${FRONTEND_URL}/reset-password?token=...`.)*
+
+### 9.4. Danh sách Tài khoản Giả Phục vụ Test Chéo (`#319`)
+
+Không lưu địa chỉ email cá nhân, tài khoản quản trị SMTP, mật khẩu hoặc token thật trong kho mã nguồn. Các địa chỉ trong Bảng 9.2 là **mẫu minh họa** phục vụ quy hoạch kiểm thử; danh sách tài khoản test thật (và mật khẩu giả tương ứng) sẽ được chốt và chia sẻ qua kênh bảo mật nội bộ của nhóm khi chạy `#319`. Hệ thống chuẩn hóa email bằng `trim().toLowerCase()` và biểu thức `^[^\s@]+@[^\s@]+\.[^\s@]+$`, nên người kiểm thử có thể dùng bí danh `+tag` trên một **hộp thư test thật của nhóm** để nhận email xác thực và đặt lại mật khẩu.
+
+Bảng 9.2: Phân loại mẫu tài khoản giả phục vụ test chéo `#319`
+
+| Nhóm | Mẫu định danh tài khoản test | Điều kiện dữ liệu | Ca kiểm thử chính và lưu ý |
+| :--- | :--- | :--- | :--- |
+| **1. Email/MK chưa xác thực** | `studysync.test+unverified@gmail.com` *(luồng email)* hoặc `unverified@studysync.test` *(seed/DB cục bộ)*; dùng 1 Gmail test phụ chưa xác thực khi kiểm thử chặn Google `409` | `email_verified_at IS NULL`, có `password_hash` | Kiểm thử `/resend-verification` và `/verify-email` (hạn 24 giờ). Ca chặn tự liên kết Google (`409 EMAIL_NOT_VERIFIED_LINK_REQUIRED`) bắt buộc dùng đúng địa chỉ Gmail trùng với Google ID Token, không dùng bí danh `+tag`. |
+| **2. Email/MK đã xác thực** | `studysync.test+verified@gmail.com` *(luồng email)* hoặc `verified@studysync.test` *(seed/DB cục bộ)* | `email_verified_at IS NOT NULL`, có `password_hash` | Kiểm thử `/forgot-password` (phản hồi trung tính), `/reset-password` (link dùng 1 lần, thu hồi JWT cũ trả `401`). Ca tự liên kết Google vào tài khoản đã xác thực cần dùng đúng địa chỉ Gmail trùng với Google ID Token. |
+| **3. Email Google chưa từng đăng ký** | 1 tài khoản Google test phụ *(chưa từng đăng ký StudySync, không dùng Gmail gửi SMTP)* | Chưa tồn tại trong bảng `users` | Đăng nhập Google tạo mới (`password_hash = NULL`, `email_verified_at = now()`), đăng nhập lại lần 2, đặt mật khẩu lần đầu qua `POST /api/auth/set-password`. |
+
+Thứ tự chuẩn bị trước khi chạy test chéo `#319`:
+1. Chốt 3 tài khoản test cụ thể (theo Bảng 9.2) và chia sẻ mật khẩu giả qua kênh nội bộ bảo mật, không dán vào Issue/PR.
+2. Đăng ký tài khoản Nhóm 1 ở trạng thái chưa bấm link xác thực; đăng ký tài khoản Nhóm 2 và hoàn tất bấm link xác thực (kiểm tra cả Hộp thư đến và Spam).
+3. Kiểm tra tài khoản Google test phụ Nhóm 3 chưa có trong bảng `users` trước khi chạy luồng đăng nhập Google tạo tài khoản mới (nếu chạy lại ca test, xóa bản ghi test trên CSDL cục bộ hoặc đổi sang Gmail test phụ khác).
+4. Với ca `409 EMAIL_NOT_VERIFIED_LINK_REQUIRED`, đăng ký trước bằng email/mật khẩu với đúng địa chỉ Gmail test phụ (không xác thực email), sau đó đăng nhập Google bằng chính tài khoản đó.

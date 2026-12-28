@@ -16,6 +16,10 @@ export function createEventsRouter(
     limit: '10mb',
   });
 
+  // Endpoints lịch sử nạp tệp và hoàn tác (đặt trước /:eventId để tránh bắt nhầm param)
+  router.get('/imports', controller.listImports);
+  router.delete('/imports/:importedFileId', controller.rollbackImport);
+
   // Endpoints nạp tệp (đặt trước /:eventId để tránh bắt nhầm param)
   router.post('/import/ics', rawFileParser, controller.importIcs);
   router.post('/import/csv', rawFileParser, controller.importCsv);

@@ -8,6 +8,7 @@ import {
 } from '../utils/calendar-import';
 import { ApiError } from './apiClient';
 import { calendarApi } from './calendarApi';
+import { notifyScheduleUpdated } from '../utils/schedule-sync';
 
 export interface EnrichedImportErrorDetail extends ApiErrorDetail {
   lineContent?: string | null;
@@ -228,6 +229,7 @@ export function startCalendarImportUpload(
         activeUpload: null,
         latestOutcome: outcome,
       });
+      notifyScheduleUpdated({ reason: 'calendar-updated' });
       return outcome;
     } catch (err: unknown) {
       let outcome: ImportFailureOutcome;

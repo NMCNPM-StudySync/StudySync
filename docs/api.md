@@ -22,7 +22,7 @@
 
 Mọi response của backend, gồm response lỗi, có các header `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-XSS-Protection: 0`, `Permissions-Policy` và `Content-Security-Policy`. HTTPS được kết thúc tại reverse proxy của Render.
 
-`POST /api/auth/login` mặc định được giới hạn 10 request mỗi IP trong 15 phút; `POST /api/auth/register` mặc định được giới hạn 5 request mỗi IP trong 1 giờ. Có thể cấu hình bằng biến môi trường `AUTH_RATE_LIMIT_LOGIN_MAX`, `AUTH_RATE_LIMIT_LOGIN_WINDOW_MS`, `AUTH_RATE_LIMIT_REGISTER_MAX`, `AUTH_RATE_LIMIT_REGISTER_WINDOW_MS` (xem `backend/README.md`). Khi vượt ngưỡng, API trả `429` với `{ "error": { "code": "RATE_LIMITED", "message": "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút." } }`, kèm `Retry-After` (giây) và `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. Bộ đếm hiện lưu trong bộ nhớ của từng tiến trình.
+`POST /api/auth/login` mặc định được giới hạn 10 request mỗi IP trong 15 phút; `POST /api/auth/register` mặc định được giới hạn 5 request mỗi IP trong 1 giờ; `POST /api/auth/google` có bộ đếm riêng, mặc định 10 request mỗi IP trong 15 phút; `POST /api/auth/forgot-password` và `POST /api/auth/resend-verification` mỗi endpoint một bộ đếm, mặc định 5 request mỗi IP trong 15 phút; `POST /api/auth/reset-password` và `POST /api/auth/verify-email` mỗi endpoint một bộ đếm, mặc định 10 request mỗi IP trong 15 phút. Có thể cấu hình bằng biến môi trường `AUTH_RATE_LIMIT_LOGIN_MAX`, `AUTH_RATE_LIMIT_LOGIN_WINDOW_MS`, `AUTH_RATE_LIMIT_REGISTER_MAX`, `AUTH_RATE_LIMIT_REGISTER_WINDOW_MS`, `AUTH_RATE_LIMIT_GOOGLE_MAX`, `AUTH_RATE_LIMIT_GOOGLE_WINDOW_MS`, `AUTH_RATE_LIMIT_EMAIL_MAX`, `AUTH_RATE_LIMIT_EMAIL_WINDOW_MS`, `AUTH_RATE_LIMIT_TOKEN_MAX`, `AUTH_RATE_LIMIT_TOKEN_WINDOW_MS` (xem `backend/README.md`). Khi vượt ngưỡng, API trả `429` với `{ "error": { "code": "RATE_LIMITED", "message": "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút." } }`, kèm `Retry-After` (giây) và `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. Bộ đếm hiện lưu trong bộ nhớ của từng tiến trình.
 
 ## Dạng phản hồi thành công
 
@@ -111,6 +111,7 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | 422 | FILE_INVALID | File import sai định dạng hoặc có dòng không hợp lệ (kể cả tên việc quá 200 ký tự, BR-08); trả kèm tối đa 20 dòng lỗi đầu tiên (BR-06); với .ics báo theo sự kiện kèm số dòng bắt đầu khối VEVENT; lỗi gồm thiếu tên hoặc giờ bắt đầu, giờ kết thúc không sau giờ bắt đầu, TZID không nhận ra được, tệp không có sự kiện nào; mỗi phần tử details có dạng `{line?, issue}`: `line` bỏ trống khi lỗi cấp tệp (tệp rỗng, không có sự kiện, sai định dạng, ảnh), còn lỗi trong một VEVENT vẫn có `line` là dòng bắt đầu khối |
 | 429 | RATE_LIMITED | Gửi yêu cầu đăng nhập hoặc đăng ký quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ, không lộ chi tiết kỹ thuật cho người dùng |
+| 503 | FEATURE_DISABLED | Tính năng đang tắt theo cấu hình máy chủ (ví dụ `GOOGLE_AUTH_ENABLED=false`, `EMAIL_AUTH_ENABLED=false`) |
 
 ## Danh sách endpoint theo module
 
@@ -120,12 +121,17 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV1 | POST /api/auth/login | Đăng nhập hệ thống | Đã làm |
 | TV1 | POST /api/auth/refresh | Làm mới token | Chưa hỗ trợ (v0.3) |
 | TV1 | POST /api/auth/logout | Đăng xuất, thu hồi refresh token | Chưa hỗ trợ (v0.3) |
-| TV1 | POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | Chưa hỗ trợ (v0.3) |
+| TV1 | POST /api/auth/forgot-password | Yêu cầu email đặt lại mật khẩu | Đã làm (v1.1.0) |
+| TV1 | POST /api/auth/reset-password | Đặt lại mật khẩu bằng liên kết trong email | Đã làm (v1.1.0) |
+| TV1 | POST /api/auth/verify-email | Xác thực email bằng liên kết trong email | Đã làm (v1.1.0) |
+| TV1 | POST /api/auth/resend-verification | Gửi lại email xác thực | Đã làm (v1.1.0) |
 | TV1 | GET /api/users/me | Lấy thông tin tài khoản cá nhân | Đã làm |
 | TV1 | PATCH /api/users/me | Cập nhật hồ sơ cá nhân | Đã làm |
 | TV1 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | Đã làm |
 | TV1 | POST /api/auth/change-password | Đổi mật khẩu và thu hồi toàn bộ phiên cũ | Đã làm |
 | TV1 | POST /api/auth/logout-all | Đăng xuất khỏi tất cả thiết bị | Đã làm |
+| TV1 | POST /api/auth/google | Đăng nhập hoặc tạo tài khoản bằng Google ID token | Đã làm (v1.1.0) |
+| TV1 | POST /api/auth/set-password | Đặt mật khẩu lần đầu cho tài khoản tạo từ Google | Đã làm (v1.1.0) |
 | TV1 | POST /api/groups | Tạo nhóm đồ án mới | Đã làm |
 | TV1 | GET /api/groups | Danh sách nhóm của người dùng | Đã làm |
 | TV1 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | Đã làm |
@@ -145,6 +151,8 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV2 | DELETE /api/events/{eventId} | Xóa sự kiện cố định | Đã làm |
 | TV2 | POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | Đã làm |
 | TV2 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | Đã làm |
+| TV2 | GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | Đã làm (v1.1.0) |
+| TV2 | DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa sự kiện thuộc đợt | Đã làm (v1.1.0) |
 | TV2 | GET /api/tasks | Danh sách việc cần làm cá nhân | Đã làm |
 | TV2 | POST /api/tasks | Tạo việc cần làm mới | Đã làm |
 | TV2 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | Đã làm |
@@ -221,7 +229,7 @@ Ghi chú: <Quy định nghiệp vụ áp dụng, giới hạn, lưu ý cho front
 
 <!-- TV1:BEGIN -->
 
-Trạng thái endpoint: xem bảng bên dưới · Người viết: Thư H.A. · Người review: Nhi · Cập nhật: 10/11/2026
+Trạng thái endpoint: xem bảng bên dưới · Người viết: Thư H.A., Nhi · Người review: Kiên, Nhi · Cập nhật: 25/12/2026 (v1.1.0)
 
 Phạm vi: US-01 đến US-07. Use case: U001 đến U007. Mọi endpoint theo quy ước chung ở đầu file (REST, JSON UTF-8, tiền tố `/api`, camelCase, id là UUID, thời gian ISO 8601 hậu tố Z và luôn có mili giây khi API trả về, dạng phản hồi `data` hoặc `error`).
 
@@ -249,9 +257,15 @@ User:
   "displayName": "Nguyễn Văn An",
   "phone": null,
   "avatarUrl": null,
+  "hasPassword": true,
+  "emailVerified": false,
   "createdAt": "2026-11-05T13:00:00.000Z"
 }
 ```
+
+`emailVerified` (từ v1.1.0, Issue #312) cho biết email đã được xác thực hay chưa: bấm liên kết trong email xác thực, đặt lại mật khẩu qua email, hoặc tài khoản tạo bằng Google. Giao diện dùng trường này để hiện nút "Gửi lại email xác thực". Tài khoản chưa xác thực vẫn đăng nhập và dùng ứng dụng bình thường; chỉ bị chặn tự liên kết Google (`409 EMAIL_NOT_VERIFIED_LINK_REQUIRED`).
+
+`hasPassword` (từ v1.1.0) cho biết tài khoản đã có mật khẩu hay chưa. Tài khoản tạo bằng Google có `hasPassword = false` cho tới khi gọi `POST /api/auth/set-password`; giao diện dùng trường này để hiện "Thiết lập mật khẩu" thay cho "Đổi mật khẩu". User không bao giờ chứa `passwordHash`, `tokenVersion` hay `googleId`.
 
 GroupSummary (nhóm nhìn từ phía người đang đăng nhập):
 
@@ -287,12 +301,17 @@ Member:
 | POST /api/auth/login | Đăng nhập | US-02 | Công khai | Đã làm |
 | POST /api/auth/refresh | Làm mới token | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.3) |
 | POST /api/auth/logout | Đăng xuất | US-02 | Công khai (dùng cookie refresh) | Chưa hỗ trợ (v0.3) |
-| POST /api/auth/forgot-password | Yêu cầu đặt lại mật khẩu | US-02 | Công khai | Chưa hỗ trợ (v0.3) |
+| POST /api/auth/forgot-password | Yêu cầu email đặt lại mật khẩu | US-02 | Công khai | Đã làm (v1.1.0) |
+| POST /api/auth/reset-password | Đặt lại mật khẩu bằng liên kết trong email | US-02 | Công khai (token trong email) | Đã làm (v1.1.0) |
+| POST /api/auth/verify-email | Xác thực email | US-01 | Công khai (token trong email) | Đã làm (v1.1.0) |
+| POST /api/auth/resend-verification | Gửi lại email xác thực | US-01, US-06 | Công khai | Đã làm (v1.1.0) |
 | GET /api/users/me | Lấy thông tin cá nhân | US-02, US-06 | Đã đăng nhập | Đã làm |
 | PATCH /api/users/me | Cập nhật hồ sơ cá nhân | US-06 | Đã đăng nhập | Đã làm |
 | PUT /api/auth/profile | Cập nhật hồ sơ cá nhân (họ tên, SĐT, avatar URL) | US-06 | Đã đăng nhập | Đã làm |
 | POST /api/auth/change-password | Đổi mật khẩu và thu hồi phiên cũ | US-06 | Đã đăng nhập | Đã làm |
 | POST /api/auth/logout-all | Đăng xuất khỏi tất cả thiết bị | US-02, US-06 | Đã đăng nhập | Đã làm |
+| POST /api/auth/google | Đăng nhập hoặc tạo tài khoản bằng Google | US-01, US-02 | Công khai | Đã làm (v1.1.0) |
+| POST /api/auth/set-password | Đặt mật khẩu cho tài khoản Google | US-06 | Đã đăng nhập | Đã làm (v1.1.0) |
 | POST /api/groups | Tạo nhóm | US-03 | Đã đăng nhập | Đã làm |
 | GET /api/groups | Danh sách nhóm của tôi | US-03, US-07 | Đã đăng nhập | Đã làm |
 | GET /api/groups/{groupId} | Chi tiết nhóm và danh sách thành viên | US-04, US-07 | Thành viên nhóm | Đã làm |
@@ -347,13 +366,18 @@ Quyền: công khai.
       "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
       "email": "an.nguyen@example.com",
       "displayName": "Nguyễn Văn An",
+      "phone": null,
+      "avatarUrl": null,
+      "hasPassword": true,
+      "emailVerified": false,
       "createdAt": "2026-11-05T13:00:00.000Z"
-    }
+    },
+    "verificationEmailQueued": true
   }
 }
 ```
 
-`expiresAt` là thời điểm token hết hạn, bằng lúc cấp cộng 7 ngày. Ví dụ trên đã chuẩn hóa email về chữ thường.
+`expiresAt` là thời điểm token hết hạn, bằng lúc cấp cộng 7 ngày. Ví dụ trên đã chuẩn hóa email về chữ thường. `verificationEmailQueued` (từ v1.1.0) là `true` khi máy chủ đã tạo liên kết xác thực và đưa email vào hàng gửi; `false` khi `EMAIL_AUTH_ENABLED=false`, khi vừa gửi trong 60 giây hoặc khi không tạo được liên kết. Giao diện dùng trường này để quyết định có hiện hướng dẫn "Kiểm tra hộp thư" hay không.
 
 **Cookie:** v0.3 không đặt cookie refresh token; phiên chỉ dựa vào `token` trong body (xem "Quy định áp dụng cho TV1"). Thiết kế cookie `refresh_token` để dành cho phiên bản sau, xem `POST /api/auth/refresh`.
 
@@ -394,7 +418,7 @@ Ví dụ lỗi 409:
 }
 ```
 
-**Ghi chú:** BR-08. Việc kiểm tra email trùng dựa vào ràng buộc `uq_users_email` (xem từ điển dữ liệu), nên hai yêu cầu đăng ký đồng thời với cùng email chỉ có một yêu cầu thành công, yêu cầu còn lại nhận 409. Phiên bản đầu không gửi email kích hoạt. Nếu người dùng đến từ liên kết mời, frontend dùng token vừa nhận rồi gọi tiếp `POST /api/invitations/{token}/join`.
+**Ghi chú:** BR-08. Việc kiểm tra email trùng dựa vào ràng buộc `uq_users_email` (xem từ điển dữ liệu), nên hai yêu cầu đăng ký đồng thời với cùng email chỉ có một yêu cầu thành công, yêu cầu còn lại nhận 409. Từ v1.1.0 (Issue #312), khi `EMAIL_AUTH_ENABLED=true` backend gửi email xác thực có liên kết `${FRONTEND_URL}/verify-email?token=...` hạn 24 giờ. Email gửi nền sau khi phản hồi: dịch vụ email chậm, lỗi hoặc tắt cờ đều không làm đăng ký thất bại (lỗi chỉ ghi log, không ghi token, địa chỉ nhận hay mật khẩu SMTP). Nếu người dùng đến từ liên kết mời, frontend dùng token vừa nhận rồi gọi tiếp `POST /api/invitations/{token}/join`.
 
 ---
 
@@ -431,6 +455,10 @@ Quyền: công khai.
       "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
       "email": "an.nguyen@example.com",
       "displayName": "Nguyễn Văn An",
+      "phone": null,
+      "avatarUrl": null,
+      "hasPassword": true,
+      "emailVerified": true,
       "createdAt": "2026-11-05T13:00:00.000Z"
     }
   }
@@ -445,6 +473,7 @@ Quyền: công khai.
 | --- | --- | --- |
 | 400 | VALIDATION_ERROR | Thiếu email hoặc mật khẩu, hoặc email không đúng dạng chuỗi |
 | 401 | UNAUTHORIZED | Email không tồn tại hoặc mật khẩu sai. Thông báo giống nhau cho cả hai trường hợp |
+| 401 | PASSWORD_NOT_SET | Tài khoản tạo bằng Google và chưa đặt mật khẩu (từ v1.1.0); thông báo hướng người dùng chọn "Đăng nhập bằng Google" hoặc đặt mật khẩu trong Hồ sơ |
 | 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần trong thời gian ngắn |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
@@ -459,7 +488,7 @@ Ví dụ lỗi 401:
 }
 ```
 
-**Ghi chú:** không nêu cụ thể email hay mật khẩu sai, và không đặt `details` cho lỗi này, để không lộ email nào đã đăng ký. Thời gian xử lý của hai trường hợp (email không tồn tại, mật khẩu sai) nên tương đương nhau, tức vẫn so khớp với một bản băm giả khi không tìm thấy email.
+**Ghi chú:** không nêu cụ thể email hay mật khẩu sai, và không đặt `details` cho lỗi này, để không lộ email nào đã đăng ký. Thời gian xử lý của hai trường hợp (email không tồn tại, mật khẩu sai) nên tương đương nhau, tức vẫn so khớp với một bản băm giả khi không tìm thấy email. Ngoại lệ từ v1.1.0 (Issue #311): tài khoản Google chưa có mật khẩu nhận `PASSWORD_NOT_SET` để người dùng biết cách đăng nhập; vẫn so với bản băm giả để thời gian phản hồi không khác biệt.
 
 ---
 
@@ -506,10 +535,8 @@ Quyền: công khai (xác thực bằng cookie refresh token nếu có). Gọi v
 
 ### POST /api/auth/forgot-password
 
-> **Chưa hỗ trợ ở v0.3 (xem Issue #220).** Backend chưa có route này (gọi sẽ nhận 404 NOT_FOUND) và frontend không gọi tới. Trang `/forgot-password` chỉ thông báo tính năng chưa được hỗ trợ vì hệ thống chưa có hạ tầng gửi email; khi triển khai cần thêm token đặt lại dùng một lần có hạn, giới hạn số yêu cầu và endpoint đặt mật khẩu mới. Nội dung bên dưới là thiết kế dự kiến cho phiên bản sau; triển khai cần migration mới, cập nhật từ điển dữ liệu, cấu hình dịch vụ gửi email và được duyệt thay đổi phạm vi.
-
-Module: TV1 · Story: US-02 · Trạng thái: Chưa hỗ trợ (v0.3)  
-Mô tả: yêu cầu gửi email hướng dẫn đặt lại mật khẩu.  
+Module: TV1 · Story: US-02 · Người viết: Nhi · Trạng thái: Đã làm (v1.1.0, Issue #312)  
+Mô tả: yêu cầu gửi email chứa liên kết đặt lại mật khẩu.  
 Quyền: công khai.
 
 **Body**
@@ -518,18 +545,165 @@ Quyền: công khai.
 | --- | --- | --- | --- |
 | email | string | Có | Email tài khoản. Backend chuẩn hóa chữ thường và cắt khoảng trắng |
 
-**Kết quả thành công (200):** luôn trả 200 dù email có tồn tại hay không, để không lộ email nào đã đăng ký.
+```json
+{ "email": "an.nguyen@example.com" }
+```
+
+**Kết quả thành công (200):** luôn trả cùng một nội dung dù email có tồn tại hay không, để không lộ email nào đã đăng ký.
 
 ```json
-{ "data": { "message": "Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi" } }
+{
+  "data": {
+    "message": "Nếu email đã đăng ký tài khoản StudySync, hướng dẫn đặt lại mật khẩu đã được gửi tới hộp thư. Vui lòng kiểm tra cả thư mục Spam."
+  }
+}
 ```
+
+Khi email thuộc một tài khoản (kể cả tài khoản Google chưa có mật khẩu), backend:
+
+1. Bỏ qua nếu tài khoản vừa nhận email đặt lại trong 60 giây (chống spam hộp thư); phản hồi vẫn như trên.
+2. Đánh dấu đã dùng (`used_at`) mọi liên kết đặt lại cũ chưa dùng, nên chỉ liên kết mới nhất còn hiệu lực.
+3. Sinh token ngẫu nhiên 32 byte (chuỗi base64url 43 ký tự), lưu bản băm SHA-256 vào `auth_tokens` với `type = 'reset_password'`, hạn 30 phút. CSDL không lưu token gốc.
+4. Gửi nền email có liên kết `${FRONTEND_URL}/reset-password?token=<token>`. Lỗi gửi chỉ ghi log, không đổi phản hồi.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Thiếu email hoặc sai định dạng (`details` có `field: "email"`) |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần (bộ đếm riêng, xem "Security headers và giới hạn xác thực") |
+| 503 | FEATURE_DISABLED | `EMAIL_AUTH_ENABLED=false` |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### POST /api/auth/reset-password
+
+Module: TV1 · Story: US-02 · Người viết: Nhi · Trạng thái: Đã làm (v1.1.0, Issue #312)  
+Mô tả: đặt mật khẩu mới bằng token trong liên kết email; thu hồi mọi phiên đăng nhập cũ.  
+Quyền: công khai, xác thực bằng token trong email (không cần JWT).
+
+**Body**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| token | string | Có | Giá trị `token` trên liên kết `/reset-password?token=...` |
+| newPassword | string | Có | Từ 8 đến 72 ký tự (tối đa 72 byte UTF-8), gồm cả chữ cái và chữ số |
+
+```json
+{ "token": "q3V9yZ0b2mH1c8kN6xT4rW7aP5sL0dF2gJ9eQ1uB3vC", "newPassword": "matkhaumoi2027" }
+```
+
+**Kết quả thành công (200)**
+
+```json
+{ "data": { "message": "Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới." } }
+```
+
+Trong một giao dịch, backend khóa dòng token (`FOR UPDATE`), kiểm còn hạn và `used_at IS NULL`, cập nhật `password_hash` (bcrypt cost 10), tăng `token_version` để mọi JWT cũ nhận `401 UNAUTHORIZED`, đánh dấu `used_at` cho token này và mọi liên kết đặt lại khác còn treo. Vì người dùng vừa chứng minh sở hữu hộp thư, `email_verified_at` được ghi nếu trước đó còn trống. Phản hồi không cấp JWT mới; người dùng đăng nhập lại bằng mật khẩu mới. Mật khẩu sai chuẩn bị từ chối trước khi đọc token, nên liên kết vẫn dùng được cho lần nhập sau.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `newPassword` không đạt quy định (`details` có `field: "newPassword"`) |
+| 400 | AUTH_TOKEN_INVALID | Thiếu token, sai dạng hoặc không tồn tại (kể cả token xác thực email) |
+| 400 | AUTH_TOKEN_EXPIRED | Đã quá 30 phút kể từ lúc gửi |
+| 400 | AUTH_TOKEN_USED | Liên kết đã dùng hoặc đã bị thay bằng liên kết mới hơn |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+Ví dụ lỗi 400:
+
+```json
+{
+  "error": {
+    "code": "AUTH_TOKEN_EXPIRED",
+    "message": "Liên kết đã hết hạn. Vui lòng yêu cầu gửi liên kết mới.",
+    "details": [{ "field": "token", "issue": "Liên kết đã hết hạn. Vui lòng yêu cầu gửi liên kết mới." }]
+  }
+}
+```
+
+---
+
+### POST /api/auth/verify-email
+
+Module: TV1 · Story: US-01 · Người viết: Nhi · Trạng thái: Đã làm (v1.1.0, Issue #312)  
+Mô tả: xác thực email bằng token trong liên kết email gửi khi đăng ký hoặc gửi lại.  
+Quyền: công khai, xác thực bằng token trong email (không cần JWT).
+
+**Body**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| token | string | Có | Giá trị `token` trên liên kết `/verify-email?token=...` |
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "message": "Xác thực email thành công.",
+    "user": {
+      "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
+      "email": "an.nguyen@example.com",
+      "displayName": "Nguyễn Văn An",
+      "phone": null,
+      "avatarUrl": null,
+      "hasPassword": true,
+      "emailVerified": true,
+      "createdAt": "2026-11-05T13:00:00.000Z"
+    }
+  }
+}
+```
+
+Liên kết hạn 24 giờ, dùng một lần. Backend ghi `users.email_verified_at` và `auth_tokens.used_at`, đồng thời vô hiệu các liên kết xác thực khác còn treo. Xác thực email không thu hồi phiên đăng nhập đang có. Sau khi xác thực, đăng nhập Google cùng email sẽ được liên kết thay vì bị chặn `409 EMAIL_NOT_VERIFIED_LINK_REQUIRED`.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | AUTH_TOKEN_INVALID | Thiếu token, sai dạng hoặc không tồn tại (kể cả token đặt lại mật khẩu) |
+| 400 | AUTH_TOKEN_EXPIRED | Đã quá 24 giờ kể từ lúc gửi |
+| 400 | AUTH_TOKEN_USED | Liên kết đã dùng hoặc đã bị thay bằng liên kết mới hơn |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### POST /api/auth/resend-verification
+
+Module: TV1 · Story: US-01, US-06 · Người viết: Nhi · Trạng thái: Đã làm (v1.1.0, Issue #312)  
+Mô tả: gửi lại email xác thực (dùng ở trang `/verify-email` khi liên kết hết hạn và ở Hồ sơ).  
+Quyền: công khai.
+
+**Body**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| email | string | Có | Email tài khoản. Backend chuẩn hóa chữ thường và cắt khoảng trắng |
+
+**Kết quả thành công (200):** luôn trả cùng một nội dung, dù email không tồn tại, đã xác thực hay vừa gửi trong 60 giây.
+
+```json
+{
+  "data": {
+    "message": "Nếu email đã đăng ký và chưa được xác thực, liên kết xác thực mới đã được gửi tới hộp thư. Vui lòng kiểm tra cả thư mục Spam."
+  }
+}
+```
+
+Chỉ tài khoản chưa xác thực mới nhận email. Liên kết mới thay toàn bộ liên kết xác thực cũ chưa dùng.
 
 **Lỗi có thể gặp**
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
 | 400 | VALIDATION_ERROR | Thiếu email hoặc sai định dạng |
-| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần (xem bảng mã lỗi dùng chung) |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần (bộ đếm riêng) |
+| 503 | FEATURE_DISABLED | `EMAIL_AUTH_ENABLED=false` |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---
@@ -550,6 +724,10 @@ Quyền: chủ tài khoản (đã đăng nhập).
     "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
     "email": "an.nguyen@example.com",
     "displayName": "Nguyễn Văn An",
+    "phone": null,
+    "avatarUrl": null,
+    "hasPassword": true,
+    "emailVerified": true,
     "createdAt": "2026-11-05T13:00:00.000Z"
   }
 }
@@ -562,14 +740,14 @@ Quyền: chủ tài khoản (đã đăng nhập).
 | 401 | UNAUTHORIZED | Chưa gửi token, token sai hoặc đã hết hạn 7 ngày |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
-**Ghi chú:** Khi mở lại ứng dụng, `AuthProvider` kiểm tra `expiresAt` lưu cục bộ trong `tokenStorage`; nếu token bị thu hồi hoặc tài khoản bị xóa phía máy chủ trước hạn, giao diện sẽ phát hiện khi các trang được bảo vệ gọi API (bao gồm endpoint này) và trả `401`. Không bao giờ trả `passwordHash`.
+**Ghi chú:** Khi mở lại ứng dụng, `AuthProvider` kiểm tra `expiresAt` lưu cục bộ trong `tokenStorage`; nếu token bị thu hồi hoặc tài khoản bị xóa phía máy chủ trước hạn, giao diện sẽ phát hiện khi các trang được bảo vệ gọi API (bao gồm endpoint này) và trả `401`. Không bao giờ trả `passwordHash`, `tokenVersion` hay `googleId`.
 
 ---
 
 ### PATCH /api/users/me
 
 Module: TV1 · Story: US-06 · Người viết: Thư H.A. · Trạng thái: Đã làm  
-Mô tả: sửa tên hiển thị của tài khoản đang đăng nhập.  
+Mô tả: sửa hồ sơ cá nhân (tên hiển thị, và tùy chọn số điện thoại, đường dẫn ảnh đại diện) của tài khoản đang đăng nhập.  
 Quyền: chủ tài khoản.
 
 **Tham số đường dẫn và query:** Không có.
@@ -578,7 +756,11 @@ Quyền: chủ tài khoản.
 
 | Tên | Kiểu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
-| displayName | string | Có | Tên hiển thị mới, tối đa 100 ký tự sau chuẩn hóa NFC (BR-08) |
+| displayName | string | Tùy chọn* | Tên hiển thị mới, tối đa 100 ký tự sau chuẩn hóa NFC (BR-08) |
+| phone | string \| null | Không | Số điện thoại 8–15 chữ số (chuỗi rỗng hoặc `null` để xóa) |
+| avatarUrl | string \| null | Không | URL ảnh đại diện `http://` hoặc `https://`, tối đa 500 ký tự (chuỗi rỗng hoặc `null` để xóa) |
+
+*(Cần gửi ít nhất một trường trong body).*
 
 ```json
 { "displayName": "Nguyễn Văn An (K24)" }
@@ -592,6 +774,10 @@ Quyền: chủ tài khoản.
     "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
     "email": "an.nguyen@example.com",
     "displayName": "Nguyễn Văn An (K24)",
+    "phone": null,
+    "avatarUrl": null,
+    "hasPassword": true,
+    "emailVerified": true,
     "createdAt": "2026-11-05T13:00:00.000Z"
   }
 }
@@ -679,6 +865,7 @@ Quyền: chủ tài khoản.
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
 | 400 | VALIDATION_ERROR | Mật khẩu hiện tại sai, thiếu trường, hoặc mật khẩu mới không đạt chuẩn |
+| 400 | PASSWORD_NOT_SET | Tài khoản tạo bằng Google chưa có mật khẩu; dùng `POST /api/auth/set-password` (từ v1.1.0) |
 | 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
@@ -705,6 +892,121 @@ Quyền: chủ tài khoản.
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
 | 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+---
+
+### POST /api/auth/google
+
+Module: TV1 · Story: US-01, US-02 · Issue: #311 · Trạng thái: Đã làm (v1.1.0)  
+Mô tả: đăng nhập bằng Google theo flow ID token đã chốt ở #308. Frontend lấy Google ID token (`credential` của Google Identity Services) và gửi lên; backend xác minh chữ ký bằng `google-auth-library`, kiểm `aud` bằng `GOOGLE_CLIENT_ID` và chỉ chấp nhận `email_verified === true`.  
+Quyền: công khai. Bật/tắt bằng `GOOGLE_AUTH_ENABLED`; có giới hạn tần suất riêng (`AUTH_RATE_LIMIT_GOOGLE_*`).
+
+**Nội dung gửi lên (body)**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| idToken | string | Có | Google ID token, tối đa 8192 ký tự |
+
+**Cách xử lý tài khoản**
+
+| Tình huống | Kết quả |
+| --- | --- |
+| Đã có tài khoản mang `google_id` này | Đăng nhập, trả 200 (kể cả khi email phía Google đã đổi) |
+| Email chưa có trong hệ thống | Tạo tài khoản mới, trả 201: `password_hash` NULL, `email_verified_at` là giờ hiện tại, lưu `google_id` và `avatar_url` (bỏ qua nếu không phải URL http/https hoặc dài quá 500 ký tự). Tên hiển thị lấy từ Google theo BR-08 (bỏ ký tự điều khiển, gộp khoảng trắng, NFC, trim, cắt còn 100 code point); tên rỗng thì dùng phần trước @ của email, sau cùng là "Người dùng Google" |
+| Email đã có, đã xác thực và chưa liên kết Google | Gắn `google_id`, trả 200; tên và avatar cũ giữ nguyên, mật khẩu cũ vẫn dùng được |
+| Email đã có nhưng chưa xác thực | Từ chối 409 `EMAIL_NOT_VERIFIED_LINK_REQUIRED` để chống chiếm tài khoản đăng ký trước (pre-account takeover) |
+| Email đã liên kết một tài khoản Google khác | Từ chối 409 `GOOGLE_ACCOUNT_CONFLICT` |
+
+**Kết quả thành công (201 khi tạo mới, 200 khi đăng nhập hoặc liên kết)**
+
+```json
+{
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIs...",
+    "expiresAt": "2026-12-30T11:30:00.000Z",
+    "isNewUser": true,
+    "user": {
+      "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
+      "email": "an.nguyen@gmail.com",
+      "displayName": "Nguyễn Văn An",
+      "phone": null,
+      "avatarUrl": "https://lh3.googleusercontent.com/a/example.png",
+      "hasPassword": false,
+      "emailVerified": true,
+      "createdAt": "2026-12-23T11:30:00.000Z"
+    }
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Thiếu `idToken`, không phải chuỗi hoặc dài quá 8192 ký tự |
+| 401 | GOOGLE_TOKEN_INVALID | Token sai chữ ký, hết hạn, sai `aud`/`iss`, thiếu `sub` hoặc email |
+| 401 | GOOGLE_EMAIL_NOT_VERIFIED | `email_verified` của Google khác `true` |
+| 409 | EMAIL_NOT_VERIFIED_LINK_REQUIRED | Email đã đăng ký bằng mật khẩu nhưng chưa xác thực |
+| 409 | GOOGLE_ACCOUNT_CONFLICT | Email đã liên kết với tài khoản Google khác |
+| 429 | RATE_LIMITED | Gửi yêu cầu quá nhiều lần trong thời gian ngắn |
+| 503 | FEATURE_DISABLED | `GOOGLE_AUTH_ENABLED=false` hoặc máy chủ chưa cấu hình `GOOGLE_CLIENT_ID` |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+Ví dụ lỗi 503:
+
+```json
+{
+  "error": {
+    "code": "FEATURE_DISABLED",
+    "message": "Đăng nhập bằng Google hiện chưa được bật. Vui lòng đăng nhập bằng email và mật khẩu."
+  }
+}
+```
+
+---
+
+### POST /api/auth/set-password
+
+Module: TV1 · Story: US-06 · Issue: #311 · Trạng thái: Đã làm (v1.1.0)  
+Mô tả: đặt mật khẩu lần đầu cho tài khoản tạo bằng Google (`hasPassword = false`). Băm bcrypt cost 10, tăng `token_version` để thu hồi phiên cũ và trả token mới để người dùng vẫn đăng nhập. Sau đó tài khoản đăng nhập được song song bằng Google và bằng email/mật khẩu.  
+Quyền: chủ tài khoản.
+
+**Nội dung gửi lên (body)**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| newPassword | string | Có | Từ 8 ký tự đến 72 byte UTF-8, gồm cả chữ cái và chữ số |
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIs...",
+    "expiresAt": "2026-12-30T11:40:00.000Z",
+    "message": "Đặt mật khẩu thành công. Từ nay bạn có thể đăng nhập bằng email và mật khẩu.",
+    "user": {
+      "id": "0b8f6f5e-2c1a-4c7e-9d4b-3a5f1e7c9a10",
+      "email": "an.nguyen@gmail.com",
+      "displayName": "Nguyễn Văn An",
+      "phone": null,
+      "avatarUrl": null,
+      "hasPassword": true,
+      "emailVerified": true,
+      "createdAt": "2026-12-23T11:30:00.000Z"
+    }
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Mật khẩu mới không đạt chuẩn |
+| 401 | UNAUTHORIZED | Chưa đăng nhập, token hết hạn hoặc đã bị thu hồi |
+| 409 | PASSWORD_ALREADY_SET | Tài khoản đã có mật khẩu; dùng `POST /api/auth/change-password` |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 ---
@@ -1483,6 +1785,8 @@ Phạm vi: US-08 đến US-15. Use case: U011 đến U015. Mọi endpoint tuân 
 | DELETE /api/events/{eventId} | Xóa sự kiện cố định | US-12 | Chủ tài khoản | Đã làm |
 | POST /api/events/import/ics | Nạp lịch từ tệp iCalendar (.ics) | US-11 | Chủ tài khoản | Đã làm |
 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | US-11, US-15 | Chủ tài khoản | Đã làm |
+| GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | US-11, US-15 | Chủ tài khoản | Đã làm (v1.1.0) |
+| DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa các sự kiện cố định thuộc đợt | US-11, US-15 | Chủ tài khoản | Đã làm (v1.1.0) |
 | GET /api/tasks | Danh sách việc cần làm cá nhân | US-09, US-13 | Chủ tài khoản | Đã làm |
 | POST /api/tasks | Tạo việc cần làm mới | US-09 | Chủ tài khoản | Đã làm |
 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | US-09 | Chủ tài khoản | Đã làm |
@@ -1987,6 +2291,87 @@ Ví dụ phản hồi lỗi 422 (BR-06):
 ```
 
 Ghi chú: Đối với tệp CSV, nếu ô `Phòng học` để trống, hệ thống tự động gán giá trị mặc định là `(Trực tuyến)` theo US-15 AC1.
+
+---
+
+### GET /api/events/imports
+
+Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm (v1.1.0, Issue #313)  
+Mô tả: Lấy danh sách tối đa 20 đợt nạp tệp `.ics`/`.csv` gần nhất của người dùng đang đăng nhập, kèm số lượng sự kiện ban đầu và số sự kiện hiện còn tồn tại trong bảng `fixed_events`.  
+Quyền: Chủ tài khoản.
+
+**Tham số đường dẫn và query:** Không có.
+
+**Nội dung gửi lên (body):** Không có.
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "imports": [
+      {
+        "id": "55555555-6666-4777-8888-999999999999",
+        "fileName": "tkb-hk1-2026.ics",
+        "fileFormat": "ics",
+        "fileSizeBytes": 4096,
+        "totalEvents": 12,
+        "remainingEventsCount": 10,
+        "status": "success",
+        "createdAt": "2026-12-24T10:00:00.000Z"
+      }
+    ]
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ |
+
+Ghi chú: Danh sách sắp xếp giảm dần theo `createdAt` (mới nhất lên trên), giới hạn tối đa 20 bản ghi và chỉ trả dữ liệu của `user_id` lấy từ JWT (BR-02). Mốc `createdAt` theo chuẩn ISO 8601 UTC hậu tố `Z` (BR-07).
+
+---
+
+### DELETE /api/events/imports/{importedFileId}
+
+Module: TV2 · Story: US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm (v1.1.0, Issue #313)  
+Mô tả: Hoàn tác một đợt nhập tệp `.ics`/`.csv` trong cùng một Database Transaction: xóa toàn bộ sự kiện cố định có `imported_file_id` tương ứng của người dùng, xóa các thông báo nhắc lịch chưa đọc liên quan và xóa bản ghi trong `imported_files`.  
+Quyền: Chủ tài khoản.
+
+**Tham số đường dẫn và query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `importedFileId` | uuid | Có | Mã định danh đợt nhập tệp trong `imported_files` |
+
+**Nội dung gửi lên (body):** Không có.
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "importedFileId": "55555555-6666-4777-8888-999999999999",
+    "deletedEventsCount": 10,
+    "message": "Đã hoàn tác đợt nhập lịch và xóa 10 sự kiện cố định"
+  }
+}
+```
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | `importedFileId` không đúng định dạng UUID |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 404 | NOT_FOUND | Đợt nhập không tồn tại hoặc thuộc về người dùng khác |
+| 500 | INTERNAL_ERROR | Lỗi máy chủ (transaction tự động rollback) |
+
+Ghi chú: Bắt buộc xóa `fixed_events` trước `imported_files` trong cùng transaction vì khóa ngoại đặt `ON DELETE SET NULL`. Không tác động tới sự kiện nhập tay (`source = 'manual'`) hoặc sự kiện thuộc đợt nạp khác. Nếu đợt nạp không còn sự kiện cố định nào (`deletedEventsCount = 0`), `message` trả về `"Đã hoàn tác đợt nhập lịch (không còn sự kiện cố định nào thuộc đợt này)"`.
 
 ---
 

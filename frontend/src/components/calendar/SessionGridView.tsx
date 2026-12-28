@@ -11,7 +11,13 @@ import {
   getVnDateParts,
   groupItemsBySession,
 } from '../../utils/calendar-layout';
-import { CATEGORY_STYLES, OVERLAP_BADGE_CLASS } from './calendarTheme';
+import {
+  CATEGORY_STYLES,
+  MISSED_BADGE_CLASS,
+  OVERLAP_BADGE_CLASS,
+  RESCHEDULE_BADGE_CLASS,
+  getCalendarItemStatusRingClass,
+} from './calendarTheme';
 import { CalendarAllDayRow, CalendarColorLegend, CurrentTimeIndicator } from './WeekGridView';
 
 interface SessionGridViewProps {
@@ -177,8 +183,11 @@ export function SessionGridView({
                             className={[
                               'w-full min-w-0 overflow-hidden rounded-[10px] px-2 py-2 sm:px-3 sm:py-2.5 text-left transition-all duration-150 cursor-pointer',
                               style.blockClass,
+                              getCalendarItemStatusRingClass(entry.item),
                               entry.item.isDone ? 'opacity-70' : '',
-                            ].join(' ')}
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
                           >
                             <div className="flex min-w-0 flex-col items-start gap-1">
                               <span
@@ -199,12 +208,14 @@ export function SessionGridView({
                                     </span>
                                   )}
                                   {entry.item.needsReschedule && (
-                                    <span className={`max-w-full truncate ${OVERLAP_BADGE_CLASS}`}>
+                                    <span
+                                      className={`max-w-full truncate ${RESCHEDULE_BADGE_CLASS}`}
+                                    >
                                       Cần xếp lại
                                     </span>
                                   )}
                                   {entry.item.studyStatus === 'missed' && (
-                                    <span className={`max-w-full truncate ${OVERLAP_BADGE_CLASS}`}>
+                                    <span className={`max-w-full truncate ${MISSED_BADGE_CLASS}`}>
                                       Bỏ lỡ
                                     </span>
                                   )}

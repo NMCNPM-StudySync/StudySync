@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { NoticeTone } from '../../components/calendar/EventDetailModal';
+import { ImportHistorySection } from '../../components/calendar/ImportHistorySection';
 import { Button, PageHeading } from '../../components/ui';
 import {
   clearCalendarImportOutcome,
@@ -718,6 +719,16 @@ export function ImportCalendarPage() {
           </section>
         </aside>
       </div>
+
+      {/* Lịch sử tệp đã nạp & Hoàn tác đợt nhập (full-width cân đối bên dưới lưới 2 cột) */}
+      <ImportHistorySection
+        refreshKey={importSuccess?.id ?? 0}
+        onRollbackSuccess={(result) => {
+          if (importSuccess?.result.importedFileId === result.importedFileId) {
+            clearCalendarImportOutcome();
+          }
+        }}
+      />
     </div>
   );
 }

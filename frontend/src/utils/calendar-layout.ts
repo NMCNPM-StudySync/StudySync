@@ -271,6 +271,7 @@ export function normalizeWeekScheduleItems(
     items.push({
       id: `slot-${slot.id}`,
       rawId: slot.id,
+      taskId: slot.taskId,
       itemType: 'study_slot',
       category: 'study_slot',
       title: slot.taskTitle || 'Tự học',

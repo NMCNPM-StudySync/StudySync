@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SESSION_EXPIRED_EVENT, apiClient } from '../services/apiClient';
+import { authService } from '../services/authService';
 import { EXPIRY_KEY, TOKEN_KEY, USER_KEY, tokenStorage } from '../services/tokenStorage';
 import type { AuthResponseData, LoginRequest, RegisterRequest, User } from '../types/auth';
 import { AuthContext, type AuthContextType } from './authContextDef';
@@ -83,27 +84,42 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => window.clearTimeout(timer);
   }, [token, syncFromStorage]);
 
-  const login = useCallback(async (credentials: LoginRequest): Promise<AuthResponseData> => {
-    const res = await apiClient.post<AuthResponseData>('/auth/login', credentials, {
-      skipAuth: true,
-    });
-    const authData = res.data;
+  const applyAuthSession = useCallback((authData: AuthResponseData) => {
     tokenStorage.setAuth(authData.token, authData.user, authData.expiresAt);
     setToken(authData.token);
     setUser(authData.user);
-    return authData;
   }, []);
 
-  const register = useCallback(async (payload: RegisterRequest): Promise<AuthResponseData> => {
-    const res = await apiClient.post<AuthResponseData>('/auth/register', payload, {
-      skipAuth: true,
-    });
-    const authData = res.data;
-    tokenStorage.setAuth(authData.token, authData.user, authData.expiresAt);
-    setToken(authData.token);
-    setUser(authData.user);
-    return authData;
-  }, []);
+  const login = useCallback(
+    async (credentials: LoginRequest): Promise<AuthResponseData> => {
+      const res = await apiClient.post<AuthResponseData>('/auth/login', credentials, {
+        skipAuth: true,
+      });
+      applyAuthSession(res.data);
+      return res.data;
+    },
+    [applyAuthSession],
+  );
+
+  const loginWithGoogle = useCallback(
+    async (idToken: string): Promise<AuthResponseData> => {
+      const authData = await authService.loginWithGoogle(idToken);
+      applyAuthSession(authData);
+      return authData;
+    },
+    [applyAuthSession],
+  );
+
+  const register = useCallback(
+    async (payload: RegisterRequest): Promise<AuthResponseData> => {
+      const res = await apiClient.post<AuthResponseData>('/auth/register', payload, {
+        skipAuth: true,
+      });
+      applyAuthSession(res.data);
+      return res.data;
+    },
+    [applyAuthSession],
+  );
 
   const logout = useCallback(() => {
     tokenStorage.clearAuth();
@@ -127,11 +143,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated: Boolean(token),
       isLoading,
       login,
+      loginWithGoogle,
       register,
+      applyAuthSession,
       logout,
       updateUser,
     }),
-    [user, token, isLoading, login, register, logout, updateUser],
+    [
+      user,
+      token,
+      isLoading,
+      login,
+      loginWithGoogle,
+      register,
+      applyAuthSession,
+      logout,
+      updateUser,
+    ],
   );
 
   return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;

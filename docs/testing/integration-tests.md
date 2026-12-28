@@ -11,7 +11,7 @@
 ## Mục lục
 
 1. [Mục tiêu và phạm vi](#1-mục-tiêu-và-phạm-vi)
-2. [Danh sách 10 kịch bản](#2-danh-sách-10-kịch-bản)
+2. [Danh sách 13 kịch bản](#2-danh-sách-13-kịch-bản)
 3. [Cách ly môi trường test (bắt buộc đọc)](#3-cách-ly-môi-trường-test-bắt-buộc-đọc)
 4. [Thiết lập môi trường](#4-thiết-lập-môi-trường)
 5. [Cấu trúc thư mục và quy ước viết test](#5-cấu-trúc-thư-mục-và-quy-ước-viết-test)
@@ -32,7 +32,7 @@ Kiểm tra tự động luồng nghiệp vụ xuyên suốt giữa 5 module trê
 
 Bộ test **không** thay thế unit test (`backend/tests/*.test.ts`) và E2E (Playwright). Các tệp mẫu nạp lịch lấy từ `samples/import/`.
 
-## 2. Danh sách 10 kịch bản
+## 2. Danh sách 13 kịch bản
 
 Mọi kịch bản nằm trong một tệp `backend/tests/integration/api.test.ts` (mỗi kịch bản là một khối `describe`). Cột "Nguồn" nối với `docs/testing/strategy.md` mục 7 và các test case trong `testcase.xlsx`.
 
@@ -48,6 +48,9 @@ Mọi kịch bản nằm trong một tệp `backend/tests/integration/api.test.t
 | API-IT-08 | TV1, TV2, TV3, TV4, TV5 | Đăng ký/đăng nhập, cập nhật hồ sơ (`PATCH /api/users/me`), kiểm tra email/mật khẩu; biên độ dài `TC-41`, khoảng trắng/NBSP `TC-69`/`TC-70`, ràng buộc CSDL `TC-50`/`TC-84`; bảo mật `TC-63`; liên kết mời (regenerate, hết hạn bằng `UPDATE`), join lặp (`alreadyMember`), danh sách nhóm, chuyển Trưởng nhóm, rời nhóm (thẻ về chưa giao, `totalCount` giảm), thành viên cuối rời -> xóa CASCADE, lịch cá nhân giữ nguyên | BR-02, BR-08 | IT-06, TC-147, TC-41, TC-50, TC-63, TC-69, TC-70, TC-84 |
 | API-IT-09 | TV1-TV5 | JWT: thiếu/sai chữ ký/hết hạn 7 ngày (401) trên endpoint của mọi module; xác minh middleware `authenticate` thật trên 4 endpoint TV2/TV3 (`GET /api/events`, `GET /api/tasks`, `GET /api/schedule/week`, `POST /api/scheduler/auto-plan`: JWT hợp lệ trả `200`, thiếu/sai chữ ký trả `401` – Issue `#189`); người khác không đọc/sửa/xóa dữ liệu cá nhân (404/403); BR-07 (nhận UTC có/không mili giây, từ chối `+07:00`/thiếu `Z`); BR-08 (NFC, cắt khoảng trắng, 200 ký tự) | BR-02, BR-07, BR-08 | Bổ sung mới, #189 |
 | API-IT-10 | TV2, TV3, TV5 | Xóa việc cần làm: khung `studied` còn lại với `taskId = null`, khung `scheduled` chưa học bị gỡ, `completed-session` idempotent, thống kê vẫn cộng đủ phút | BR-04 | Bổ sung mới (IT-04 bước 4) |
+| API-IT-11 | TV1 | Lược đồ Auth mở rộng (`v1.1.0`): `users.password_hash` cho phép `NULL`, `uq_users_google_id` duy nhất, `auth_tokens` xóa `CASCADE` theo `users` và ràng buộc `ck_auth_tokens_type` | BR-07 | #309 |
+| API-IT-12 | TV1 | Đăng nhập Google OAuth và đặt mật khẩu (`v1.1.0`): cờ `GOOGLE_AUTH_ENABLED=false` trả `503 FEATURE_DISABLED`; tạo tài khoản mới (`201`), đăng nhập lại (`200`), liên kết email đã xác thực, chặn email chưa xác thực (`409 EMAIL_NOT_VERIFIED_LINK_REQUIRED`), đặt mật khẩu (`POST /api/auth/set-password`) và chống tạo trùng khi nhiều yêu cầu Google đồng thời | BR-02, BR-08 | #311 |
+| API-IT-13 | TV1 | Xác thực email và quên/đặt lại mật khẩu (`v1.1.0`): `EMAIL_AUTH_ENABLED=false` trả `503` cho `forgot-password` trong khi đăng ký vẫn `201`; `verify-email` ghi `email_verified_at`/`used_at` và chặn dùng lại; `forgot-password` phản hồi trung tính, `reset-password` thu hồi JWT cũ, chặn liên kết hết hạn/đã dùng và bảo đảm 5 yêu cầu đồng thời trên cùng liên kết chỉ có đúng 1 yêu cầu thành công | BR-07 | #312 |
 
 ## 3. Cách ly môi trường test (bắt buộc đọc)
 
@@ -66,7 +69,7 @@ CSDL Supabase là tài nguyên **dùng chung của cả nhóm**. Integration tes
 | 1 | `TEST_DATABASE_URL` bắt buộc; thiếu thì dừng, không fallback sang `DATABASE_URL` | `helpers/safety.ts` |
 | 2 | Host chỉ được là `localhost`, `127.0.0.1`, `::1`; chứa "supabase" là từ chối; tên CSDL phải kết thúc `_test`; không được trùng host/cổng/tên CSDL với `DATABASE_URL` hoặc `DIRECT_URL` | `helpers/safety.ts` |
 | 3 | Guard chạy ngay khi nạp `vitest.integration.config.mts`, trước mọi test; cấu hình ép `DATABASE_URL`/`DIRECT_URL` của app trỏ vào CSDL test và ép `PGSSLMODE=disable` cho Postgres cục bộ | `vitest.integration.config.mts` |
-| 4 | Trước khi chạy: kết nối thật (`ssl: false`) và kiểm tra `current_database()` kết thúc `_test`, đủ toàn bộ 15 bảng đã migrate (gồm `notifications`) | `global-setup.ts` |
+| 4 | Trước khi chạy: kết nối thật (`ssl: false`) và kiểm tra `current_database()` kết thúc `_test`, đủ toàn bộ 16 bảng đã migrate (gồm `notifications` và `auth_tokens`) | `global-setup.ts` |
 | 5 | Dọn dữ liệu **chỉ theo phạm vi tài khoản test** (`email ILIKE 'it-%@it.studysync-test.example.com'`), trong một transaction (xóa `study_slots` trạng thái `proposed` trước `schedule_proposals` để tôn trọng `ck_study_slots_proposal_required`); **không dùng `TRUNCATE`/`DROP`** | `helpers/db.ts` |
 
 `npm test` (unit test, chạy trên CI hiện tại) **không** chạy integration test: `vitest.config.mts` đã loại `tests/integration/**`. Muốn chạy phải gọi rõ `npm run test:integration`.
@@ -136,8 +139,8 @@ Yêu cầu: Node.js >= 22.12 (`.nvmrc`), Docker hoặc PostgreSQL 15/16 cài tr�
 backend/
 ├── vitest.integration.config.mts      # cấu hình riêng, guard, ép CSDL test, tắt PGSSLMODE, chạy tuần tự
 └── tests/integration/
-    ├── api.test.ts                    # 10 kịch bản API-IT-01..10
-    ├── global-setup.ts                # kiểm tra 15 bảng CSDL, dọn trước/sau toàn bộ lần chạy
+    ├── api.test.ts                    # 13 kịch bản API-IT-01..13
+    ├── global-setup.ts                # kiểm tra 16 bảng CSDL, dọn trước/sau toàn bộ lần chạy
     └── helpers/
         ├── safety.ts                  # lớp bảo vệ TEST_DATABASE_URL
         ├── db.ts                      # pool test (ssl: false), cleanupTestData, SQL kiểm tra/ép hết hạn
@@ -173,7 +176,7 @@ npm run test:integration
 npm run test:integration -- -t "API-IT-07|API-IT-09"
 ```
 
-Thứ tự chạy: `vitest.integration.config.mts` (guard) -> `global-setup.ts` (kiểm tra 15 bảng + dọn) -> `api.test.ts` -> dọn lần cuối. Mỗi kịch bản dùng người dùng mới nên các kịch bản độc lập về dữ liệu.
+Thứ tự chạy: `vitest.integration.config.mts` (guard) -> `global-setup.ts` (kiểm tra 16 bảng + dọn) -> `api.test.ts` -> dọn lần cuối. Mỗi kịch bản dùng người dùng mới nên các kịch bản độc lập về dữ liệu.
 
 ## 7. Đề xuất cấu hình CI
 

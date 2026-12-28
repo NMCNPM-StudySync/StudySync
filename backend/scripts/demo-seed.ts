@@ -128,6 +128,7 @@ async function cleanupDemoScope(client: PoolClient): Promise<void> {
   await client.query(`DELETE FROM imported_files WHERE user_id IN ${ids}`, p);
   await client.query(`DELETE FROM recurring_rules WHERE user_id IN ${ids}`, p);
   await client.query(`DELETE FROM group_members WHERE user_id IN ${ids}`, p);
+  await client.query(`DELETE FROM auth_tokens WHERE user_id IN ${ids}`, p);
   await client.query(`DELETE FROM users WHERE email ILIKE $1`, p);
 }
 
@@ -139,8 +140,8 @@ async function insertDemoDataset(
   const userIds = new Map<DemoUserSeed['key'], string>();
   for (const user of dataset.users) {
     const res = await client.query<{ id: string }>(
-      `INSERT INTO users (email, password_hash, display_name)
-       VALUES ($1, $2, $3)
+      `INSERT INTO users (email, password_hash, display_name, email_verified_at)
+       VALUES ($1, $2, $3, now())
        RETURNING id`,
       [user.email.toLowerCase(), passwordHash, user.displayName],
     );
@@ -270,8 +271,12 @@ async function queryDemoCounts(client: PoolClient): Promise<DemoCountsSummary> {
   const p = [DEMO_EMAIL_PATTERN];
   const ids = `(SELECT id FROM users WHERE email ILIKE $1)`;
 
-  const usersRes = await client.query<{ n: string }>(
-    `SELECT count(*)::text AS n FROM users WHERE email ILIKE $1`,
+  const usersRes = await client.query<{ n: string; verified: string }>(
+    `SELECT
+       count(*)::text AS n,
+       count(*) FILTER (WHERE email_verified_at IS NOT NULL)::text AS verified
+     FROM users
+     WHERE email ILIKE $1`,
     p,
   );
   const roleRes = await client.query<{ role: string; n: string }>(
@@ -329,6 +334,10 @@ async function queryDemoCounts(client: PoolClient): Promise<DemoCountsSummary> {
     `SELECT count(*)::text AS n FROM schedule_proposals WHERE user_id IN ${ids}`,
     p,
   );
+  const authTokensRes = await client.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM auth_tokens WHERE user_id IN ${ids}`,
+    p,
+  );
 
   const roleMap = new Map(roleRes.rows.map((r) => [r.role, Number(r.n)]));
   const slotMap = new Map(slotsRes.rows.map((r) => [r.status, Number(r.n)]));
@@ -350,6 +359,7 @@ async function queryDemoCounts(client: PoolClient): Promise<DemoCountsSummary> {
 
   return {
     users: Number(usersRes.rows[0]?.n ?? 0),
+    verifiedUsers: Number(usersRes.rows[0]?.verified ?? 0),
     leaders: roleMap.get('leader') ?? 0,
     members: roleMap.get('member') ?? 0,
     groups: Number(groupsRes.rows[0]?.n ?? 0),
@@ -369,12 +379,14 @@ async function queryDemoCounts(client: PoolClient): Promise<DemoCountsSummary> {
     notifications: Number(notifRes.rows[0]?.n ?? 0),
     meetingProposals: Number(mpRes.rows[0]?.n ?? 0),
     scheduleProposals: Number(spRes.rows[0]?.n ?? 0),
+    authTokens: Number(authTokensRes.rows[0]?.n ?? 0),
   };
 }
 
 function findCountMismatches(actual: DemoCountsSummary): string[] {
   const checks: Array<[string, number, number]> = [
     ['users', actual.users, EXPECTED_DEMO_COUNTS.users],
+    ['users (email_verified_at)', actual.verifiedUsers, EXPECTED_DEMO_COUNTS.verifiedUsers],
     ['leaders', actual.leaders, EXPECTED_DEMO_COUNTS.leaders],
     ['members', actual.members, EXPECTED_DEMO_COUNTS.members],
     ['groups', actual.groups, EXPECTED_DEMO_COUNTS.groups],
@@ -397,6 +409,7 @@ function findCountMismatches(actual: DemoCountsSummary): string[] {
     ['notifications', actual.notifications, EXPECTED_DEMO_COUNTS.notifications],
     ['meeting_proposals', actual.meetingProposals, EXPECTED_DEMO_COUNTS.meetingProposals],
     ['schedule_proposals', actual.scheduleProposals, EXPECTED_DEMO_COUNTS.scheduleProposals],
+    ['auth_tokens', actual.authTokens, EXPECTED_DEMO_COUNTS.authTokens],
   ];
 
   const mismatches: string[] = [];
@@ -482,8 +495,9 @@ async function main(): Promise<void> {
     );
     console.log('----------------------------------------------------------------------');
     console.log('Đối chiếu số lượng bản ghi trong CSDL demo:');
+    console.log(`  - Lược đồ bảng  : đủ ${REQUIRED_DEMO_TABLES.length} bảng`);
     console.log(
-      `  - Tài khoản     : ${counts.users} (Trưởng nhóm: ${counts.leaders}, Thành viên: ${counts.members})`,
+      `  - Tài khoản     : ${counts.users} (Đã xác thực email: ${counts.verifiedUsers}, Trưởng nhóm: ${counts.leaders}, Thành viên: ${counts.members})`,
     );
     console.log(`  - Nhóm          : ${counts.groups} (Thành viên nhóm: ${counts.groupMembers})`);
     console.log(`  - Sự kiện cố định: ${counts.fixedEvents}`);
@@ -501,7 +515,7 @@ async function main(): Promise<void> {
       `  - Nhắc việc / TB: reminders=${counts.reminders}, notifications=${counts.notifications}`,
     );
     console.log(
-      `  - Đề xuất chờ   : meeting_proposals=${counts.meetingProposals}, schedule_proposals=${counts.scheduleProposals}`,
+      `  - Đề xuất chờ   : meeting_proposals=${counts.meetingProposals}, schedule_proposals=${counts.scheduleProposals}, auth_tokens=${counts.authTokens}`,
     );
     console.log('----------------------------------------------------------------------');
     console.log('Kiểm tra mô phỏng giờ bù Tình huống 2 (chỉ đọc, không ghi CSDL):');

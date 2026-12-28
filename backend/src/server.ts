@@ -32,6 +32,8 @@ async function handleShutdown(): Promise<void> {
   meetings.reminderJob.stop();
 
   server.close(async () => {
+    // Chờ email đang gửi nền (xác thực, đặt lại mật khẩu) trước khi đóng kết nối.
+    await auth.flushPendingMail();
     await closePool();
     process.exit(0);
   });

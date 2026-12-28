@@ -7,6 +7,7 @@ import {
   EXPECTED_DEMO_COUNTS,
   maskDatabaseUrl,
   previewDemoMakeupSlots,
+  REQUIRED_DEMO_TABLES,
   UnsafeDemoDatabaseError,
   vnDateTimeToUtc,
 } from '../scripts/demo-seed-lib';
@@ -136,6 +137,10 @@ describe('Demo Seed Safety Guard & Relative Dataset (Issue #288)', () => {
         expect(dataset.kanbanCards).toHaveLength(EXPECTED_DEMO_COUNTS.kanbanCardsTotal);
         expect(dataset.reminders).toHaveLength(EXPECTED_DEMO_COUNTS.reminders);
         expect(dataset.notifications).toHaveLength(EXPECTED_DEMO_COUNTS.notifications);
+        expect(REQUIRED_DEMO_TABLES).toHaveLength(16);
+        expect(REQUIRED_DEMO_TABLES).toContain('auth_tokens');
+        expect(EXPECTED_DEMO_COUNTS.verifiedUsers).toBe(5);
+        expect(EXPECTED_DEMO_COUNTS.authTokens).toBe(0);
 
         // Buổi sẵn sàng báo lỡ bắt buộc nằm trong tuần hiện tại W0 và đã đến giờ bắt đầu so với now
         const w0StartUtc = vnDateTimeToUtc(ctx.currentWeekMonday, 0, 0);

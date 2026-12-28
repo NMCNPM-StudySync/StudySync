@@ -43,54 +43,66 @@ const FILTER_OPTIONS: Array<{
   {
     key: 'all',
     label: 'Tất cả',
-    activeClass: 'bg-brand-surfaceCard text-brand-navy font-bold shadow-sm',
-    idleClass: 'bg-transparent text-brand-slate hover:bg-brand-surfaceCard/60',
+    activeClass:
+      'border border-brand-navy bg-brand-navy text-brand-textInverse font-bold ring-2 ring-brand-navy/30 shadow-sm',
+    idleClass:
+      'border border-brand-navy/25 bg-brand-navy/10 text-brand-navy hover:bg-brand-navy/15',
   },
   {
     key: 'class',
     label: 'Lớp học',
     activeClass:
-      'bg-brand-mint text-brand-mintText font-bold ring-1 ring-brand-mintText/40 shadow-sm',
-    idleClass: 'bg-brand-mint text-brand-mintText hover:brightness-95',
+      'border border-brand-mintText/45 bg-brand-mint text-brand-mintText font-bold ring-2 ring-brand-mintText/45 shadow-sm',
+    idleClass:
+      'border border-brand-mintText/25 bg-brand-mint text-brand-mintText hover:brightness-95',
   },
   {
     key: 'exam',
     label: 'Lịch thi',
     activeClass:
-      'bg-brand-alert text-brand-alertText font-bold ring-1 ring-brand-alertText/40 shadow-sm',
-    idleClass: 'bg-brand-alert text-brand-alertText hover:brightness-95',
+      'border border-brand-alertText/45 bg-brand-alert text-brand-alertText font-bold ring-2 ring-brand-alertText/45 shadow-sm',
+    idleClass:
+      'border border-brand-alertText/25 bg-brand-alert text-brand-alertText hover:brightness-95',
   },
   {
     key: 'task',
     label: 'Việc cần làm',
-    activeClass: 'bg-brand-surfaceCard text-brand-navy font-bold shadow-sm',
-    idleClass: 'bg-transparent text-brand-navy hover:bg-brand-surfaceCard/60',
+    activeClass:
+      'border border-dashed border-brand-navy/60 bg-brand-surfaceCard text-brand-navy font-bold ring-2 ring-brand-primary/45 shadow-sm',
+    idleClass:
+      'border border-dashed border-brand-slate/45 bg-brand-surfaceCard text-brand-navy hover:border-brand-primary/70',
   },
   {
     key: 'study',
     label: 'Giờ học',
     activeClass:
-      'bg-brand-mint text-brand-mintText font-bold ring-1 ring-brand-mintText/40 shadow-sm',
-    idleClass: 'bg-brand-mint text-brand-mintText hover:brightness-95',
+      'border border-brand-studyText/45 bg-brand-study text-brand-studyText font-bold ring-2 ring-brand-studyText/45 shadow-sm',
+    idleClass:
+      'border border-brand-studyText/25 bg-brand-study text-brand-studyText hover:brightness-95',
   },
   {
     key: 'work',
     label: 'Làm thêm',
     activeClass:
-      'bg-brand-warning text-brand-warningText font-bold ring-1 ring-brand-warningText/40 shadow-sm',
-    idleClass: 'bg-brand-warning/70 text-brand-warningText hover:brightness-95',
+      'border border-brand-warningText/45 bg-brand-warning text-brand-warningText font-bold ring-2 ring-brand-warningText/45 shadow-sm',
+    idleClass:
+      'border border-brand-warningText/25 bg-brand-warning text-brand-warningText hover:brightness-95',
   },
   {
     key: 'meeting',
     label: 'Họp nhóm',
-    activeClass: 'bg-brand-primary text-brand-textInverse font-bold shadow-sm',
-    idleClass: 'bg-brand-surfaceCard/80 text-brand-primary hover:bg-brand-surfaceCard',
+    activeClass:
+      'border border-brand-primary/55 bg-brand-surface text-brand-primary font-bold ring-2 ring-brand-primary/45 shadow-sm',
+    idleClass:
+      'border border-brand-primary/30 bg-brand-surface text-brand-primary hover:brightness-95',
   },
   {
     key: 'other',
     label: 'Khác',
-    activeClass: 'bg-brand-hover text-brand-textInverse font-bold shadow-sm',
-    idleClass: 'bg-transparent text-brand-navy hover:bg-brand-surfaceCard/60',
+    activeClass:
+      'border border-brand-hover bg-brand-hover text-brand-textInverse font-bold ring-2 ring-brand-primary/55 ring-offset-1 ring-offset-brand-surfaceCard shadow-sm',
+    idleClass:
+      'border border-brand-hover bg-brand-hover text-brand-textInverse hover:bg-brand-primary',
   },
 ];
 
@@ -363,6 +375,13 @@ export function CalendarPage() {
     [normalizedItems],
   );
 
+  // Chỉ chứa các việc có hạn trong tuần đang xem (GET /api/schedule/week) để tránh gọi thêm API;
+  // nếu việc có hạn ở tuần khác thì hộp xem trước tự ẩn phần "· Hạn dd/mm".
+  const taskById = useMemo(
+    () => new Map((schedule?.tasks ?? []).map((task) => [task.id, task])),
+    [schedule],
+  );
+
   const overlappingItemsForModal = useMemo(() => {
     if (modalState?.kind !== 'item' || modalState.item.itemType !== 'fixed_event') {
       return [];
@@ -390,11 +409,13 @@ export function CalendarPage() {
   }, []);
 
   const noticeToneClass =
-    actionNotice?.tone === 'warning'
-      ? 'border-brand-warningText/30 bg-brand-warning text-brand-warningText'
-      : actionNotice?.tone === 'success'
-        ? 'border-brand-mintText/25 bg-brand-mint text-brand-mintText'
-        : 'border-brand-borderDefault bg-brand-surfaceCard text-brand-slate';
+    actionNotice?.tone === 'error'
+      ? 'border-brand-alertText/30 bg-brand-alert text-brand-alertText'
+      : actionNotice?.tone === 'warning'
+        ? 'border-brand-warningText/30 bg-brand-warning text-brand-warningText'
+        : actionNotice?.tone === 'success'
+          ? 'border-brand-mintText/25 bg-brand-mint text-brand-mintText'
+          : 'border-brand-borderDefault bg-brand-surfaceCard text-brand-slate';
 
   return (
     <div className="space-y-5 pb-6">
@@ -431,7 +452,7 @@ export function CalendarPage() {
       {/* Thông báo kết quả thao tác */}
       {actionNotice && (
         <div
-          role="status"
+          role={actionNotice.tone === 'error' ? 'alert' : 'status'}
           className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-sm ${noticeToneClass}`}
         >
           <span
@@ -571,9 +592,9 @@ export function CalendarPage() {
               Tuần {weekNumber} · {shortWeekRangeLabel}
             </span>
 
-            {/* Chip lọc loại sự kiện theo màu pastel prototype */}
+            {/* Chip lọc loại sự kiện: mỗi tab một màu riêng khớp 1-1 với thẻ lịch & chú thích */}
             <div
-              className="flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-brand-borderDefault/80 bg-brand-surface p-1"
+              className="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-brand-borderDefault/80 bg-brand-surfaceCard/85 p-1"
               role="group"
               aria-label="Lọc loại mục lịch"
             >
@@ -723,6 +744,7 @@ export function CalendarPage() {
         modalState={modalState}
         overlappingItems={overlappingItemsForModal}
         existingFixedEvents={existingFixedEvents}
+        taskById={taskById}
         onClose={() => setModalState(null)}
         onChangeModalState={setModalState}
         onSaved={handleModalSaved}

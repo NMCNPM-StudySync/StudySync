@@ -77,10 +77,49 @@ h6 {
   will-change: transform;
 }
 
+@keyframes studysync-auth-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Chuyển động vào nhẹ nhàng kiểu critically-damped (không nảy), dễ chịu cho màn hình Auth */
+.auth-panel-enter {
+  animation: studysync-auth-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Phản hồi xúc giác tức thì ngay khi nhấn xuống (apple-design §1) */
+.press-tactile {
+  transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.press-tactile:active:not(:disabled) {
+  transform: scale(0.985);
+  transition-duration: 80ms;
+  transition-timing-function: ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .studysync-progress-indeterminate {
     animation: none;
     width: 100%;
     opacity: 0.75;
+  }
+
+  .auth-panel-enter {
+    animation: none;
+  }
+
+  .press-tactile,
+  .press-tactile:active:not(:disabled) {
+    transform: none;
+    transition-duration: 120ms;
   }
 }

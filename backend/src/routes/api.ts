@@ -1,5 +1,5 @@
 import { Router, type RequestHandler } from 'express';
-import type { CalendarImportService } from '../modules/events/calendar-import.service';
+import { CalendarImportService } from '../modules/events/calendar-import.service';
 import { createEventsRouter } from '../modules/events/events.routes';
 import { FixedEventService } from '../modules/events/events.service';
 import { KanbanController } from '../modules/kanban/kanban.controller';
@@ -79,12 +79,21 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
     (eventNotificationSync
       ? new FixedEventService(undefined, undefined, undefined, eventNotificationSync)
       : undefined);
+  const calendarImportService =
+    options?.calendarImportService ??
+    (eventNotificationSync
+      ? new CalendarImportService(
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          eventNotificationSync,
+        )
+      : undefined);
 
-  router.use(
-    '/events',
-    requireUser,
-    createEventsRouter(eventsService, options?.calendarImportService),
-  );
+  router.use('/events', requireUser, createEventsRouter(eventsService, calendarImportService));
   const reminderSync =
     options?.meetings?.reminders && typeof options.meetings.reminders.syncForTask === 'function'
       ? options.meetings.reminders

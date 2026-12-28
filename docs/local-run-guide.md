@@ -117,7 +117,7 @@ Bảng 2.1: Tóm tắt các biến môi trường chính cho bản chạy cục 
 
 > **Cảnh báo bảo mật:** Không commit tệp `.env` lên kho mã nguồn Git (`.env` đã nằm trong `.gitignore`).
 
-### Bước 4: Chạy migration tạo đủ 15 bảng trên `studysync_demo`
+### Bước 4: Chạy migration tạo đủ 16 bảng trên `studysync_demo`
 
 Tại thư mục `backend/`:
 
@@ -127,7 +127,7 @@ npm run migrate:up
 
 *(Nếu tệp `backend/.env` hiện tại đang giữ chuỗi kết nối Supabase và không muốn sửa trực tiếp khi thử nghiệm, có thể ghi đè ngay trên phiên dòng lệnh: Linux/macOS/Git Bash dùng `PGSSLMODE=disable DIRECT_URL="postgresql://<user>:<password>@localhost:5432/studysync_demo" npm run migrate:up`; Windows PowerShell dùng `$env:PGSSLMODE="disable"; $env:DIRECT_URL="postgresql://<user>:<password>@localhost:5432/studysync_demo"; npm run migrate:up`.)*
 
-Kết quả kỳ vọng: chạy đủ 4 tệp migration (`init-tv1-tables`, `create-remaining-tables`, `create-notifications-table`, `add-user-profile-and-token-version`) và kết thúc với dòng `Migrations complete!`.
+Kết quả kỳ vọng: chạy đủ 5 tệp migration (`init-tv1-tables`, `create-remaining-tables`, `create-notifications-table`, `add-user-profile-and-token-version`, `add-auth-oauth-and-tokens`) và kết thúc với dòng `Migrations complete!`.
 
 ### Bước 5: Nạp dữ liệu demo và kiểm chứng khôi phục về điểm đầu
 
@@ -276,7 +276,7 @@ Script `backend/scripts/demo-seed.ts` (và mô-đun kiểm tra `backend/scripts/
 2. **Chặn môi trường production:** Từ chối ngay lập tức nếu `NODE_ENV=production`.
 3. **Danh sách trắng máy chủ cục bộ:** Chỉ chấp nhận host `localhost`, `127.0.0.1`, `::1` hoặc `[::1]`; chặn mọi host đám mây (`supabase`, `render`, `neon`, `railway`, `rds`, `azure`).
 4. **Định danh CSDL bằng hậu tố `_demo`:** Chỉ chấp nhận tên CSDL kết thúc bằng `_demo` (ví dụ `studysync_demo`), từ chối `postgres`, `studysync`, `studysync_test` và từ chối trùng `TEST_DATABASE_URL`.
-5. **Xác minh trực tiếp trên phiên PostgreSQL:** Truy vấn `current_database()` và kiểm tra đủ 15 bảng lược đồ trước khi ghi.
+5. **Xác minh trực tiếp trên phiên PostgreSQL:** Truy vấn `current_database()` và kiểm tra đủ 16 bảng lược đồ (gồm `notifications` và `auth_tokens`) trước khi ghi.
 6. **Xóa có phạm vi trong một giao dịch nguyên tử (`BEGIN`/`COMMIT`):** Chỉ xóa bản ghi gắn với 5 email giả `demo.m4.%@studysync-demo.example.com` theo đúng thứ tự khóa ngoại, không dùng `TRUNCATE` hay `DROP TABLE`.
 
 ---
