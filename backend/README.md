@@ -78,14 +78,19 @@ Các biến bên dưới được đọc từ `src/config/env.ts`, tập lệnh 
 | `AUTH_RATE_LIMIT_EMAIL_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm của hai endpoint gửi email (ms), mặc định 15 phút. |
 | `AUTH_RATE_LIMIT_TOKEN_MAX` | `number` | `10` | Không | Số lần tối đa mỗi IP trong một cửa sổ cho `POST /api/auth/reset-password` và `POST /api/auth/verify-email` (mỗi endpoint một bộ đếm). |
 | `AUTH_RATE_LIMIT_TOKEN_WINDOW_MS` | `number` | `900000` | Không | Độ dài cửa sổ đếm của hai endpoint dùng token trong email (ms), mặc định 15 phút. |
-| `EMAIL_AUTH_ENABLED` | `boolean` | `false` | Không | Bật gửi email xác thực và đặt lại mật khẩu (Issue #312). Tắt thì đăng ký vẫn chạy nhưng không gửi email, `forgot-password` và `resend-verification` trả `503 FEATURE_DISABLED`. Bật thì bắt buộc có `FRONTEND_URL`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, thiếu là server dừng khi khởi động. |
+| `EMAIL_AUTH_ENABLED` | `boolean` | `false` | Không | Bật gửi email xác thực và đặt lại mật khẩu (Issue #312). Tắt thì đăng ký vẫn chạy nhưng không gửi email, `forgot-password` và `resend-verification` trả `503 FEATURE_DISABLED`. Bật thì bắt buộc có `FRONTEND_URL` và ít nhất một kênh gửi hợp lệ (`GMAIL_API_*`, `BREVO_API_KEY` + `EMAIL_FROM`, hoặc `SMTP_*`), thiếu là server dừng khi khởi động. |
+| `EMAIL_TRANSPORT` | `string` | `auto` | Không | Kênh gửi email: `auto` (ưu tiên HTTPS API cổng 443 và giữ SMTP làm fallback nếu cùng cấu hình), `gmail-api`, `brevo`, hoặc `smtp`. |
 | `FRONTEND_URL` | `string` | `http://localhost:5173` | **Có khi bật email** | Một origin frontend, không có đường dẫn và dấu `/` cuối, dùng dựng liên kết `/verify-email?token=...` và `/reset-password?token=...`. Tách biệt với `CORS_ORIGIN`. |
-| `SMTP_HOST` | `string` | *(trống)* | **Có khi bật email** | Máy chủ SMTP, ví dụ `smtp.gmail.com`. |
-| `SMTP_PORT` | `number` | `465` | Không | Cổng SMTP: `465` (TLS trực tiếp) hoặc `587` (STARTTLS). |
+| `GMAIL_API_CLIENT_ID` | `string` | *(trống)* | **Có khi dùng Gmail API** | OAuth 2.0 Client ID dùng để lấy access token gửi mail qua Gmail REST API (cổng 443). |
+| `GMAIL_API_CLIENT_SECRET` | `string` | *(trống)* | **Có khi dùng Gmail API** | OAuth 2.0 Client Secret đi kèm `GMAIL_API_CLIENT_ID`. Bí mật, không commit, không ghi vào log. |
+| `GMAIL_API_REFRESH_TOKEN` | `string` | *(trống)* | **Có khi dùng Gmail API** | OAuth 2.0 Refresh Token cấp quyền `https://www.googleapis.com/auth/gmail.send`. Bí mật, không commit, không ghi vào log. |
+| `BREVO_API_KEY` | `string` | *(trống)* | **Có khi dùng Brevo API** | Khóa API v3 của Brevo để gửi email qua HTTPS cổng 443 (`https://api.brevo.com/v3/smtp/email`). Bí mật, không commit. |
+| `SMTP_HOST` | `string` | *(trống)* | **Có khi chỉ dùng SMTP** | Máy chủ SMTP, ví dụ `smtp.gmail.com` (cục bộ) hoặc `smtp-relay.brevo.com` (cổng `2525`). |
+| `SMTP_PORT` | `number` | `465` | Không | Cổng SMTP: `465` (TLS trực tiếp), `587` (STARTTLS), hoặc `2525` (`SMTP_SECURE=false`). Render Free chặn outbound `25`, `465`, `587`. |
 | `SMTP_SECURE` | `boolean` | `true` nếu cổng 465, ngược lại `false` | Không | `true` dùng TLS ngay khi kết nối; `false` thì bắt buộc nâng cấp STARTTLS. |
-| `SMTP_USER` | `string` | *(trống)* | **Có khi bật email** | Tài khoản Gmail gửi mail (đã bật xác minh 2 bước). |
-| `SMTP_PASS` | `string` | *(trống)* | **Có khi bật email** | App Password 16 ký tự của Gmail; backend tự bỏ dấu cách. Bí mật, không commit, không ghi vào log. |
-| `EMAIL_FROM` | `string` | bằng `SMTP_USER` | Không | Người gửi hiển thị, ví dụ `StudySync <studysync.noreply@gmail.com>`. |
+| `SMTP_USER` | `string` | *(trống)* | **Có khi chỉ dùng SMTP** | Tài khoản đăng nhập máy chủ SMTP (ví dụ Gmail đã bật xác minh 2 bước). |
+| `SMTP_PASS` | `string` | *(trống)* | **Có khi chỉ dùng SMTP** | App Password hoặc SMTP key; backend tự bỏ dấu cách. Bí mật, không commit, không ghi vào log. |
+| `EMAIL_FROM` | `string` | bằng `SMTP_USER` (khi dùng SMTP) | **Có khi dùng Brevo** | Người gửi hiển thị đúng cú pháp email hoặc `Tên <email>`, ví dụ `StudySync <studysync.noreply@gmail.com>`. |
 
 > **Lưu ý bảo mật tuyệt đối (P0):**
 > - Tuyệt đối **KHÔNG commit tệp `.env`** hoặc bất kỳ chuỗi kết nối chứa mật khẩu thật lên GitHub repository.

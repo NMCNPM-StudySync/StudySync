@@ -17,7 +17,11 @@ import type {
 } from '../src/modules/auth/google-token-verifier';
 import { UserRepository } from '../src/modules/auth/user.repository';
 import {
+  BrevoMailSender,
   DisabledMailSender,
+  FallbackMailSender,
+  GmailApiMailSender,
+  MailProviderError,
   SmtpMailSender,
   buildResetPasswordMessage,
   buildVerifyEmailMessage,
@@ -791,25 +795,207 @@ describe('POST /api/auth/resend-verification', () => {
 });
 
 describe('mail.service', () => {
-  it('createMailSender: tắt cờ trả DisabledMailSender (không gửi gì), bật cờ trả SmtpMailSender', async () => {
+  it('createMailSender chọn đúng kênh theo transport và bật FallbackMailSender khi có cả HTTPS API và SMTP', async () => {
     const off = createMailSender({
       enabled: false,
+      transport: 'auto',
       frontendUrl: FRONTEND_URL,
       from: null,
+      brevo: null,
+      gmailApi: null,
       smtp: null,
     });
     expect(off).toBeInstanceOf(DisabledMailSender);
     expect(off.enabled).toBe(false);
     await expect(off.send()).resolves.toBeUndefined();
 
-    const on = createMailSender({
+    const smtpOnly = createMailSender({
       enabled: true,
+      transport: 'auto',
       frontendUrl: FRONTEND_URL,
       from: 'StudySync <sender@gmail.com>',
+      brevo: null,
+      gmailApi: null,
       smtp: { host: 'smtp.gmail.com', port: 465, secure: true, user: 'u', pass: 'p' },
     });
-    expect(on).toBeInstanceOf(SmtpMailSender);
-    expect(on.enabled).toBe(true);
+    expect(smtpOnly).toBeInstanceOf(SmtpMailSender);
+    expect(smtpOnly.enabled).toBe(true);
+
+    const brevoOnly = createMailSender({
+      enabled: true,
+      transport: 'auto',
+      frontendUrl: FRONTEND_URL,
+      from: 'StudySync <sender@example.com>',
+      brevo: { apiKey: 'xkeysib-test' },
+      gmailApi: null,
+      smtp: null,
+    });
+    expect(brevoOnly).toBeInstanceOf(BrevoMailSender);
+
+    const gmailOnly = createMailSender({
+      enabled: true,
+      transport: 'gmail-api',
+      frontendUrl: FRONTEND_URL,
+      from: null,
+      brevo: null,
+      gmailApi: { clientId: 'id', clientSecret: 'sec', refreshToken: 'rt' },
+      smtp: null,
+    });
+    expect(gmailOnly).toBeInstanceOf(GmailApiMailSender);
+
+    const withFallback = createMailSender({
+      enabled: true,
+      transport: 'auto',
+      frontendUrl: FRONTEND_URL,
+      from: 'StudySync <sender@example.com>',
+      brevo: { apiKey: 'xkeysib-test' },
+      gmailApi: null,
+      smtp: { host: 'smtp-relay.brevo.com', port: 2525, secure: false, user: 'u', pass: 'p' },
+    });
+    expect(withFallback).toBeInstanceOf(FallbackMailSender);
+  });
+
+  it('BrevoMailSender gửi HTTPS POST cổng 443 và báo MailProviderError an toàn khi lỗi HTTP', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 201 }));
+    const sender = new BrevoMailSender(
+      { apiKey: 'xkeysib-secret-123' },
+      'StudySync <noreply@studysync.example>',
+      fetchMock as unknown as typeof fetch,
+    );
+    const message = buildVerifyEmailMessage({
+      to: 'an@example.com',
+      displayName: 'An',
+      link: `${FRONTEND_URL}/verify-email?token=abc`,
+    });
+
+    await sender.send(message);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>)['api-key']).toBe('xkeysib-secret-123');
+    expect(JSON.parse(String(init.body))).toEqual({
+      sender: { name: 'StudySync', email: 'noreply@studysync.example' },
+      to: [{ email: 'an@example.com' }],
+      subject: message.subject,
+      textContent: message.text,
+      htmlContent: message.html,
+    });
+
+    const failingFetch = vi.fn(async () => new Response('unauthorized', { status: 401 }));
+    const failingSender = new BrevoMailSender(
+      { apiKey: 'xkeysib-secret-123' },
+      'noreply@studysync.example',
+      failingFetch as unknown as typeof fetch,
+    );
+    await expect(failingSender.send(message)).rejects.toMatchObject({
+      name: 'MailProviderError',
+      code: 'BREVO_HTTP_ERROR',
+      responseCode: 401,
+    });
+
+    expect(() => new BrevoMailSender({ apiKey: 'x' }, 'bad-from')).toThrow(MailProviderError);
+  });
+
+  it('GmailApiMailSender đóng gói MIME base64url, gửi HTTPS và xử lý lỗi token/HTTP an toàn', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"id":"m1"}', { status: 200 }));
+    const sender = new GmailApiMailSender(
+      { clientId: 'id', clientSecret: 'sec', refreshToken: 'rt' },
+      'StudySync <sender@gmail.com>',
+      {
+        oauthClient: { getAccessToken: async () => ({ token: 'ya29.test-token' }) },
+        fetchFn: fetchMock as unknown as typeof fetch,
+      },
+    );
+    const message = buildResetPasswordMessage({
+      to: 'an@example.com',
+      displayName: 'An',
+      link: `${FRONTEND_URL}/reset-password?token=secret-token`,
+      validMinutes: 30,
+    });
+
+    await sender.send(message);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer ya29.test-token');
+    const payload = JSON.parse(String(init.body)) as { raw: string };
+    expect(payload.raw).not.toMatch(/[+/=]/);
+    const decodedMime = Buffer.from(payload.raw, 'base64url')
+      .toString('utf8')
+      .replace(/=\r?\n/g, '')
+      .replace(/=3D/g, '=');
+    expect(decodedMime).toContain('From: StudySync <sender@gmail.com>');
+    expect(decodedMime).toContain('To: an@example.com');
+    expect(decodedMime).toContain(`${FRONTEND_URL}/reset-password?token=secret-token`);
+
+    const badTokenSender = new GmailApiMailSender(
+      { clientId: 'id', clientSecret: 'sec', refreshToken: 'rt' },
+      null,
+      {
+        oauthClient: { getAccessToken: async () => ({ token: null }) },
+        fetchFn: fetchMock as unknown as typeof fetch,
+      },
+    );
+    await expect(badTokenSender.send(message)).rejects.toMatchObject({
+      code: 'GMAIL_TOKEN_ERROR',
+    });
+
+    const httpFailSender = new GmailApiMailSender(
+      { clientId: 'id', clientSecret: 'sec', refreshToken: 'rt' },
+      null,
+      {
+        oauthClient: { getAccessToken: async () => ({ token: 'ya29.ok' }) },
+        fetchFn: vi.fn(
+          async () => new Response('forbidden', { status: 403 }),
+        ) as unknown as typeof fetch,
+      },
+    );
+    await expect(httpFailSender.send(message)).rejects.toMatchObject({
+      code: 'GMAIL_HTTP_ERROR',
+      responseCode: 403,
+    });
+  });
+
+  it('FallbackMailSender chỉ gọi kênh dự phòng khi kênh chính lỗi và ném lỗi nếu tất cả đều thất bại', async () => {
+    const message = buildVerifyEmailMessage({
+      to: 'an@example.com',
+      displayName: 'An',
+      link: `${FRONTEND_URL}/verify-email?token=abc`,
+    });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const primaryOk = { enabled: true, send: vi.fn(async () => {}) };
+    const fallbackUnused = { enabled: true, send: vi.fn(async () => {}) };
+    await new FallbackMailSender([primaryOk, fallbackUnused]).send(message);
+    expect(primaryOk.send).toHaveBeenCalledTimes(1);
+    expect(fallbackUnused.send).not.toHaveBeenCalled();
+
+    const primaryFail = {
+      enabled: true,
+      send: vi.fn(async () => {
+        throw new MailProviderError('fail', 'BREVO_HTTP_ERROR', 503);
+      }),
+    };
+    const fallbackOk = { enabled: true, send: vi.fn(async () => {}) };
+    await new FallbackMailSender([primaryFail, fallbackOk]).send(message);
+    expect(fallbackOk.send).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('MailProviderError BREVO_HTTP_ERROR 503'),
+    );
+
+    const fallbackFail = {
+      enabled: true,
+      send: vi.fn(async () => {
+        throw Object.assign(new Error('smtp down'), { code: 'ETIMEDOUT' });
+      }),
+    };
+    await expect(
+      new FallbackMailSender([primaryFail, fallbackFail]).send(message),
+    ).rejects.toMatchObject({
+      code: 'ETIMEDOUT',
+    });
+    warnSpy.mockRestore();
   });
 
   it('SmtpMailSender gửi qua transport với người gửi cấu hình sẵn', async () => {
@@ -865,7 +1051,15 @@ describe('mail.service', () => {
     [Object.assign(new Error('x'), { code: 'ETIMEDOUT', command: 'CONN' }), 'Error ETIMEDOUT CONN'],
     [Object.assign(new Error('x'), { code: 'chứa bí mật abc', responseCode: 550 }), 'Error 550'],
     [{ name: 42, command: 'DATA\r\nX' }, 'Error'],
-  ])('describeMailError(%j) chỉ giữ tên, mã lỗi, mã SMTP', (err, expected) => {
+    [
+      new MailProviderError('nhạy cảm', 'BREVO_HTTP_ERROR', 401),
+      'MailProviderError BREVO_HTTP_ERROR 401',
+    ],
+    [
+      Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }),
+      'TypeError ENOTFOUND',
+    ],
+  ])('describeMailError(%j) chỉ giữ tên, mã lỗi, mã HTTP/SMTP', (err, expected) => {
     expect(describeMailError(err)).toBe(expected);
   });
 });

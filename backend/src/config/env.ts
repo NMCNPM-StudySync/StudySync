@@ -1,7 +1,9 @@
 import { config } from 'dotenv';
 import { parseCorsOrigins } from '../middlewares/cors';
 
-config({ quiet: true });
+if (process.env.NODE_ENV !== 'test') {
+  config({ quiet: true });
+}
 
 export type NodeEnv = 'development' | 'production' | 'test';
 
@@ -141,6 +143,18 @@ export function readGoogleAuthConfig(source: NodeJS.ProcessEnv = process.env): {
   return { enabled, clientId };
 }
 
+export type EmailTransportMode = 'auto' | 'brevo' | 'gmail-api' | 'smtp';
+
+export interface BrevoConfig {
+  apiKey: string;
+}
+
+export interface GmailApiConfig {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+}
+
 export interface SmtpConfig {
   host: string;
   port: number;
@@ -151,16 +165,46 @@ export interface SmtpConfig {
 
 export interface EmailAuthConfig {
   enabled: boolean;
+  /** Kênh gửi được chọn (`auto` ưu tiên HTTPS API cổng 443 và giữ SMTP làm fallback). */
+  transport: EmailTransportMode;
   /** Origin frontend (không có dấu `/` cuối) để dựng liên kết trong email. */
   frontendUrl: string;
   from: string | null;
+  brevo: BrevoConfig | null;
+  gmailApi: GmailApiConfig | null;
   smtp: SmtpConfig | null;
+}
+
+export interface ParsedEmailAddress {
+  email: string;
+  name?: string;
 }
 
 const DEFAULT_FRONTEND_URL = 'http://localhost:5173';
 
 function isPlaceholder(value: string): boolean {
   return value.includes('<') || value.includes('>');
+}
+
+/** Phân tích địa chỉ gửi dạng `email@domain` hoặc `Tên hiển thị <email@domain>`. */
+export function parseSenderAddress(raw: string): ParsedEmailAddress | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const plainMatch = /^([^\s<>@]+@[^\s<>@]+)$/.exec(trimmed);
+  if (plainMatch?.[1]) {
+    return { email: plainMatch[1] };
+  }
+
+  const namedMatch = /^([^<>]*?)\s*<([^\s<>@]+@[^\s<>@]+)>$/.exec(trimmed);
+  if (!namedMatch?.[2]) return null;
+
+  const rawName = (namedMatch[1] ?? '')
+    .trim()
+    .replace(/^"(.*)"$/, '$1')
+    .trim();
+  const email = namedMatch[2];
+  return rawName ? { email, name: rawName } : { email };
 }
 
 function readFrontendUrl(raw: string | undefined, required: boolean): string {
@@ -191,21 +235,63 @@ function readFrontendUrl(raw: string | undefined, required: boolean): string {
   return parsed.origin;
 }
 
-/**
- * Email giao dịch (Issue #308, #312): xác thực email và quên mật khẩu qua Gmail SMTP.
- * Tắt cờ thì không đọc `SMTP_*`; bật cờ thì bắt buộc đủ `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `FRONTEND_URL`.
- */
-export function readEmailAuthConfig(source: NodeJS.ProcessEnv = process.env): EmailAuthConfig {
-  const enabled = readBooleanFlag('EMAIL_AUTH_ENABLED', false, source);
-  const frontendUrl = readFrontendUrl(source.FRONTEND_URL, enabled);
-  if (!enabled) {
-    return { enabled, frontendUrl, from: null, smtp: null };
+function readEmailTransport(source: NodeJS.ProcessEnv): EmailTransportMode {
+  const raw = source.EMAIL_TRANSPORT?.trim().toLowerCase();
+  if (!raw) return 'auto';
+  if (raw === 'auto' || raw === 'brevo' || raw === 'gmail-api' || raw === 'smtp') {
+    return raw;
+  }
+  throw new Error(
+    `EMAIL_TRANSPORT không hợp lệ: "${source.EMAIL_TRANSPORT}". Chỉ chấp nhận: auto, brevo, gmail-api, smtp`,
+  );
+}
+
+function readBrevoFromEnv(source: NodeJS.ProcessEnv, required: boolean): BrevoConfig | null {
+  const apiKey = source.BREVO_API_KEY?.trim() ?? '';
+  if (!apiKey) {
+    if (required) {
+      throw new Error('BREVO_API_KEY bắt buộc khi bật Brevo API');
+    }
+    return null;
+  }
+  if (isPlaceholder(apiKey)) {
+    throw new Error('BREVO_API_KEY bắt buộc và không được chứa ký tự mẫu "<>"');
+  }
+  return { apiKey };
+}
+
+function readGmailApiFromEnv(source: NodeJS.ProcessEnv, required: boolean): GmailApiConfig | null {
+  const clientId = source.GMAIL_API_CLIENT_ID?.trim() ?? '';
+  const clientSecret = source.GMAIL_API_CLIENT_SECRET?.trim() ?? '';
+  const refreshToken = source.GMAIL_API_REFRESH_TOKEN?.trim() ?? '';
+  if (!required && !clientId && !clientSecret && !refreshToken) {
+    return null;
   }
 
+  const missing = [
+    ['GMAIL_API_CLIENT_ID', clientId],
+    ['GMAIL_API_CLIENT_SECRET', clientSecret],
+    ['GMAIL_API_REFRESH_TOKEN', refreshToken],
+  ]
+    .filter(([, value]) => !value || isPlaceholder(value))
+    .map(([name]) => name);
+  if (missing.length > 0) {
+    throw new Error(`${missing.join(', ')} bắt buộc khi bật Gmail API`);
+  }
+  return { clientId, clientSecret, refreshToken };
+}
+
+function readSmtpFromEnv(source: NodeJS.ProcessEnv, required: boolean): SmtpConfig | null {
   const host = source.SMTP_HOST?.trim() ?? '';
   const user = source.SMTP_USER?.trim() ?? '';
   // App Password của Gmail hiển thị có dấu cách; bỏ hết khoảng trắng cho chắc.
   const pass = (source.SMTP_PASS ?? '').replace(/\s+/g, '');
+
+  // Khi dùng auto kèm HTTPS API, .env.example thường để sẵn SMTP_HOST nhưng trống SMTP_USER/SMTP_PASS.
+  if (!required && !user && !pass) {
+    return null;
+  }
+
   const missing = [
     ['SMTP_HOST', host],
     ['SMTP_USER', user],
@@ -223,12 +309,69 @@ export function readEmailAuthConfig(source: NodeJS.ProcessEnv = process.env): Em
     throw new Error(`SMTP_PORT không hợp lệ: "${rawPort}"`);
   }
   const secure = readBooleanFlag('SMTP_SECURE', port === 465, source);
-  const from = source.EMAIL_FROM?.trim() || user;
-  if (isPlaceholder(from) && !/^[^<>]*<[^\s<>@]+@[^\s<>@]+>$/.test(from)) {
-    throw new Error(`EMAIL_FROM không hợp lệ: "${from}"`);
+  return { host, port, secure, user, pass };
+}
+
+function readValidatedEmailFrom(raw: string | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (!parseSenderAddress(trimmed)) {
+    throw new Error(`EMAIL_FROM không hợp lệ: "${trimmed}"`);
+  }
+  return trimmed;
+}
+
+/**
+ * Email giao dịch (Issue #308, #312, #320): ưu tiên HTTPS API cổng 443 (`gmail-api` / `brevo`)
+ * để không bị Render Free chặn cổng SMTP 25/465/587, đồng thời giữ `SMTP_*` làm fallback.
+ */
+export function readEmailAuthConfig(source: NodeJS.ProcessEnv = process.env): EmailAuthConfig {
+  const enabled = readBooleanFlag('EMAIL_AUTH_ENABLED', false, source);
+  const transport = readEmailTransport(source);
+  const frontendUrl = readFrontendUrl(source.FRONTEND_URL, enabled);
+  if (!enabled) {
+    return {
+      enabled,
+      transport,
+      frontendUrl,
+      from: null,
+      brevo: null,
+      gmailApi: null,
+      smtp: null,
+    };
   }
 
-  return { enabled, frontendUrl, from, smtp: { host, port, secure, user, pass } };
+  let brevo: BrevoConfig | null = null;
+  let gmailApi: GmailApiConfig | null = null;
+  let smtp: SmtpConfig | null = null;
+
+  if (transport === 'brevo') {
+    brevo = readBrevoFromEnv(source, true);
+  } else if (transport === 'gmail-api') {
+    gmailApi = readGmailApiFromEnv(source, true);
+  } else if (transport === 'smtp') {
+    smtp = readSmtpFromEnv(source, true);
+  } else {
+    brevo = readBrevoFromEnv(source, false);
+    gmailApi = readGmailApiFromEnv(source, false);
+    smtp = readSmtpFromEnv(source, brevo === null && gmailApi === null);
+  }
+
+  const explicitFrom = readValidatedEmailFrom(source.EMAIL_FROM);
+  let from: string | null = explicitFrom;
+  if (!from) {
+    if (brevo !== null) {
+      if (smtp && parseSenderAddress(smtp.user)) {
+        from = smtp.user;
+      } else {
+        throw new Error('EMAIL_FROM bắt buộc và phải hợp lệ khi bật Brevo API');
+      }
+    } else if (smtp !== null) {
+      from = smtp.user;
+    }
+  }
+
+  return { enabled, transport, frontendUrl, from, brevo, gmailApi, smtp };
 }
 
 export const env = {

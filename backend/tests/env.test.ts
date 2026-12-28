@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { env, readEmailAuthConfig } from '../src/config/env';
+import { env, parseSenderAddress, readEmailAuthConfig } from '../src/config/env';
 
 describe('Environment Configuration (src/config/env.ts)', () => {
   afterEach(() => {
@@ -226,11 +226,14 @@ describe('Environment Configuration (src/config/env.ts)', () => {
       EMAIL_FROM: 'StudySync <sender@gmail.com>',
     };
 
-    it('mặc định tắt, không cần SMTP và dùng FRONTEND_URL localhost', () => {
+    it('mặc định tắt, không cần SMTP hay API key và dùng FRONTEND_URL localhost', () => {
       expect(readEmailAuthConfig({})).toEqual({
         enabled: false,
+        transport: 'auto',
         frontendUrl: 'http://localhost:5173',
         from: null,
+        brevo: null,
+        gmailApi: null,
         smtp: null,
       });
     });
@@ -242,8 +245,11 @@ describe('Environment Configuration (src/config/env.ts)', () => {
     it('bật cờ: đọc đủ SMTP, bỏ khoảng trắng trong App Password', () => {
       expect(readEmailAuthConfig(enabledEnv)).toEqual({
         enabled: true,
+        transport: 'auto',
         frontendUrl: 'https://studysync-frontend-zeta.vercel.app',
         from: 'StudySync <sender@gmail.com>',
+        brevo: null,
+        gmailApi: null,
         smtp: {
           host: 'smtp.gmail.com',
           port: 465,
@@ -252,6 +258,125 @@ describe('Environment Configuration (src/config/env.ts)', () => {
           pass: 'abcdefghijklmnop',
         },
       });
+    });
+
+    it('bật Brevo HTTPS API ở chế độ auto bỏ qua SMTP mặc định khi SMTP_USER/PASS trống', () => {
+      const config = readEmailAuthConfig({
+        EMAIL_AUTH_ENABLED: 'true',
+        FRONTEND_URL: 'https://study-sync-phi-dusky.vercel.app',
+        BREVO_API_KEY: 'xkeysib-test-key',
+        EMAIL_FROM: 'StudySync <noreply@studysync.example>',
+        SMTP_HOST: 'smtp.gmail.com',
+        SMTP_PORT: '465',
+        SMTP_SECURE: 'true',
+        SMTP_USER: '',
+        SMTP_PASS: '',
+      });
+      expect(config).toEqual({
+        enabled: true,
+        transport: 'auto',
+        frontendUrl: 'https://study-sync-phi-dusky.vercel.app',
+        from: 'StudySync <noreply@studysync.example>',
+        brevo: { apiKey: 'xkeysib-test-key' },
+        gmailApi: null,
+        smtp: null,
+      });
+    });
+
+    it('bật Gmail HTTPS API ở chế độ auto không bắt buộc EMAIL_FROM và giữ được SMTP làm fallback', () => {
+      const config = readEmailAuthConfig({
+        ...enabledEnv,
+        EMAIL_FROM: '',
+        GMAIL_API_CLIENT_ID: 'client-id.apps.googleusercontent.com',
+        GMAIL_API_CLIENT_SECRET: 'client-secret',
+        GMAIL_API_REFRESH_TOKEN: 'refresh-token',
+      });
+      expect(config.transport).toBe('auto');
+      expect(config.gmailApi).toEqual({
+        clientId: 'client-id.apps.googleusercontent.com',
+        clientSecret: 'client-secret',
+        refreshToken: 'refresh-token',
+      });
+      expect(config.smtp).not.toBeNull();
+      expect(config.from).toBe('sender@gmail.com');
+
+      const gmailOnly = readEmailAuthConfig({
+        EMAIL_AUTH_ENABLED: 'true',
+        FRONTEND_URL: 'https://study-sync-phi-dusky.vercel.app',
+        GMAIL_API_CLIENT_ID: 'client-id.apps.googleusercontent.com',
+        GMAIL_API_CLIENT_SECRET: 'client-secret',
+        GMAIL_API_REFRESH_TOKEN: 'refresh-token',
+      });
+      expect(gmailOnly.from).toBeNull();
+      expect(gmailOnly.smtp).toBeNull();
+    });
+
+    it('EMAIL_TRANSPORT chỉ định rõ kênh và kiểm tra biến bắt buộc của kênh đó', () => {
+      expect(() =>
+        readEmailAuthConfig({
+          EMAIL_AUTH_ENABLED: 'true',
+          FRONTEND_URL: 'https://study-sync-phi-dusky.vercel.app',
+          EMAIL_TRANSPORT: 'brevo',
+          BREVO_API_KEY: 'xkeysib-test',
+        }),
+      ).toThrow('EMAIL_FROM bắt buộc và phải hợp lệ khi bật Brevo API');
+
+      expect(() =>
+        readEmailAuthConfig({
+          EMAIL_AUTH_ENABLED: 'true',
+          FRONTEND_URL: 'https://study-sync-phi-dusky.vercel.app',
+          EMAIL_TRANSPORT: 'brevo',
+          EMAIL_FROM: 'StudySync <sender@example.com>',
+        }),
+      ).toThrow('BREVO_API_KEY bắt buộc khi bật Brevo API');
+
+      expect(() =>
+        readEmailAuthConfig({
+          EMAIL_AUTH_ENABLED: 'true',
+          FRONTEND_URL: 'https://study-sync-phi-dusky.vercel.app',
+          EMAIL_TRANSPORT: 'gmail-api',
+          GMAIL_API_CLIENT_ID: 'id',
+        }),
+      ).toThrow('GMAIL_API_CLIENT_SECRET, GMAIL_API_REFRESH_TOKEN bắt buộc khi bật Gmail API');
+
+      expect(() => readEmailAuthConfig({ EMAIL_TRANSPORT: 'resend' })).toThrow(
+        'EMAIL_TRANSPORT không hợp lệ',
+      );
+    });
+
+    it('từ chối giá trị mẫu ở BREVO_API_KEY và GMAIL_API_*', () => {
+      expect(() =>
+        readEmailAuthConfig({
+          EMAIL_AUTH_ENABLED: 'true',
+          FRONTEND_URL: 'https://study-sync-phi-dusky.vercel.app',
+          BREVO_API_KEY: '<brevo-api-key>',
+          EMAIL_FROM: 'sender@example.com',
+        }),
+      ).toThrow('BREVO_API_KEY bắt buộc');
+
+      expect(() =>
+        readEmailAuthConfig({
+          EMAIL_AUTH_ENABLED: 'true',
+          FRONTEND_URL: 'https://study-sync-phi-dusky.vercel.app',
+          GMAIL_API_CLIENT_ID: 'id',
+          GMAIL_API_CLIENT_SECRET: '<secret>',
+          GMAIL_API_REFRESH_TOKEN: 'rt',
+        }),
+      ).toThrow('GMAIL_API_CLIENT_SECRET bắt buộc khi bật Gmail API');
+    });
+
+    it('parseSenderAddress phân tích đúng email thuần và Tên <email>', () => {
+      expect(parseSenderAddress('sender@gmail.com')).toEqual({ email: 'sender@gmail.com' });
+      expect(parseSenderAddress('StudySync <sender@gmail.com>')).toEqual({
+        email: 'sender@gmail.com',
+        name: 'StudySync',
+      });
+      expect(parseSenderAddress('"StudySync App" <sender@gmail.com>')).toEqual({
+        email: 'sender@gmail.com',
+        name: 'StudySync App',
+      });
+      expect(parseSenderAddress('<sender@gmail.com>')).toEqual({ email: 'sender@gmail.com' });
+      expect(parseSenderAddress('StudySync <tai-khoan-gmail>@gmail.com')).toBeNull();
     });
 
     it('cổng 587 mặc định STARTTLS (secure=false), EMAIL_FROM trống thì lấy SMTP_USER', () => {
