@@ -1,3 +1,46 @@
+# StudySync v1.1.0 – Google OAuth, Quên/Đặt lại mật khẩu, Lịch sử nhập & Báo bỏ lỡ trên Lịch
+
+Giai đoạn Tuần 10 (sau `v1.0.0`) · Ngày phát hành: 28/12/2026 *(gắn tag `v1.1.0` tại `7e1a4e9`; công bố Release sau khi reviewer duyệt #320)* · Người phát hành: Lê Huỳnh Anh Thư (`@lehuynhanhhthu`)
+- **Bản chạy thật (FE):** https://study-sync-phi-dusky.vercel.app
+- **API Production (BE):** https://studysync-backend-prod.onrender.com/api (Health: https://studysync-backend-prod.onrender.com/health)
+- **GitHub Release:** https://github.com/NMCNPM-StudySync/StudySync/releases/tag/v1.1.0 *(đã gắn tag `v1.1.0` tại `7e1a4e9` và chuẩn bị bản nháp Release; công bố sau khi `@HuynhNhi-311` duyệt #320)*
+- **Tag & SHA deploy (`v1.1.0`):** `7e1a4e9` (`7e1a4e92ac186d1de7dc42cae015f42e6f3d6299`) — Render `studysync-backend-prod` (`dep-dcp71q4s728c73b9vc7g`) và Vercel `study-sync` (`dpl_ELDsgyXczdcYxNi5JB9MDRpDorY6`) đều chạy commit này
+- **SHA nghiệm thu test chéo 5/5 (#319):** `2fa1418` (`2fa14186cbc9cd4cf93dbd5d68b6873167ec5760`) + cập nhật đồng bộ `docs/release/`, `logical-restore.mjs` và gửi mail qua HTTPS cổng `443` trong [PR #350](https://github.com/NMCNPM-StudySync/StudySync/pull/350)
+- **So với bản đóng băng trước:** `v1.0.0` (`63e5498`, giữ nguyên tag cũ)
+
+> Soạn theo [release-note-mau.md](../release-note-mau.md), đối chiếu các commit từ `v1.0.0` đến `7e1a4e9` (`#308`–`#320`).
+
+## Tính năng mới
+- [TV1] **Đăng nhập Google OAuth 2.0 & Thiết lập mật khẩu lần đầu:** Hỗ trợ ID Token Flow (`POST /api/auth/google`), tự liên kết tài khoản đã xác thực email, chặn `409 EMAIL_NOT_VERIFIED_LINK_REQUIRED` với email chưa xác thực, và cho phép tài khoản Google đặt mật khẩu lần đầu qua `POST /api/auth/set-password` tại `/profile` (`#311` PR #325, `#317` PR #330, `US-01`, `US-02`, `US-06`).
+- [TV1] **Xác thực email & Quên/Đặt lại mật khẩu:** Bổ sung bảng `auth_tokens` (lưu token băm SHA-256 dùng 1 lần), `POST /api/auth/forgot-password` (phản hồi trung tính), `POST /api/auth/reset-password` (hạn 30 phút, thu hồi JWT cũ trả `401`), `POST /api/auth/verify-email` (hạn 24 giờ) và `POST /api/auth/resend-verification` (`#312` PR #327, `#317` PR #330).
+- [TV1/DevOps] **Gửi email qua HTTPS API cổng 443 + SMTP fallback:** Hỗ trợ `GmailApiMailSender` (Gmail REST API) và `BrevoMailSender` (Brevo API v3) chạy trên Render Free (vốn chặn cổng SMTP `25`, `465`, `587`), vẫn giữ `SmtpMailSender` làm fallback (`#320` PR #350).
+- [TV2] **Lịch sử tệp đã nạp & Hoàn tác đợt nhập:** Lưu lịch sử nhập `.ics`/`.csv` (`GET /api/events/import-history`), hoàn tác theo đúng đợt nhập (`POST /api/events/import-history/{id}/rollback`) và quản lý trên `/calendar/import` (`#313` PR #328, `#316` PR #329).
+- [TV3] **Báo bỏ lỡ & Chọn khung giờ bù trên `/calendar`:** Cho phép thao tác báo bỏ lỡ và tìm/chọn khung giờ bù trực tiếp trong modal chi tiết buổi học trên Lịch tuần (`#315` PR #324).
+
+## Lỗi đã sửa
+- [TV2/TV3] Tách rõ màu nhãn cảnh báo trên Lịch tuần và sửa lỗi hiển thị preview trang Landing trên màn hình mobile (`#314` PR #323).
+- [TV1] Khắc phục lỗi Render Free chặn outbound SMTP (`25`, `465`, `587`) bằng kênh HTTPS API (`443`) và cập nhật [deployment.md](../deployment.md) mục `9.2` (`#320` PR #350).
+- [TV chung] Đồng bộ `docs/api.md`, `docs/data-dictionary.md`, `docs/deployment.md`, `docs/user-guide.md`, `docs/local-run-guide.md`, `docs/traceability-matrix.md` và `docs/release/ops/logical-restore.mjs` (`16` bảng gồm `auth_tokens`) (`#310` PR #326, `#318` PR #331, `#320` PR #350).
+
+## Thay đổi kỹ thuật
+- **Migration mới:** `1797906837646_add-auth-oauth-and-tokens.ts` (`5/5` migrations trên `studysync-prod` và Staging, đủ `16` bảng nghiệp vụ gồm `auth_tokens` và các cột `users`: `google_id`, `email_verified_at`, cho phép `password_hash NULL`) (`#309` PR #322).
+- **Biến môi trường mới (Backend & Frontend):** `GOOGLE_AUTH_ENABLED`, `GOOGLE_CLIENT_ID`, `EMAIL_AUTH_ENABLED`, `EMAIL_TRANSPORT`, `FRONTEND_URL`, `GMAIL_API_CLIENT_ID`, `GMAIL_API_CLIENT_SECRET`, `GMAIL_API_REFRESH_TOKEN`, `BREVO_API_KEY`, `SMTP_*`, `EMAIL_FROM`, `AUTH_RATE_LIMIT_GOOGLE_*`, `AUTH_RATE_LIMIT_EMAIL_*`, `AUTH_RATE_LIMIT_TOKEN_*` và `VITE_GOOGLE_CLIENT_ID` (đã ẩn bí mật; chi tiết tại [deployment.md](../deployment.md) mục `4` và `9`).
+- **CI/CD:** Kích hoạt CI cho `release/**` (`#308` PR #321); giữ deploy Frontend Production thủ công trên `study-sync` (Render `Auto-Deploy = Off`).
+
+## Hạn chế còn tồn đọng
+- **US-16 (Hoãn, mức Could):** Nhập thời khóa biểu từ ảnh chụp (OCR) tiếp tục hoãn ngoài phạm vi `v1.1.0`.
+- **Bug mức `Low` (#332):** Nút tìm giờ bù trên giao diện `/calendar` vẫn hiển thị với việc đã hoàn thành có hạn ở tuần khác (API đã chặn `400` an toàn, không đổi dữ liệu; đã lên lịch xử lý ở `v1.2.0`).
+
+## Kiểm thử
+- **Test chéo 5/5 & hồi quy trên `2fa1418` (xem [tổng hợp cuối #319](https://github.com/NMCNPM-StudySync/StudySync/issues/319#issuecomment-8116666988)):**
+  - Google Sheets (`TC-01..244`): **241/241** test case trong phạm vi Đạt (`100%`), `3` Hoãn (`US-16`), `0` Không đạt.
+  - Tự động trên `2fa1418`: Backend unit **972/972**, Frontend unit **532/532**, Integration PostgreSQL **66/66**, Playwright Demo **2/2**, Playwright Full **19/19**; 5/5 thành viên xác nhận `Pass`.
+- **CI trên SHA phát hành (`283cce6` → `7e1a4e9`):** Backend unit **982/982** (`38/38` tệp), Frontend unit **532/532**, `lint` & `build` xanh 100%.
+- **Smoke Production (`7e1a4e9` trên `https://study-sync-phi-dusky.vercel.app`, xem [bằng chứng #320](https://github.com/NMCNPM-StudySync/StudySync/issues/320#issuecomment-8155299041)):** `/health` (`200`, `database: connected`), đăng ký, nhận email thật vào Hộp thư đến Gmail qua Gmail REST API (`Xác thực email` & `Đặt lại mật khẩu`), đặt lại mật khẩu thu hồi JWT cũ, xác thực email và kiểm tra Render logs (`0` lỗi `[mail]`) đều **Đạt**.
+- **Lỗi Blocker và High còn mở tại thời điểm phát hành:** **0**.
+
+---
+
 # StudySync v1.0.0 – Bản ổn định bàn giao
 
 Giai đoạn M6 Cuối kỳ (Tuần 9, sau Sprint 4 / v0.3.0) · Ngày phát hành dự kiến: 22/12/2026 *(công bố chính thức sau khi reviewer duyệt biên bản #287)* · Người phát hành: Lê Huỳnh Anh Thư (`@lehuynhanhhthu`)
