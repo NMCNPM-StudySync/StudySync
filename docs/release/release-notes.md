@@ -1,6 +1,6 @@
 # StudySync v1.1.0 – Google OAuth, Quên/Đặt lại mật khẩu, Lịch sử nhập & Báo bỏ lỡ trên Lịch
 
-Giai đoạn Tuần 10 (sau `v1.0.0`) · Ngày phát hành: 28/12/2026 *(gắn tag `v1.1.0` tại `7e1a4e9`; công bố Release sau khi reviewer duyệt #320)* · Người phát hành: Lê Huỳnh Anh Thư (`@lehuynhanhhthu`)
+Giai đoạn Tuần 10 (sau `v1.0.0`) · Ngày phát hành dự kiến: 29/12/2026 *(chưa công bố chính thức; gắn tag `v1.1.0` tại `7e1a4e9`, cập nhật theo ngày công bố thật sau khi reviewer duyệt #320)* · Người phát hành: Lê Huỳnh Anh Thư (`@lehuynhanhhthu`)
 - **Bản chạy thật (FE):** https://study-sync-phi-dusky.vercel.app
 - **API Production (BE):** https://studysync-backend-prod.onrender.com/api (Health: https://studysync-backend-prod.onrender.com/health)
 - **GitHub Release:** https://github.com/NMCNPM-StudySync/StudySync/releases/tag/v1.1.0 *(đã gắn tag `v1.1.0` tại `7e1a4e9` và chuẩn bị bản nháp Release; công bố sau khi `@HuynhNhi-311` duyệt #320)*
@@ -14,7 +14,7 @@ Giai đoạn Tuần 10 (sau `v1.0.0`) · Ngày phát hành: 28/12/2026 *(gắn t
 - [TV1] **Đăng nhập Google OAuth 2.0 & Thiết lập mật khẩu lần đầu:** Hỗ trợ ID Token Flow (`POST /api/auth/google`), tự liên kết tài khoản đã xác thực email, chặn `409 EMAIL_NOT_VERIFIED_LINK_REQUIRED` với email chưa xác thực, và cho phép tài khoản Google đặt mật khẩu lần đầu qua `POST /api/auth/set-password` tại `/profile` (`#311` PR #325, `#317` PR #330, `US-01`, `US-02`, `US-06`).
 - [TV1] **Xác thực email & Quên/Đặt lại mật khẩu:** Bổ sung bảng `auth_tokens` (lưu token băm SHA-256 dùng 1 lần), `POST /api/auth/forgot-password` (phản hồi trung tính), `POST /api/auth/reset-password` (hạn 30 phút, thu hồi JWT cũ trả `401`), `POST /api/auth/verify-email` (hạn 24 giờ) và `POST /api/auth/resend-verification` (`#312` PR #327, `#317` PR #330).
 - [TV1/DevOps] **Gửi email qua HTTPS API cổng 443 + SMTP fallback:** Hỗ trợ `GmailApiMailSender` (Gmail REST API) và `BrevoMailSender` (Brevo API v3) chạy trên Render Free (vốn chặn cổng SMTP `25`, `465`, `587`), vẫn giữ `SmtpMailSender` làm fallback (`#320` PR #350).
-- [TV2] **Lịch sử tệp đã nạp & Hoàn tác đợt nhập:** Lưu lịch sử nhập `.ics`/`.csv` (`GET /api/events/import-history`), hoàn tác theo đúng đợt nhập (`POST /api/events/import-history/{id}/rollback`) và quản lý trên `/calendar/import` (`#313` PR #328, `#316` PR #329).
+- [TV2] **Lịch sử tệp đã nạp & Hoàn tác đợt nhập:** Lưu lịch sử nhập `.ics`/`.csv` (`GET /api/events/imports`), hoàn tác theo đúng đợt nhập (`DELETE /api/events/imports/{importedFileId}`) và quản lý trên `/calendar/import` (`#313` PR #328, `#316` PR #329).
 - [TV3] **Báo bỏ lỡ & Chọn khung giờ bù trên `/calendar`:** Cho phép thao tác báo bỏ lỡ và tìm/chọn khung giờ bù trực tiếp trong modal chi tiết buổi học trên Lịch tuần (`#315` PR #324).
 
 ## Lỗi đã sửa
@@ -36,7 +36,7 @@ Giai đoạn Tuần 10 (sau `v1.0.0`) · Ngày phát hành: 28/12/2026 *(gắn t
   - Google Sheets (`TC-01..244`): **241/241** test case trong phạm vi Đạt (`100%`), `3` Hoãn (`US-16`), `0` Không đạt.
   - Tự động trên `2fa1418`: Backend unit **972/972**, Frontend unit **532/532**, Integration PostgreSQL **66/66**, Playwright Demo **2/2**, Playwright Full **19/19**; 5/5 thành viên xác nhận `Pass`.
 - **CI trên SHA phát hành (`283cce6` → `7e1a4e9`):** Backend unit **982/982** (`38/38` tệp), Frontend unit **532/532**, `lint` & `build` xanh 100%.
-- **Smoke Production (`7e1a4e9` trên `https://study-sync-phi-dusky.vercel.app`, xem [bằng chứng #320](https://github.com/NMCNPM-StudySync/StudySync/issues/320#issuecomment-8155299041)):** `/health` (`200`, `database: connected`), đăng ký, nhận email thật vào Hộp thư đến Gmail qua Gmail REST API (`Xác thực email` & `Đặt lại mật khẩu`), đặt lại mật khẩu thu hồi JWT cũ, xác thực email và kiểm tra Render logs (`0` lỗi `[mail]`) đều **Đạt**.
+- **Smoke Production (`7e1a4e9` trên `https://study-sync-phi-dusky.vercel.app`, xem [bằng chứng 28/12](https://github.com/NMCNPM-StudySync/StudySync/issues/320#issuecomment-8155299041) & [bổ sung 29/12](https://github.com/NMCNPM-StudySync/StudySync/issues/320#issuecomment-8176385212)):** `/health` (`200`, `database: connected`), đăng ký, nhận email thật vào Hộp thư đến Gmail qua Gmail REST API (`Xác thực email` & `Đặt lại mật khẩu`), đặt lại mật khẩu thu hồi JWT cũ, xác thực email, kiểm tra Render logs (`0` lỗi `[mail]`), đăng nhập Google (`POST /api/auth/google` `201`), nạp/hoàn tác `.ics` theo đợt (`GET/DELETE /api/events/imports`), báo bỏ lỡ & chọn giờ bù trên `/calendar` (`#315`, giữ `BR-01`/`BR-03`), 2 tình huống Demo (`5/5` họp nhóm `BR-02` `179` khung rảnh + tái xếp lịch bỏ lỡ `E2E-02`) và dọn sạch `16/16` bảng nghiệp vụ (`= 0` dòng, `pgmigrations = 5`) đều **Đạt**.
 - **Lỗi Blocker và High còn mở tại thời điểm phát hành:** **0**.
 
 ---
