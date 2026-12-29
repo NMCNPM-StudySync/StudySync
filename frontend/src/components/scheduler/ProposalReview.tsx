@@ -211,7 +211,7 @@ function Arrow() {
 }
 
 export interface UseProposalReviewOptions {
-  taskById: ReadonlyMap<string, SchedulerTask>;
+  taskById: ReadonlyMap<string, Pick<SchedulerTask, 'dueAt'>>;
   /** Luồng kết thúc mà không lưu khung mới (đóng, hủy, không còn khung bù, lượt đã đóng). */
   onNotice: (notice: ReplanNotice) => void;
   /** Đã chấp nhận (POST /api/scheduler/confirm accept thành công). */
@@ -370,7 +370,7 @@ export function useProposalReview({ taskById, onNotice, onAccepted }: UseProposa
 
 export interface ReplanPreviewModalProps {
   preview: PreviewState;
-  taskById: ReadonlyMap<string, SchedulerTask>;
+  taskById: ReadonlyMap<string, Pick<SchedulerTask, 'dueAt'>>;
   makeupChoice: string | null;
   onChooseMakeup: (slotId: string) => void;
   pendingAction: ConfirmAction | 'recompute' | null;

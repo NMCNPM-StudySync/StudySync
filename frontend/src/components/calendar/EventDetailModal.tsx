@@ -1544,7 +1544,9 @@ function StudySlotDetailModal({
   const hasStarted = new Date(item.startsAt).getTime() <= openedAtMs;
   const linkedTask = item.taskId ? taskById.get(item.taskId) : undefined;
   // Đồng bộ với missableSlots() bên /scheduler: ẩn nút nếu việc đã bị xóa (taskId === null) hoặc đã hoàn thành
-  const taskUnavailable = item.taskId === null || linkedTask?.isDone === true;
+  // (kể cả khi hạn chót của việc nằm ở tuần khác không có trong taskById).
+  const taskUnavailable =
+    item.taskId === null || linkedTask?.isDone === true || item.taskIsDone === true;
   // Cùng điều kiện với POST /api/scheduler/completed-session; backend vẫn kiểm lại
   const canMarkStudied = status === 'scheduled' && hasStarted && !needsReschedule;
   // Báo bỏ lỡ (buổi đã đến giờ) hoặc tìm lại khung bù (buổi đã bỏ lỡ): cùng POST /api/scheduler/missed-session
@@ -1552,12 +1554,21 @@ function StudySlotDetailModal({
     status === 'scheduled' && hasStarted && !needsReschedule && !taskUnavailable;
   const canFindMakeup = status === 'missed' && !taskUnavailable;
 
+  const reviewTaskById = useMemo<ReadonlyMap<string, Pick<SchedulerTask, 'dueAt'>>>(() => {
+    if (!item.taskId || !item.taskDueAt || taskById.has(item.taskId)) {
+      return taskById;
+    }
+    const next = new Map<string, Pick<SchedulerTask, 'dueAt'>>(taskById);
+    next.set(item.taskId, { dueAt: item.taskDueAt });
+    return next;
+  }, [item.taskId, item.taskDueAt, taskById]);
+
   // Kết thúc luồng mà không lưu khung bù: đóng hộp thoại, tải lại tuần (buổi có thể vừa thành "Bỏ lỡ")
   const handleReviewNotice = (notice: ReplanNotice) => {
     onSaved(notice.text, notice.tone);
   };
   const review = useProposalReview({
-    taskById,
+    taskById: reviewTaskById,
     onNotice: handleReviewNotice,
     onAccepted: (message, tone) => onSaved(message, tone),
   });

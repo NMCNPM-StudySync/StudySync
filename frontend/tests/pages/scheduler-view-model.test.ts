@@ -534,6 +534,37 @@ describe('luồng tái xếp lịch (Issue #200)', () => {
       const marked = markNeedsReschedule(week, fixed, new Map());
       expect(missableSlots(marked, '2026-11-05T04:00:00.000Z').map((s) => s.id)).toEqual(['ok']);
     });
+
+    it('Issue #332: dùng taskDueAt và taskIsDone gắn trên studySlot khi việc nằm ngoài danh sách tuần', () => {
+      const week: StudySlot[] = [
+        {
+          ...slot('done-missed', '2026-11-05T00:00:00.000Z', '2026-11-05T01:00:00.000Z', 'missed'),
+          taskIsDone: true,
+          taskDueAt: '2026-11-20T10:00:00.000Z',
+        },
+        {
+          ...slot(
+            'past-due-other-week',
+            '2026-11-05T03:00:00.000Z',
+            '2026-11-05T04:00:00.000Z',
+            'scheduled',
+          ),
+          taskIsDone: false,
+          taskDueAt: '2026-11-01T10:00:00.000Z',
+        },
+        {
+          ...slot('open-missed', '2026-11-05T01:00:00.000Z', '2026-11-05T02:00:00.000Z', 'missed'),
+          taskIsDone: false,
+          taskDueAt: '2026-11-20T10:00:00.000Z',
+        },
+      ];
+      const marked = markNeedsReschedule(week, [], new Map());
+      expect(marked.find((s) => s.id === 'past-due-other-week')?.needsReschedule).toBe(true);
+      expect(missableSlots(marked, '2026-11-05T05:00:00.000Z', null).map((s) => s.id)).toEqual([
+        'open-missed',
+      ]);
+      expect(makeupCandidates(marked, null).map((s) => s.id)).toEqual(['open-missed']);
+    });
   });
 
   describe('splitTaskResults', () => {

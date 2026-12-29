@@ -375,8 +375,8 @@ export function CalendarPage() {
     [normalizedItems],
   );
 
-  // Chỉ chứa các việc có hạn trong tuần đang xem (GET /api/schedule/week) để tránh gọi thêm API;
-  // nếu việc có hạn ở tuần khác thì hộp xem trước tự ẩn phần "· Hạn dd/mm".
+  // Chứa các việc có hạn trong tuần đang xem (GET /api/schedule/week);
+  // việc có hạn ở tuần khác vẫn có taskIsDone và taskDueAt gắn trực tiếp trên từng studySlot.
   const taskById = useMemo(
     () => new Map((schedule?.tasks ?? []).map((task) => [task.id, task])),
     [schedule],

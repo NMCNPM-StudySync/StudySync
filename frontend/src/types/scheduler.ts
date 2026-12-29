@@ -106,6 +106,10 @@ export interface StudySlot {
   id: string;
   taskId: string | null;
   taskTitle: string | null;
+  /** Trạng thái hoàn thành của việc gắn với khung (kể cả khi hạn chót ở tuần khác); null khi việc đã xóa. */
+  taskIsDone?: boolean | null;
+  /** Hạn chót của việc gắn với khung dạng ISO UTC (kể cả khi hạn chót ở tuần khác); null khi việc đã xóa. */
+  taskDueAt?: string | null;
   startsAt: string;
   endsAt: string;
   status: StudySlotStatus;

@@ -40,6 +40,8 @@ export interface CalendarStudySlotDto {
   id: string;
   taskId: string | null;
   taskTitle: string;
+  taskIsDone?: boolean | null;
+  taskDueAt?: string | null;
   startsAt: string;
   endsAt: string;
   status: StudySlotStatus;
@@ -123,6 +125,8 @@ export interface CalendarGridItem {
   id: string;
   rawId?: string;
   taskId?: string | null;
+  taskIsDone?: boolean | null;
+  taskDueAt?: string | null;
   itemType: 'fixed_event' | 'task_deadline' | 'study_slot';
   category: CalendarItemCategory;
   title: string;

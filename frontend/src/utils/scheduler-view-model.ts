@@ -377,7 +377,7 @@ export function markNeedsReschedule(
     if (slot.status !== 'scheduled') return { ...slot, needsReschedule: false };
     const start = Date.parse(slot.startsAt);
     const end = Date.parse(slot.endsAt);
-    const dueAt = slot.taskId ? dueAtByTaskId.get(slot.taskId) : undefined;
+    const dueAt = slot.taskDueAt ?? (slot.taskId ? dueAtByTaskId.get(slot.taskId) : undefined);
     const pastDue = dueAt !== undefined && end > Date.parse(dueAt);
     const overlapsFixed = fixedEvents.some(
       (event) => Date.parse(event.startsAt) < end && start < Date.parse(event.endsAt),
@@ -405,6 +405,7 @@ export function missableSlots(
     .filter(
       (slot) =>
         slot.taskId !== null &&
+        slot.taskIsDone !== true &&
         (openTaskIds === null || openTaskIds.has(slot.taskId)) &&
         (slot.status === 'missed' ||
           (slot.status === 'scheduled' &&
@@ -427,6 +428,7 @@ export function makeupCandidates(
     (slot) =>
       slot.status === 'missed' &&
       slot.taskId !== null &&
+      slot.taskIsDone !== true &&
       (openTaskIds === null || openTaskIds.has(slot.taskId)),
   );
 }

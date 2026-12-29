@@ -356,14 +356,19 @@ export function createSchedulerMockServer(
       // Khung proposed không bao giờ hiện trên lịch tuần (BR-03)
       studySlots: state.slots
         .filter(inWeek)
-        .map(({ id, taskId, taskTitle, startsAt, endsAt, status }) => ({
-          id,
-          taskId,
-          taskTitle,
-          startsAt,
-          endsAt,
-          status,
-        })),
+        .map(({ id, taskId, taskTitle, startsAt, endsAt, status }) => {
+          const linkedTask = taskId ? state.tasks.find((t) => t.id === taskId) : undefined;
+          return {
+            id,
+            taskId,
+            taskTitle,
+            taskIsDone: linkedTask ? linkedTask.isDone : null,
+            taskDueAt: linkedTask ? linkedTask.dueAt : null,
+            startsAt,
+            endsAt,
+            status,
+          };
+        }),
     };
     return { status: 200, body: { data } };
   }

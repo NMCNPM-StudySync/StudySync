@@ -108,6 +108,9 @@ export async function getWeek(actor: Actor, weekStart: string) {
     studySlots: Array<{
       id: string;
       taskId: string | null;
+      taskTitle?: string | null;
+      taskIsDone?: boolean | null;
+      taskDueAt?: string | null;
       startsAt: string;
       endsAt: string;
       status: string;
