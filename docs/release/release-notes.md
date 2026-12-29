@@ -1,9 +1,9 @@
 # StudySync v1.1.0 – Google OAuth, Quên/Đặt lại mật khẩu, Lịch sử nhập & Báo bỏ lỡ trên Lịch
 
-Giai đoạn Tuần 10 (sau `v1.0.0`) · Ngày phát hành dự kiến: 29/12/2026 *(chưa công bố chính thức; gắn tag `v1.1.0` tại `7e1a4e9`, cập nhật theo ngày công bố thật sau khi reviewer duyệt #320)* · Người phát hành: Lê Huỳnh Anh Thư (`@lehuynhanhhthu`)
+Giai đoạn Tuần 10 (sau `v1.0.0`) · Ngày phát hành & công bố: 29/12/2026 *(đã gắn tag `v1.1.0` tại `7e1a4e9` ngày 28/12/2026; Issue `#320` được `@HuynhNhi-311` [duyệt ngày `29/12/2026`](https://github.com/NMCNPM-StudySync/StudySync/issues/320#issuecomment-8176736642))* · Người phát hành: Lê Huỳnh Anh Thư (`@lehuynhanhhthu`)
 - **Bản chạy thật (FE):** https://study-sync-phi-dusky.vercel.app
 - **API Production (BE):** https://studysync-backend-prod.onrender.com/api (Health: https://studysync-backend-prod.onrender.com/health)
-- **GitHub Release:** https://github.com/NMCNPM-StudySync/StudySync/releases/tag/v1.1.0 *(đã gắn tag `v1.1.0` tại `7e1a4e9` và chuẩn bị bản nháp Release; công bố sau khi `@HuynhNhi-311` duyệt #320)*
+- **GitHub Release:** https://github.com/NMCNPM-StudySync/StudySync/releases/tag/v1.1.0 *(đã gắn tag `v1.1.0` tại `7e1a4e9`; đã công bố ngày `29/12/2026` sau khi `@HuynhNhi-311` duyệt `#320`)*
 - **Tag & SHA deploy (`v1.1.0`):** `7e1a4e9` (`7e1a4e92ac186d1de7dc42cae015f42e6f3d6299`) — Render `studysync-backend-prod` (`dep-dcp71q4s728c73b9vc7g`) và Vercel `study-sync` (`dpl_ELDsgyXczdcYxNi5JB9MDRpDorY6`) đều chạy commit này
 - **SHA nghiệm thu test chéo 5/5 (#319):** `2fa1418` (`2fa14186cbc9cd4cf93dbd5d68b6873167ec5760`) + cập nhật đồng bộ `docs/release/`, `logical-restore.mjs` và gửi mail qua HTTPS cổng `443` trong [PR #350](https://github.com/NMCNPM-StudySync/StudySync/pull/350)
 - **So với bản đóng băng trước:** `v1.0.0` (`63e5498`, giữ nguyên tag cũ)
