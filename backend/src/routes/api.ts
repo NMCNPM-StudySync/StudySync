@@ -21,6 +21,8 @@ import { createSampleRouter } from '../modules/sample/sample.routes';
 import type { SampleService } from '../modules/sample/sample.service';
 import { createSchedulerRouter } from '../modules/scheduler/scheduler.routes';
 import type { SchedulerService } from '../modules/scheduler/scheduler.service';
+import { createFocusRouter } from '../modules/focus/focus.routes';
+import type { FocusService } from '../modules/focus/focus.service';
 import type { WeekScheduleService } from '../modules/schedule/schedule.service';
 import { createScheduleRouter } from '../modules/schedule/schedule.routes';
 import { StatsController } from '../modules/stats/stats.controller';
@@ -48,6 +50,7 @@ export interface ApiRouterOptions {
   /** Middleware xác thực dùng chung cho mọi route cần đăng nhập; mặc định dựng từ `auth`. */
   authenticate?: RequestHandler;
   schedulerService?: SchedulerService;
+  focusService?: FocusService;
 }
 
 export function createApiRouter(options?: ApiRouterOptions): Router {
@@ -144,6 +147,9 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
 
   // TV3 - Đề xuất khung giờ học (Issue #119)
   router.use('/scheduler', requireUser, createSchedulerRouter(options?.schedulerService));
+
+  // TV3 - Focus Timer / Pomodoro (Issue #339)
+  router.use('/focus', requireUser, createFocusRouter(options?.focusService));
 
   return router;
 }

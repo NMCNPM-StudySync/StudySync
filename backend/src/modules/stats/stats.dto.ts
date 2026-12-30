@@ -22,6 +22,13 @@ export interface WeeklyKanbanStats {
   group: CardProgress;
 }
 
+export interface WeeklyFocusSummary {
+  actualFocusMinutes: number;
+  completedPomodoros: number;
+  completedSessionsCount: number;
+  stoppedEarlyCount: number;
+}
+
 export interface WeeklyStudyStatsResponse {
   from: string;
   to: string;
@@ -29,4 +36,5 @@ export interface WeeklyStudyStatsResponse {
   days: DayStudyStat[];
   topics: StudyTopicStat[];
   kanban: WeeklyKanbanStats | null;
+  focusSummary: WeeklyFocusSummary;
 }

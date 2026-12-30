@@ -164,6 +164,10 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV3 | POST /api/scheduler/missed-session | Báo lỡ khung giờ học và nhận khung giờ bù | Đã làm |
 | TV3 | POST /api/scheduler/replan | Đề xuất tái xếp lịch khi có việc phát sinh | Đã làm |
 | TV3 | POST /api/scheduler/completed-session | Đánh dấu khung giờ học đã học xong | Đã làm |
+| TV3 | POST /api/focus/sessions | Bắt đầu phiên tập trung Focus Timer / Pomodoro mới | Đã làm (v1.2.0) |
+| TV3 | GET /api/focus/sessions/active | Lấy phiên tập trung đang chạy hoặc tạm dừng của tài khoản | Đã làm (v1.2.0) |
+| TV3 | PATCH /api/focus/sessions/{sessionId} | Cập nhật trạng thái hoặc kết thúc phiên tập trung | Đã làm (v1.2.0) |
+| TV3 | GET /api/focus/sessions | Lấy lịch sử các phiên tập trung cá nhân | Đã làm (v1.2.0) |
 | TV4 | `POST /api/groups/{groupId}/meeting-slots/search` | Tìm giờ họp chung | Đã làm |
 | TV4 | `POST /api/groups/{groupId}/meeting-proposals` | Tạo đề xuất buổi họp và gửi lời mời | Đã làm |
 | TV4 | `GET /api/groups/{groupId}/meeting-proposals` | Danh sách đề xuất buổi họp của nhóm kèm trạng thái chung | Đã làm |
@@ -3020,6 +3024,30 @@ Giá trị xếp lịch dùng trong các endpoint (Bảng 1.3 đặc tả TV3, c
 - `removedSlots`: các khung đang trên lịch tuần sẽ bị gỡ nếu chấp nhận lượt, mỗi phần tử là `{ "id", "taskId", "taskTitle", "startsAt", "endsAt" }`. Gồm khung cũ ở `replacesSlot` và khung "Cần xếp lại" của việc có khung mới (yêu cầu 3.7), kể cả khung không có khung thay thế (ví dụ việc có hai khung cũ bị giao nhưng chỉ xếp lại được một khung). Tính bằng cùng quy tắc với `removedSlotIds` của `confirm`, nên khi lịch không đổi giữa lúc xem trước và lúc xác nhận thì hai danh sách trùng nhau. Lượt `makeup`: danh sách như nhau với mọi khung giờ bù. Không có khung nào bị gỡ thì là `[]`.
 - `missedSlotId`: chỉ có ở lượt `makeup`.
 
+**FocusSession (phiên tập trung Focus Timer / Pomodoro, v1.2.0):**
+
+```json
+{
+  "id": "f4a8d2c1-0000-4000-8000-000000000001",
+  "studySlotId": "b2b2b2b2-0000-4000-8000-000000000001",
+  "taskId": "55555555-6666-4777-8888-999999999999",
+  "taskTitle": "Ôn chương 3 Giải tích",
+  "mode": "pomodoro_25_5",
+  "plannedMinutes": 25,
+  "actualMinutes": 0,
+  "completedPomodoros": 0,
+  "status": "running",
+  "startedAt": "2026-12-30T08:00:00.000Z",
+  "endedAt": null,
+  "createdAt": "2026-12-30T08:00:00.000Z",
+  "updatedAt": "2026-12-30T08:00:00.000Z"
+}
+```
+
+- `mode`: `pomodoro_25_5`, `pomodoro_50_10`, `slot_duration`, `custom`.
+- `status`: `running`, `paused`, `completed`, `stopped_early`, `abandoned`. Mỗi tài khoản có tối đa 1 phiên đang hoạt động (`running` hoặc `paused`).
+- `studySlotId`, `taskId`, `taskTitle`: `null` với phiên tập trung tự do hoặc khi khung/việc gốc đã bị xóa (`ON DELETE SET NULL`).
+
 ### Mã cảnh báo của TV3
 
 Hai mã này đã có trong bảng mã cảnh báo dùng chung ở đầu file:
@@ -3039,6 +3067,10 @@ Hai mã này đã có trong bảng mã cảnh báo dùng chung ở đầu file:
 | POST /api/scheduler/missed-session | Báo lỡ khung giờ học, nhận khung giờ bù | US-19, US-20 | Chủ tài khoản | Đã làm |
 | POST /api/scheduler/replan | Đề xuất tái xếp lịch khi có việc phát sinh | US-21 | Chủ tài khoản | Đã làm |
 | POST /api/scheduler/completed-session | Đánh dấu khung đã học xong | US-22 | Chủ tài khoản | Đã làm |
+| POST /api/focus/sessions | Bắt đầu phiên tập trung mới (tự do hoặc gắn buổi học) | US-22 | Chủ tài khoản | Đã làm (v1.2.0) |
+| GET /api/focus/sessions/active | Lấy phiên tập trung đang chạy hoặc tạm dừng hiện tại | US-22 | Chủ tài khoản | Đã làm (v1.2.0) |
+| PATCH /api/focus/sessions/{sessionId} | Cập nhật tiến độ, tạm dừng, tiếp tục hoặc kết thúc phiên | US-22 | Chủ tài khoản | Đã làm (v1.2.0) |
+| GET /api/focus/sessions | Lịch sử các phiên tập trung cá nhân | US-22, US-33 | Chủ tài khoản | Đã làm (v1.2.0) |
 
 Lịch tuần (khung "Đã xếp", "Đã học", "Bỏ lỡ" kèm `needsReschedule`) được trả ở `GET /api/schedule/week` của TV2, nên TV3 không có endpoint đọc lịch riêng.
 
@@ -3367,6 +3399,119 @@ Quyền: Chủ tài khoản (chủ của khung giờ học).
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ghi chú: Gọi lại với khung đã "Đã học" trả 200 với cùng dữ liệu, không đổi gì, nên thời lượng chỉ được tính một lần trong thống kê (yêu cầu 3.20). Việc cần làm không tự chuyển sang hoàn thành (yêu cầu 3.21).
+
+---
+
+### POST /api/focus/sessions
+
+Module: TV3 · Story: US-22 · Người viết: Thư H.A. · Trạng thái: Đã làm (v1.2.0)  
+Mô tả: Bắt đầu một phiên tập trung mới (tự do hoặc gắn `studySlotId`/`taskId`). Nếu tài khoản đang còn phiên `running` hoặc `paused` trước đó, hệ thống tự chuyển phiên cũ sang `abandoned` (`endedAt` là thời điểm gọi, giữ nguyên `actualMinutes`) trong cùng transaction trước khi tạo phiên mới.  
+Quyền: Chủ tài khoản.
+
+**Nội dung gửi lên (body)**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `mode` | string | Có | `pomodoro_25_5`, `pomodoro_50_10`, `slot_duration`, hoặc `custom` |
+| `plannedMinutes` | integer | Khi `mode` là `slot_duration` hoặc `custom` | Số nguyên `1..240`. Mặc định `25` với `pomodoro_25_5`, `50` với `pomodoro_50_10` |
+| `studySlotId` | uuid hoặc `null` | Không | Khung giờ học gắn với phiên (`null` nếu tự do). Nếu bỏ trống `taskId`, server tự gán `taskId` từ khung này |
+| `taskId` | uuid hoặc `null` | Không | Việc cần làm gắn với phiên. Nếu truyền cùng `studySlotId`, bắt buộc khớp với `taskId` của khung đó |
+
+**Kết quả thành công (201)**
+
+Trả `{ "data": FocusSession }` với `status: "running"`, `actualMinutes: 0`, `completedPomodoros: 0`, `endedAt: null`.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | Thiếu hoặc sai `mode`; `plannedMinutes` ngoài `1..240` hoặc thiếu khi `slot_duration`/`custom`; `studySlotId`/`taskId` sai UUID; hoặc `taskId` lệch với `study_slots.task_id` |
+| 401 | `UNAUTHORIZED` | Chưa đăng nhập hoặc token hết hạn |
+| 404 | `NOT_FOUND` | `studySlotId` hoặc `taskId` không tồn tại hoặc thuộc tài khoản khác (`BR-02`) |
+| 409 | `CONFLICT` | Xung đột chỉ mục duy nhất phiên đang hoạt động (`details: [{ "field": "userId", "issue": "active_session_exists" }]`) |
+| 500 | `INTERNAL_ERROR` | Lỗi máy chủ |
+
+---
+
+### GET /api/focus/sessions/active
+
+Module: TV3 · Story: US-22 · Người viết: Thư H.A. · Trạng thái: Đã làm (v1.2.0)  
+Mô tả: Lấy phiên tập trung đang ở trạng thái `running` hoặc `paused` của tài khoản để đồng bộ khi tải lại trang hoặc mở trên thiết bị khác.  
+Quyền: Chủ tài khoản.
+
+**Kết quả thành công (200)**
+
+```json
+{
+  "data": {
+    "session": null
+  }
+}
+```
+
+Khi có phiên đang hoạt động, `data.session` là đối tượng `FocusSession`.
+
+---
+
+### PATCH /api/focus/sessions/{sessionId}
+
+Module: TV3 · Story: US-22 · Người viết: Thư H.A. · Trạng thái: Đã làm (v1.2.0)  
+Mô tả: Chuyển trạng thái phiên tập trung (`pause`, `resume`, `complete`, `stop_early`, `abandon`) và cập nhật số phút tập trung thực tế, số chu kỳ Pomodoro hoàn thành.  
+Quyền: Chủ tài khoản (chủ của phiên).
+
+**Tham số đường dẫn**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `sessionId` | uuid | Có | Mã phiên tập trung cần cập nhật |
+
+**Nội dung gửi lên (body)**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `action` | string | Có | `pause`, `resume`, `complete`, `stop_early`, hoặc `abandon` |
+| `actualMinutes` | integer | Không | Số nguyên `0..480`, không nhỏ hơn `actualMinutes` đã lưu |
+| `completedPomodoros` | integer | Không | Số nguyên `0..50`, không nhỏ hơn `completedPomodoros` đã lưu |
+
+**Kết quả thành công (200)**
+
+Trả `{ "data": FocusSession }`.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | `sessionId` sai UUID; thiếu hoặc sai `action`; `actualMinutes` ngoài `0..480` hoặc nhỏ hơn giá trị đã lưu; `completedPomodoros` ngoài `0..50` hoặc nhỏ hơn giá trị đã lưu |
+| 401 | `UNAUTHORIZED` | Chưa đăng nhập hoặc token hết hạn |
+| 404 | `NOT_FOUND` | Không tìm thấy phiên hoặc phiên thuộc tài khoản khác (`BR-02`) |
+| 409 | `CONFLICT` | Phiên đã kết thúc (`completed`, `stopped_early`, `abandoned`): `details: [{ "field": "sessionId", "issue": "session_closed" }]` |
+| 500 | `INTERNAL_ERROR` | Lỗi máy chủ |
+
+Ghi chú:
+- Gọi lặp `pause` khi đã `paused` hoặc `resume` khi đã `running` trả `200` lũy đẳng và không cập nhật CSDL để giữ nguyên `updatedAt`.
+- Khi `complete` mà bỏ trống `actualMinutes`, server lấy `Math.max(plannedMinutes, actualMinutes đã lưu)`. Khi `stop_early` hoặc `abandon` mà bỏ trống `actualMinutes`: nếu phiên đang `running` thì cộng thêm phần chênh `(now - updatedAt)` làm tròn xuống phút (giới hạn `<= 480`), nếu đang `paused` thì giữ nguyên `actualMinutes` đã lưu.
+- Kết thúc phiên (`complete`, `stop_early`, `abandon`) cập nhật `endedAt`, không tự đổi `study_slots.status` sang `studied`.
+
+---
+
+### GET /api/focus/sessions
+
+Module: TV3 · Story: US-22, US-33 · Người viết: Thư H.A. · Trạng thái: Đã làm (v1.2.0)  
+Mô tả: Lấy danh sách lịch sử phiên tập trung của tài khoản đang đăng nhập, sắp theo `startedAt DESC, id DESC`.  
+Quyền: Chủ tài khoản.
+
+**Tham số query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `from` | string | Không (đi cặp với `to`) | Mốc bắt đầu theo ISO 8601 UTC hậu tố `Z` (`BR-07`), lọc `startedAt >= from` |
+| `to` | string | Không (đi cặp với `from`) | Mốc kết thúc theo ISO 8601 UTC hậu tố `Z`, `to > from`, khoảng `[from, to)` tối đa 366 ngày |
+| `limit` | integer | Không | Số bản ghi tối đa (`1..100`, mặc định `20`) |
+| `status` | string | Không | Danh sách trạng thái hợp lệ cách nhau bởi dấu phẩy |
+
+**Kết quả thành công (200)**
+
+Trả `{ "data": { "sessions": FocusSession[] } }`.
 
 ---
 ### Sơ đồ tuần tự TV3
@@ -5395,6 +5540,12 @@ Quyền: Chủ tài khoản (Sinh viên đã đăng nhập; chỉ xem dữ liệ
       "groupId": "1f81a19a-a64d-4b1e-b280-78bf06d38f40",
       "personal": { "done": 1, "total": 2 },
       "group": { "done": 3, "total": 5 }
+    },
+    "focusSummary": {
+      "actualFocusMinutes": 115,
+      "completedPomodoros": 3,
+      "completedSessionsCount": 2,
+      "stoppedEarlyCount": 1
     }
   }
 }
@@ -5418,6 +5569,7 @@ Ghi chú:
   - Khung bắt đầu lúc `06:30` Thứ Hai `09/11/2026` giờ VN (lưu `2026-11-08T23:30:00.000Z` UTC) được tính vào Thứ Hai `2026-11-09` trong tuần `09/11–15/11/2026` (`U045` 2c).
   - Khung kéo dài qua nửa đêm (ví dụ `23:00` Chủ Nhật đến `01:00` Thứ Hai, `120` phút) được cộng toàn bộ `120` phút vào ngày Chủ Nhật chứa `starts_at`, không tách sang Thứ Hai (`U045` 2d).
 - Mảng `days` luôn trả đủ 7 ngày (ngày không có buổi học có `minutes: 0`). Nếu cả tuần có `totalMinutes: 0`, frontend hiển thị `0 giờ` thực tế kèm thông báo phù hợp với số liệu dự kiến (`U045` 2a, `A4`), và vô hiệu hóa nút `"Tuần sau"` khi đang xem tuần hiện tại (`U045` 5a).
+- `focusSummary` (bổ sung từ v1.2.0): tổng hợp riêng từ bảng `focus_sessions` của chính `userId` trong khoảng `[from, to)` theo `started_at >= from AND started_at < to` (`00:00:00` Thứ Hai `UTC+7`): `actualFocusMinutes` và `completedPomodoros` cộng các phiên `completed` và `stopped_early`; `completedSessionsCount` đếm phiên `completed`; `stoppedEarlyCount` đếm phiên `stopped_early` (loại `running`, `paused`, `abandoned`). Không cộng `focus_sessions` vào `totalMinutes` hay `days[].minutes` của `US-33`.
 
 ---
 

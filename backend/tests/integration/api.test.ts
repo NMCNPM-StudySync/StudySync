@@ -2186,6 +2186,9 @@ describe('API-IT-09: xác thực JWT, cô lập dữ liệu cá nhân, BR-07 và
       ['post', '/api/tasks'],
       ['get', withQuery('/api/schedule/week', { weekStart: T.WEEK_START_UTC })],
       ['post', '/api/scheduler/auto-plan'],
+      ['get', '/api/focus/sessions/active'],
+      ['get', '/api/focus/sessions'],
+      ['post', '/api/focus/sessions'],
       ['get', '/api/users/me/meeting-invitations'],
       ['get', '/api/statistics/weekly'],
     ];
@@ -3199,5 +3202,337 @@ describe('API-IT-14: lược đồ bảng focus_sessions (Issue #334)', () => {
     expect(deleteUserError).toMatchObject({ constraint: 'fk_focus_sessions_user_id' });
     // PostgreSQL 18 trả 23001 (restrict_violation), còn bản <= 17 trả 23503 (foreign_key_violation)
     expect(['23001', '23503']).toContain((deleteUserError as { code?: string }).code);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// API-IT-15 (Issue #339): Focus Timer / Pomodoro API và focusSummary trên /api/statistics/weekly
+// ---------------------------------------------------------------------------------------------
+describe('API-IT-15: Focus Timer API và focusSummary (Issue #339)', () => {
+  it('luồng đầy đủ gắn studySlot, đồng bộ active, pause/resume lũy đẳng giữ updatedAt, stop_early không đổi study_slots.status', async () => {
+    freezeAt(T.MON_0600_VN);
+    const [owner, other] = await registerActors(['it15-owner', 'it15-other']);
+    const task = await createTask(owner, {
+      title: 'Ôn thi Focus Timer IT',
+      dueAt: T.FRI_DUE,
+      durationMinutes: 60,
+    });
+    const otherTask = await createTask(owner, {
+      title: 'Việc khác của owner',
+      dueAt: T.FRI_DUE,
+      durationMinutes: 60,
+    });
+    const slot = (await planAndAccept(owner)).find((s) => s.taskId === task.id)!;
+
+    // Chưa có phiên active
+    const emptyActive = await as(owner).get('/api/focus/sessions/active');
+    expectStatus(emptyActive, 200);
+    expect(emptyActive.body.data).toEqual({ session: null });
+
+    // Bắt đầu phiên gắn studySlotId, bỏ trống taskId -> tự gán taskId của slot
+    const startRes = await as(owner).post('/api/focus/sessions', {
+      mode: 'slot_duration',
+      plannedMinutes: 60,
+      studySlotId: slot.id,
+    });
+    expectStatus(startRes, 201);
+    expectAllTimesIsoUtcMs(startRes.body.data);
+    expect(startRes.body.data).toMatchObject({
+      studySlotId: slot.id,
+      taskId: task.id,
+      taskTitle: 'Ôn thi Focus Timer IT',
+      mode: 'slot_duration',
+      plannedMinutes: 60,
+      actualMinutes: 0,
+      completedPomodoros: 0,
+      status: 'running',
+      endedAt: null,
+    });
+    const sessionId = startRes.body.data.id as string;
+
+    // GET /active trả về đúng phiên đang chạy
+    const activeRes = await as(owner).get('/api/focus/sessions/active');
+    expectStatus(activeRes, 200);
+    expect(activeRes.body.data.session?.id).toBe(sessionId);
+
+    // Pause -> cập nhật status & actualMinutes; gọi lặp pause -> 200 lũy đẳng giữ nguyên updatedAt
+    const pauseRes = await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+      action: 'pause',
+      actualMinutes: 15,
+      completedPomodoros: 1,
+    });
+    expectStatus(pauseRes, 200);
+    expect(pauseRes.body.data.status).toBe('paused');
+    expect(pauseRes.body.data.actualMinutes).toBe(15);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const pauseAgain = await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+      action: 'pause',
+    });
+    expectStatus(pauseAgain, 200);
+    expect(pauseAgain.body.data.updatedAt).toBe(pauseRes.body.data.updatedAt);
+
+    // Resume -> cập nhật status; gọi lặp resume -> 200 lũy đẳng giữ nguyên updatedAt
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const resumeRes = await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+      action: 'resume',
+    });
+    expectStatus(resumeRes, 200);
+    expect(resumeRes.body.data.status).toBe('running');
+    expect(resumeRes.body.data.updatedAt).not.toBe(pauseRes.body.data.updatedAt);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const resumeAgain = await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+      action: 'resume',
+    });
+    expectStatus(resumeAgain, 200);
+    expect(resumeAgain.body.data.updatedAt).toBe(resumeRes.body.data.updatedAt);
+
+    // Khác chủ: không tạo được với slot/task của owner, không PATCH được phiên của owner (404)
+    expectError(
+      await as(other).post('/api/focus/sessions', {
+        mode: 'slot_duration',
+        plannedMinutes: 60,
+        studySlotId: slot.id,
+      }),
+      404,
+      'NOT_FOUND',
+    );
+    expectError(
+      await as(other).post('/api/focus/sessions', {
+        mode: 'custom',
+        plannedMinutes: 30,
+        taskId: task.id,
+      }),
+      404,
+      'NOT_FOUND',
+    );
+    expectError(
+      await as(other).patch(`/api/focus/sessions/${sessionId}`, { action: 'pause' }),
+      404,
+      'NOT_FOUND',
+    );
+
+    // studySlotId + taskId lệch nhau -> 400
+    expectError(
+      await as(owner).post('/api/focus/sessions', {
+        mode: 'custom',
+        plannedMinutes: 30,
+        studySlotId: slot.id,
+        taskId: otherTask.id,
+      }),
+      400,
+      'VALIDATION_ERROR',
+    );
+
+    // Chặn giảm actualMinutes/completedPomodoros hoặc vượt trần 480/50 -> 400
+    expectError(
+      await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+        action: 'pause',
+        actualMinutes: 10,
+      }),
+      400,
+      'VALIDATION_ERROR',
+    );
+    expectError(
+      await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+        action: 'pause',
+        actualMinutes: 481,
+      }),
+      400,
+      'VALIDATION_ERROR',
+    );
+    expectError(
+      await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+        action: 'pause',
+        completedPomodoros: 51,
+      }),
+      400,
+      'VALIDATION_ERROR',
+    );
+
+    // Complete bỏ trống actualMinutes -> Math.max(60, 15) = 60; study_slots.status vẫn là scheduled
+    const completeRes = await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+      action: 'complete',
+    });
+    expectStatus(completeRes, 200);
+    expect(completeRes.body.data.status).toBe('completed');
+    expect(completeRes.body.data.actualMinutes).toBe(60);
+    expect(completeRes.body.data.endedAt).toBeTruthy();
+
+    // Không thể sửa phiên đã đóng -> 409 CONFLICT session_closed
+    const closedErr = await as(owner).patch(`/api/focus/sessions/${sessionId}`, {
+      action: 'pause',
+    });
+    expectError(closedErr, 409, 'CONFLICT');
+    expect(closedErr.body.error.details).toEqual([{ field: 'sessionId', issue: 'session_closed' }]);
+
+    // Phiên thứ 2 gắn cùng slot -> dừng sớm (omitting actualMinutes sau 12 phút) -> KHÔNG tự đổi study_slots.status
+    const start2 = await as(owner).post('/api/focus/sessions', {
+      mode: 'pomodoro_25_5',
+      studySlotId: slot.id,
+    });
+    expectStatus(start2, 201);
+    freezeAt(addMinutes(T.MON_0600_VN, 12));
+    const stopEarlyRes = await as(owner).patch(`/api/focus/sessions/${start2.body.data.id}`, {
+      action: 'stop_early',
+    });
+    expectStatus(stopEarlyRes, 200);
+    expect(stopEarlyRes.body.data.status).toBe('stopped_early');
+    expect(stopEarlyRes.body.data.actualMinutes).toBe(12);
+
+    const week = await getWeek(owner, T.WEEK_START_UTC);
+    expect(week.studySlots.find((s) => s.id === slot.id)?.status).toBe('scheduled');
+  });
+
+  it('đa phiên tự động abandon phiên cũ, xử lý đồng thời và thống kê focusSummary đúng biên tuần UTC+7 không lệch US-33', async () => {
+    const pool = getTestPool();
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it15-stats');
+
+    // 1. Phiên cũ đang pause với 10 phút -> mở phiên mới tự động chuyển phiên cũ thành abandoned và giữ 10 phút
+    const sOld = await as(u).post('/api/focus/sessions', { mode: 'pomodoro_25_5' });
+    expectStatus(sOld, 201);
+    expectStatus(
+      await as(u).patch(`/api/focus/sessions/${sOld.body.data.id}`, {
+        action: 'pause',
+        actualMinutes: 10,
+      }),
+      200,
+    );
+
+    const sNew = await as(u).post('/api/focus/sessions', { mode: 'pomodoro_50_10' });
+    expectStatus(sNew, 201);
+    expect(sNew.body.data.plannedMinutes).toBe(50);
+
+    // 5 yêu cầu POST đồng thời cho cùng user -> khóa mức user tuần tự hóa, chỉ còn đúng 1 phiên active trong DB
+    const concurrent = await Promise.all(
+      Array.from({ length: 5 }, (_, idx) =>
+        as(u).post('/api/focus/sessions', {
+          mode: 'custom',
+          plannedMinutes: 20 + idx,
+        }),
+      ),
+    );
+    for (const r of concurrent) {
+      expectStatus(r, 201);
+    }
+
+    const activeRows = await pool.query<{ id: string }>(
+      `SELECT id FROM focus_sessions WHERE user_id = $1 AND status IN ('running', 'paused')`,
+      [u.id],
+    );
+    expect(activeRows.rows).toHaveLength(1);
+    const latestActiveId = activeRows.rows[0]!.id;
+    expectStatus(
+      await as(u).patch(`/api/focus/sessions/${latestActiveId}`, {
+        action: 'abandon',
+        actualMinutes: 5,
+      }),
+      200,
+    );
+
+    // Kiểm tra phiên cũ vẫn giữ nguyên actualMinutes = 10 và status = abandoned
+    const listAbandoned = await as(u).get('/api/focus/sessions?status=abandoned&limit=10');
+    expectStatus(listAbandoned, 200);
+    const oldInHistory = listAbandoned.body.data.sessions.find(
+      (s: { id: string }) => s.id === sOld.body.data.id,
+    );
+    expect(oldInHistory).toMatchObject({ status: 'abandoned', actualMinutes: 10 });
+
+    // 2. Tạo 4 phiên kiểm tra biên tuần 00:00 Thứ Hai UTC+7 (T.MON_0000_VN..T.NEXT_MON_0000_VN):
+    // - 23:59:59 Chủ Nhật trước (16:59:59Z) -> NGOÀI tuần
+    // - 00:00:00 Thứ Hai đầu tuần (17:00:00Z) completed (30p, 1 pomodoro) -> TRONG tuần
+    // - 23:59:59 Chủ Nhật cuối tuần (2030-01-13T16:59:59Z) stopped_early (18p, 0 pomodoro) -> TRONG tuần
+    // - 00:00:00 Thứ Hai tuần sau (17:00:00Z) completed (40p, 2 pomodoro) -> NGOÀI tuần
+    const beforeWeek = '2030-01-06T16:59:59.000Z';
+    const startOfWeek = T.MON_0000_VN;
+    const endOfWeek = '2030-01-13T16:59:59.000Z';
+    const nextWeekStart = T.NEXT_MON_0000_VN;
+
+    freezeAt(beforeWeek);
+    const outBefore = await as(u).post('/api/focus/sessions', { mode: 'pomodoro_25_5' });
+    expectStatus(
+      await as(u).patch(`/api/focus/sessions/${outBefore.body.data.id}`, {
+        action: 'complete',
+        actualMinutes: 25,
+        completedPomodoros: 1,
+      }),
+      200,
+    );
+
+    freezeAt(startOfWeek);
+    const inStart = await as(u).post('/api/focus/sessions', {
+      mode: 'custom',
+      plannedMinutes: 30,
+    });
+    expectStatus(
+      await as(u).patch(`/api/focus/sessions/${inStart.body.data.id}`, {
+        action: 'complete',
+        actualMinutes: 30,
+        completedPomodoros: 1,
+      }),
+      200,
+    );
+
+    freezeAt(endOfWeek);
+    const inEnd = await as(u).post('/api/focus/sessions', {
+      mode: 'pomodoro_50_10',
+    });
+    expectStatus(
+      await as(u).patch(`/api/focus/sessions/${inEnd.body.data.id}`, {
+        action: 'stop_early',
+        actualMinutes: 18,
+        completedPomodoros: 1,
+      }),
+      200,
+    );
+
+    freezeAt(nextWeekStart);
+    const outAfter = await as(u).post('/api/focus/sessions', {
+      mode: 'custom',
+      plannedMinutes: 40,
+    });
+    expectStatus(
+      await as(u).patch(`/api/focus/sessions/${outAfter.body.data.id}`, {
+        action: 'complete',
+        actualMinutes: 40,
+        completedPomodoros: 2,
+      }),
+      200,
+    );
+
+    // Tạo thêm 1 phiên running trong tuần -> KHÔNG được cộng vào focusSummary
+    freezeAt(addMinutes(startOfWeek, 60));
+    expectStatus(await as(u).post('/api/focus/sessions', { mode: 'pomodoro_25_5' }), 201);
+
+    // Kiểm tra GET /api/statistics/weekly cho tuần mẫu (chuyển clock về trong tuần mẫu để xem không bị chặn tương lai)
+    const statsRes = await as(u).get(
+      withQuery('/api/statistics/weekly', { from: T.MON_0000_VN, to: T.NEXT_MON_0000_VN }),
+    );
+    expectStatus(statsRes, 200);
+    // US-33 không bị cộng focus_sessions: vẫn 0 phút vì chưa có study_slot nào là studied
+    expect(statsRes.body.data.totalMinutes).toBe(0);
+    expect(statsRes.body.data.days.every((d: { minutes: number }) => d.minutes === 0)).toBe(true);
+    expect(statsRes.body.data.focusSummary).toEqual({
+      actualFocusMinutes: 48,
+      completedPomodoros: 2,
+      completedSessionsCount: 1,
+      stoppedEarlyCount: 1,
+    });
+
+    // Kiểm tra lịch sử lọc theo khoảng tuần
+    const historyWeek = await as(u).get(
+      withQuery('/api/focus/sessions', {
+        from: T.MON_0000_VN,
+        to: T.NEXT_MON_0000_VN,
+        status: 'completed,stopped_early',
+      }),
+    );
+    expectStatus(historyWeek, 200);
+    expect(historyWeek.body.data.sessions.map((s: { id: string }) => s.id)).toEqual([
+      inEnd.body.data.id,
+      inStart.body.data.id,
+    ]);
   });
 });

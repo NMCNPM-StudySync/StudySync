@@ -67,6 +67,8 @@ export const T = {
 const TIME_KEYS = new Set([
   'startsAt',
   'endsAt',
+  'startedAt',
+  'endedAt',
   'dueAt',
   'createdAt',
   'updatedAt',

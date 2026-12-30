@@ -148,6 +148,7 @@ export class StatsService {
       toDate,
       this.db,
     );
+    const focusSummary = await this.repo.getWeeklyFocusSummary(userId, fromDate, toDate, this.db);
 
     // Đảm bảo luôn trả đủ 7 ngày liên tục từ Thứ Hai đến Chủ Nhật (phòng trường hợp mock test thiếu dòng)
     const normalizedDays: DayStudyStat[] = [];
@@ -172,6 +173,7 @@ export class StatsService {
       days: normalizedDays,
       topics,
       kanban,
+      focusSummary,
     };
   }
 }
