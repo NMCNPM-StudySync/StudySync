@@ -134,16 +134,34 @@ describe('Demo Seed Safety Guard & Relative Dataset (Issue #288)', () => {
         expect(dataset.fixedEvents).toHaveLength(EXPECTED_DEMO_COUNTS.fixedEvents);
         expect(dataset.tasks).toHaveLength(EXPECTED_DEMO_COUNTS.tasks);
         expect(dataset.studySlots).toHaveLength(EXPECTED_DEMO_COUNTS.studySlotsTotal);
+        expect(dataset.focusSessions).toHaveLength(EXPECTED_DEMO_COUNTS.focusSessionsTotal);
         expect(dataset.kanbanCards).toHaveLength(EXPECTED_DEMO_COUNTS.kanbanCardsTotal);
         expect(dataset.reminders).toHaveLength(EXPECTED_DEMO_COUNTS.reminders);
         expect(dataset.notifications).toHaveLength(EXPECTED_DEMO_COUNTS.notifications);
-        expect(REQUIRED_DEMO_TABLES).toHaveLength(16);
+        expect(REQUIRED_DEMO_TABLES).toHaveLength(17);
         expect(REQUIRED_DEMO_TABLES).toContain('auth_tokens');
+        expect(REQUIRED_DEMO_TABLES).toContain('focus_sessions');
         expect(EXPECTED_DEMO_COUNTS.verifiedUsers).toBe(5);
         expect(EXPECTED_DEMO_COUNTS.authTokens).toBe(0);
+        expect(EXPECTED_DEMO_COUNTS.focusSessionsCompleted).toBe(3);
+        expect(EXPECTED_DEMO_COUNTS.focusSessionsStoppedEarly).toBe(2);
+        expect(EXPECTED_DEMO_COUNTS.focusSessionsActive).toBe(0);
+
+        // Các phiên tập trung mẫu nằm trọn trong tuần hiện tại W0 để hiển thị ngay trên /stats
+        const w0StartUtc = vnDateTimeToUtc(ctx.currentWeekMonday, 0, 0);
+        const w1StartUtc = vnDateTimeToUtc(ctx.nextWeekMonday, 0, 0);
+        for (const session of dataset.focusSessions) {
+          expect(session.startedAt.getTime()).toBeGreaterThanOrEqual(w0StartUtc.getTime());
+          expect(session.startedAt.getTime()).toBeLessThan(w1StartUtc.getTime());
+          expect(session.endedAt.getTime()).toBeGreaterThan(session.startedAt.getTime());
+          expect(session.plannedMinutes).toBeGreaterThanOrEqual(1);
+          expect(session.plannedMinutes).toBeLessThanOrEqual(240);
+          expect(session.actualMinutes).toBeGreaterThanOrEqual(0);
+          expect(session.actualMinutes).toBeLessThanOrEqual(480);
+          expect(session.completedPomodoros).toBeGreaterThanOrEqual(0);
+        }
 
         // Buổi sẵn sàng báo lỡ bắt buộc nằm trong tuần hiện tại W0 và đã đến giờ bắt đầu so với now
-        const w0StartUtc = vnDateTimeToUtc(ctx.currentWeekMonday, 0, 0);
         expect(ctx.missedSlotStartsAt.getTime()).toBeGreaterThanOrEqual(w0StartUtc.getTime());
         expect(ctx.missedSlotStartsAt.getTime()).toBeLessThanOrEqual(ctx.now.getTime());
 

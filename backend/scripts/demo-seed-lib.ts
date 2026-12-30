@@ -26,6 +26,7 @@ export const REQUIRED_DEMO_TABLES = [
   'notifications',
   'kanban_cards',
   'auth_tokens',
+  'focus_sessions',
 ] as const;
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -93,6 +94,19 @@ export interface DemoStudySlotSeed {
   endsAt: Date;
 }
 
+export interface DemoFocusSessionSeed {
+  userKey: DemoUserSeed['key'];
+  studySlotKey: string | null;
+  taskKey: string | null;
+  mode: 'pomodoro_25_5' | 'pomodoro_50_10' | 'slot_duration' | 'custom';
+  plannedMinutes: number;
+  actualMinutes: number;
+  completedPomodoros: number;
+  status: 'completed' | 'stopped_early';
+  startedAt: Date;
+  endedAt: Date;
+}
+
 export interface DemoKanbanCardSeed {
   groupKey: DemoGroupSeed['key'];
   title: string;
@@ -139,6 +153,7 @@ export interface DemoDataset {
   fixedEvents: readonly DemoFixedEventSeed[];
   tasks: readonly DemoTaskSeed[];
   studySlots: readonly DemoStudySlotSeed[];
+  focusSessions: readonly DemoFocusSessionSeed[];
   kanbanCards: readonly DemoKanbanCardSeed[];
   reminders: readonly DemoReminderSeed[];
   notifications: readonly DemoNotificationSeed[];
@@ -158,6 +173,10 @@ export interface DemoCountsSummary {
   studySlotsScheduled: number;
   studySlotsStudied: number;
   studySlotsMissed: number;
+  focusSessionsTotal: number;
+  focusSessionsCompleted: number;
+  focusSessionsStoppedEarly: number;
+  focusSessionsActive: number;
   kanbanCardsTotal: number;
   kanbanTodo: number;
   kanbanInProgress: number;
@@ -182,6 +201,10 @@ export const EXPECTED_DEMO_COUNTS = {
   studySlotsScheduled: 1,
   studySlotsStudied: 3,
   studySlotsMissed: 0,
+  focusSessionsTotal: 5,
+  focusSessionsCompleted: 3,
+  focusSessionsStoppedEarly: 2,
+  focusSessionsActive: 0,
   kanbanCardsTotal: 6,
   kanbanTodo: 2,
   kanbanInProgress: 2,
@@ -921,6 +944,70 @@ export function buildDemoDataset(ctx: DemoScheduleContext): DemoDataset {
     },
   ];
 
+  // --- Phiên tập trung mẫu trong tuần W0 để hiển thị trên /stats (5 phiên: Quân 2, An 3) ---
+  const focusSessions: DemoFocusSessionSeed[] = [
+    {
+      userKey: 'leader',
+      studySlotKey: 'leader_studied_1',
+      taskKey: 'leader_progress',
+      mode: 'pomodoro_50_10',
+      plannedMinutes: 50,
+      actualMinutes: 50,
+      completedPomodoros: 1,
+      status: 'completed',
+      startedAt: vnDateTimeToUtc(w0Mon, 14, 0),
+      endedAt: vnDateTimeToUtc(w0Mon, 14, 50),
+    },
+    {
+      userKey: 'leader',
+      studySlotKey: null,
+      taskKey: 'leader_minutes',
+      mode: 'pomodoro_25_5',
+      plannedMinutes: 25,
+      actualMinutes: 15,
+      completedPomodoros: 0,
+      status: 'stopped_early',
+      startedAt: vnDateTimeToUtc(w0Mon, 19, 0),
+      endedAt: vnDateTimeToUtc(w0Mon, 19, 15),
+    },
+    {
+      userKey: 'an',
+      studySlotKey: 'an_studied_1',
+      taskKey: 'an_dp_reading',
+      mode: 'slot_duration',
+      plannedMinutes: 60,
+      actualMinutes: 60,
+      completedPomodoros: 1,
+      status: 'completed',
+      startedAt: anStudiedStart,
+      endedAt: anStudiedEnd,
+    },
+    {
+      userKey: 'an',
+      studySlotKey: null,
+      taskKey: null,
+      mode: 'pomodoro_25_5',
+      plannedMinutes: 25,
+      actualMinutes: 25,
+      completedPomodoros: 1,
+      status: 'completed',
+      startedAt: vnDateTimeToUtc(w0Mon, 19, 0),
+      endedAt: vnDateTimeToUtc(w0Mon, 19, 25),
+    },
+    {
+      userKey: 'an',
+      studySlotKey: null,
+      taskKey: 'an_network_hw',
+      mode: 'custom',
+      plannedMinutes: 45,
+      actualMinutes: 20,
+      completedPomodoros: 0,
+      status: 'stopped_early',
+      startedAt: vnDateTimeToUtc(w0Mon, 19, 30),
+      endedAt: vnDateTimeToUtc(w0Mon, 19, 50),
+    },
+  ];
+
   return {
     context: ctx,
     users: DEMO_USERS,
@@ -928,6 +1015,7 @@ export function buildDemoDataset(ctx: DemoScheduleContext): DemoDataset {
     fixedEvents,
     tasks,
     studySlots,
+    focusSessions,
     kanbanCards,
     reminders,
     notifications,

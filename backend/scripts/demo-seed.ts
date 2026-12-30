@@ -120,6 +120,7 @@ async function cleanupDemoScope(client: PoolClient): Promise<void> {
   );
   await client.query(`DELETE FROM reminders WHERE user_id IN ${ids}`, p);
   await client.query(`DELETE FROM notifications WHERE user_id IN ${ids}`, p);
+  await client.query(`DELETE FROM focus_sessions WHERE user_id IN ${ids}`, p);
   await client.query(`DELETE FROM study_slots WHERE user_id IN ${ids} AND status = 'proposed'`, p);
   await client.query(`DELETE FROM schedule_proposals WHERE user_id IN ${ids}`, p);
   await client.query(`DELETE FROM study_slots WHERE user_id IN ${ids}`, p);
@@ -214,10 +215,12 @@ async function insertDemoDataset(
     taskIds.set(task.key, tRes.rows[0]!.id);
   }
 
+  const slotIds = new Map<string, string>();
   for (const slot of dataset.studySlots) {
-    await client.query(
+    const sRes = await client.query<{ id: string }>(
       `INSERT INTO study_slots (user_id, task_id, status, starts_at, ends_at)
-       VALUES ($1, $2, $3, $4, $5)`,
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id`,
       [
         userIds.get(slot.userKey)!,
         taskIds.get(slot.taskKey)!,
@@ -226,6 +229,7 @@ async function insertDemoDataset(
         slot.endsAt,
       ],
     );
+    slotIds.set(slot.key, sRes.rows[0]!.id);
   }
 
   for (const card of dataset.kanbanCards) {
@@ -262,6 +266,28 @@ async function insertDemoDataset(
         taskIds.get(notif.taskKey)!,
         notif.offsetMinutes,
         notif.targetAt,
+      ],
+    );
+  }
+
+  for (const session of dataset.focusSessions) {
+    await client.query(
+      `INSERT INTO focus_sessions (
+         user_id, study_slot_id, task_id, mode, planned_minutes,
+         actual_minutes, completed_pomodoros, status, started_at, ended_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        userIds.get(session.userKey)!,
+        session.studySlotKey ? (slotIds.get(session.studySlotKey) ?? null) : null,
+        session.taskKey ? (taskIds.get(session.taskKey) ?? null) : null,
+        session.mode,
+        session.plannedMinutes,
+        session.actualMinutes,
+        session.completedPomodoros,
+        session.status,
+        session.startedAt,
+        session.endedAt,
       ],
     );
   }
@@ -338,9 +364,14 @@ async function queryDemoCounts(client: PoolClient): Promise<DemoCountsSummary> {
     `SELECT count(*)::text AS n FROM auth_tokens WHERE user_id IN ${ids}`,
     p,
   );
+  const focusRes = await client.query<{ status: string; n: string }>(
+    `SELECT status, count(*)::text AS n FROM focus_sessions WHERE user_id IN ${ids} GROUP BY status`,
+    p,
+  );
 
   const roleMap = new Map(roleRes.rows.map((r) => [r.role, Number(r.n)]));
   const slotMap = new Map(slotsRes.rows.map((r) => [r.status, Number(r.n)]));
+  const focusMap = new Map(focusRes.rows.map((r) => [r.status, Number(r.n)]));
   const kanbanMap = new Map(kanbanRes.rows.map((r) => [r.status, Number(r.n)]));
   const fixedEventsByUser: Record<string, number> = {};
   let fixedEventsTotal = 0;
@@ -353,6 +384,10 @@ async function queryDemoCounts(client: PoolClient): Promise<DemoCountsSummary> {
   const scheduled = slotMap.get('scheduled') ?? 0;
   const studied = slotMap.get('studied') ?? 0;
   const missed = slotMap.get('missed') ?? 0;
+  const focusCompleted = focusMap.get('completed') ?? 0;
+  const focusStoppedEarly = focusMap.get('stopped_early') ?? 0;
+  const focusActive = (focusMap.get('running') ?? 0) + (focusMap.get('paused') ?? 0);
+  const focusAbandoned = focusMap.get('abandoned') ?? 0;
   const todo = kanbanMap.get('todo') ?? 0;
   const inProgress = kanbanMap.get('in_progress') ?? 0;
   const done = kanbanMap.get('done') ?? 0;
@@ -371,6 +406,10 @@ async function queryDemoCounts(client: PoolClient): Promise<DemoCountsSummary> {
     studySlotsScheduled: scheduled,
     studySlotsStudied: studied,
     studySlotsMissed: missed,
+    focusSessionsTotal: focusCompleted + focusStoppedEarly + focusActive + focusAbandoned,
+    focusSessionsCompleted: focusCompleted,
+    focusSessionsStoppedEarly: focusStoppedEarly,
+    focusSessionsActive: focusActive,
     kanbanCardsTotal: todo + inProgress + done,
     kanbanTodo: todo,
     kanbanInProgress: inProgress,
@@ -401,6 +440,22 @@ function findCountMismatches(actual: DemoCountsSummary): string[] {
     ],
     ['study_slots (studied)', actual.studySlotsStudied, EXPECTED_DEMO_COUNTS.studySlotsStudied],
     ['study_slots (missed)', actual.studySlotsMissed, EXPECTED_DEMO_COUNTS.studySlotsMissed],
+    ['focus_sessions (tổng)', actual.focusSessionsTotal, EXPECTED_DEMO_COUNTS.focusSessionsTotal],
+    [
+      'focus_sessions (completed)',
+      actual.focusSessionsCompleted,
+      EXPECTED_DEMO_COUNTS.focusSessionsCompleted,
+    ],
+    [
+      'focus_sessions (stopped_early)',
+      actual.focusSessionsStoppedEarly,
+      EXPECTED_DEMO_COUNTS.focusSessionsStoppedEarly,
+    ],
+    [
+      'focus_sessions (active)',
+      actual.focusSessionsActive,
+      EXPECTED_DEMO_COUNTS.focusSessionsActive,
+    ],
     ['kanban_cards (tổng)', actual.kanbanCardsTotal, EXPECTED_DEMO_COUNTS.kanbanCardsTotal],
     ['kanban_cards (todo)', actual.kanbanTodo, EXPECTED_DEMO_COUNTS.kanbanTodo],
     ['kanban_cards (in_progress)', actual.kanbanInProgress, EXPECTED_DEMO_COUNTS.kanbanInProgress],
@@ -507,6 +562,9 @@ async function main(): Promise<void> {
     console.log(`  - Việc cần làm  : ${counts.tasks}`);
     console.log(
       `  - Khung giờ học : ${counts.studySlotsTotal} (scheduled: ${counts.studySlotsScheduled}, studied: ${counts.studySlotsStudied}, missed: ${counts.studySlotsMissed})`,
+    );
+    console.log(
+      `  - Phiên tập trung: ${counts.focusSessionsTotal} (completed: ${counts.focusSessionsCompleted}, stopped_early: ${counts.focusSessionsStoppedEarly}, active: ${counts.focusSessionsActive})`,
     );
     console.log(
       `  - Thẻ Kanban    : ${counts.kanbanCardsTotal} (todo: ${counts.kanbanTodo}, in_progress: ${counts.kanbanInProgress}, done: ${counts.kanbanDone})`,
