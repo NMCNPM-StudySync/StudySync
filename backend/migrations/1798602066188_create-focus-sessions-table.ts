@@ -9,7 +9,9 @@ export const shorthands: ColumnDefinitions | undefined = undefined;
  * - Ràng buộc CHECK cho `mode`, `planned_minutes`, `actual_minutes`, `completed_pomodoros`, `status`.
  * - Chỉ mục `(user_id, started_at DESC)`, `(study_slot_id)`, `(task_id)` và partial unique index
  *   `uq_focus_sessions_user_active` bảo đảm mỗi người dùng có tối đa 1 phiên `running`/`paused`.
- * - Trigger `trg_focus_sessions_set_updated_at` dùng lại hàm `set_updated_at()`.
+ * - Trigger `trg_focus_sessions_set_updated_at` dùng lại hàm `set_updated_at()` và chỉ kích hoạt
+ *   khi cập nhật `status`, `actual_minutes`, `completed_pomodoros`, `ended_at` để `ON DELETE SET NULL`
+ *   trên `study_slot_id`/`task_id` không làm ghi đè `updated_at` của phiên đang chạy.
  */
 export async function up(pgm: MigrationBuilder): Promise<void> {
   pgm.sql(`
@@ -52,7 +54,7 @@ export async function up(pgm: MigrationBuilder): Promise<void> {
       WHERE status IN ('running', 'paused');
 
     CREATE TRIGGER trg_focus_sessions_set_updated_at
-    BEFORE UPDATE ON focus_sessions
+    BEFORE UPDATE OF status, actual_minutes, completed_pomodoros, ended_at ON focus_sessions
     FOR EACH ROW
     EXECUTE FUNCTION set_updated_at();
   `);

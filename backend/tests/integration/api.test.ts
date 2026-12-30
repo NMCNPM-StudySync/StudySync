@@ -3035,19 +3035,36 @@ describe('API-IT-14: lược đồ bảng focus_sessions (Issue #334)', () => {
     expect(idxNames).toContain('idx_focus_sessions_task_id');
     expect(idxNames).toContain('uq_focus_sessions_user_active');
 
-    // 5. Kiểm tra khóa ngoại ON DELETE SET NULL và ON DELETE RESTRICT
+    // 5. Kiểm tra khóa ngoại ON DELETE SET NULL trên phiên đang running (không đổi updated_at) và ON DELETE RESTRICT
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const resumedRes = await pool.query<{ updated_at: Date }>(
+      `UPDATE focus_sessions SET status = 'running' WHERE id = $1 RETURNING updated_at`,
+      [active.id],
+    );
+    const beforeNullUpdatedAt = resumedRes.rows[0]!.updated_at.getTime();
+    expect(beforeNullUpdatedAt).toBeGreaterThan(updatedRes.rows[0]!.updated_at.getTime());
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
     await pool.query(`DELETE FROM study_slots WHERE id = $1`, [slotId]);
     await pool.query(`DELETE FROM tasks WHERE id = $1`, [taskId]);
 
-    const afterNullRes = await pool.query<{ study_slot_id: string | null; task_id: string | null }>(
-      `SELECT study_slot_id, task_id FROM focus_sessions WHERE id = $1`,
-      [active.id],
-    );
-    expect(afterNullRes.rows[0]).toEqual({ study_slot_id: null, task_id: null });
+    const afterNullRes = await pool.query<{
+      study_slot_id: string | null;
+      task_id: string | null;
+      updated_at: Date;
+    }>(`SELECT study_slot_id, task_id, updated_at FROM focus_sessions WHERE id = $1`, [active.id]);
+    expect(afterNullRes.rows[0]?.study_slot_id).toBeNull();
+    expect(afterNullRes.rows[0]?.task_id).toBeNull();
+    expect(afterNullRes.rows[0]?.updated_at.getTime()).toBe(beforeNullUpdatedAt);
 
-    await expect(pool.query(`DELETE FROM users WHERE id = $1`, [user1Id])).rejects.toMatchObject({
-      code: '23001',
-      constraint: 'fk_focus_sessions_user_id',
-    });
+    let deleteUserError: unknown;
+    try {
+      await pool.query(`DELETE FROM users WHERE id = $1`, [user1Id]);
+    } catch (error) {
+      deleteUserError = error;
+    }
+    expect(deleteUserError).toMatchObject({ constraint: 'fk_focus_sessions_user_id' });
+    // PostgreSQL 18 trả 23001 (restrict_violation), còn bản <= 17 trả 23503 (foreign_key_violation)
+    expect(['23001', '23503']).toContain((deleteUserError as { code?: string }).code);
   });
 });
