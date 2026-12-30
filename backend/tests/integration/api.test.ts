@@ -2868,3 +2868,186 @@ describe('API-IT-13: xác thực email và quên/đặt lại mật khẩu (Issu
     expect((await userOf(email))?.token_version).toBe((before?.token_version ?? 0) + 1);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// API-IT-14 (Issue #334): lược đồ 17 bảng, bảng focus_sessions, ràng buộc CHECK, FK và index
+// ---------------------------------------------------------------------------------------------
+describe('API-IT-14: lược đồ bảng focus_sessions (Issue #334)', () => {
+  it('kiểm tra đủ ràng buộc CHECK, khóa ngoại, index, partial unique index và trigger updated_at', async () => {
+    const pool = getTestPool();
+    const email1 = `it-${RUN_ID}-focus-1@${TEST_EMAIL_DOMAIN}`;
+    const email2 = `it-${RUN_ID}-focus-2@${TEST_EMAIL_DOMAIN}`;
+
+    const u1Res = await pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, display_name)
+       VALUES ($1, NULL, $2)
+       RETURNING id`,
+      [email1, 'Focus User 1'],
+    );
+    const u2Res = await pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, display_name)
+       VALUES ($1, NULL, $2)
+       RETURNING id`,
+      [email2, 'Focus User 2'],
+    );
+    const user1Id = u1Res.rows[0]!.id;
+    const user2Id = u2Res.rows[0]!.id;
+
+    const taskRes = await pool.query<{ id: string }>(
+      `INSERT INTO tasks (user_id, title, due_at, duration_minutes)
+       VALUES ($1, $2, now() + interval '2 days', 60)
+       RETURNING id`,
+      [user1Id, 'Ôn tập Focus Timer'],
+    );
+    const taskId = taskRes.rows[0]!.id;
+
+    const slotRes = await pool.query<{ id: string }>(
+      `INSERT INTO study_slots (user_id, task_id, status, starts_at, ends_at)
+       VALUES ($1, $2, 'scheduled', now() + interval '1 hour', now() + interval '2 hours')
+       RETURNING id`,
+      [user1Id, taskId],
+    );
+    const slotId = slotRes.rows[0]!.id;
+
+    // 1. Tạo phiên tập trung hợp lệ gắn study_slot + task, kiểm tra default và trigger updated_at
+    const activeRes = await pool.query<{
+      id: string;
+      actual_minutes: number;
+      completed_pomodoros: number;
+      started_at: Date;
+      ended_at: Date | null;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `INSERT INTO focus_sessions (user_id, study_slot_id, task_id, mode, planned_minutes, status)
+       VALUES ($1, $2, $3, 'slot_duration', 60, 'running')
+       RETURNING id, actual_minutes, completed_pomodoros, started_at, ended_at, created_at, updated_at`,
+      [user1Id, slotId, taskId],
+    );
+    const active = activeRes.rows[0]!;
+    expect(active.actual_minutes).toBe(0);
+    expect(active.completed_pomodoros).toBe(0);
+    expect(active.started_at).toBeInstanceOf(Date);
+    expect(active.ended_at).toBeNull();
+    expect(active.created_at).toBeInstanceOf(Date);
+    expect(active.updated_at).toBeInstanceOf(Date);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const updatedRes = await pool.query<{ updated_at: Date }>(
+      `UPDATE focus_sessions
+       SET status = 'paused', actual_minutes = 15
+       WHERE id = $1
+       RETURNING updated_at`,
+      [active.id],
+    );
+    expect(updatedRes.rows[0]!.updated_at.getTime()).toBeGreaterThan(active.updated_at.getTime());
+
+    // 2. Partial unique index uq_focus_sessions_user_active: tối đa 1 phiên running/paused mỗi user
+    for (const activeStatus of ['running', 'paused']) {
+      await expect(
+        pool.query(
+          `INSERT INTO focus_sessions (user_id, mode, planned_minutes, status)
+           VALUES ($1, 'pomodoro_25_5', 25, $2)`,
+          [user1Id, activeStatus],
+        ),
+      ).rejects.toMatchObject({ code: '23505', constraint: 'uq_focus_sessions_user_active' });
+    }
+
+    // Người dùng khác vẫn được phép có phiên active song song
+    const user2Active = await pool.query<{ id: string }>(
+      `INSERT INTO focus_sessions (user_id, mode, planned_minutes, status)
+       VALUES ($1, 'pomodoro_25_5', 25, 'running')
+       RETURNING id`,
+      [user2Id],
+    );
+    expect(user2Active.rows[0]?.id).toBeTruthy();
+
+    // Cùng user1 vẫn có thể có nhiều phiên đã kết thúc (completed, stopped_early, abandoned)
+    const freeRes = await pool.query<{ id: string }>(
+      `INSERT INTO focus_sessions (
+         user_id, study_slot_id, task_id, mode, planned_minutes,
+         actual_minutes, completed_pomodoros, status, ended_at
+       )
+       VALUES
+         ($1, NULL, NULL, 'pomodoro_50_10', 50, 50, 1, 'completed', now()),
+         ($1, NULL, $2, 'custom', 45, 20, 0, 'stopped_early', now()),
+         ($1, NULL, NULL, 'pomodoro_25_5', 25, 0, 0, 'abandoned', now())
+       RETURNING id`,
+      [user1Id, taskId],
+    );
+    expect(freeRes.rows).toHaveLength(3);
+
+    // 3. Kiểm tra các ràng buộc CHECK
+    await expect(
+      pool.query(
+        `INSERT INTO focus_sessions (user_id, mode, planned_minutes, status)
+         VALUES ($1, 'invalid_mode', 25, 'completed')`,
+        [user1Id],
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'ck_focus_sessions_mode' });
+
+    for (const badPlanned of [0, 241]) {
+      await expect(
+        pool.query(
+          `INSERT INTO focus_sessions (user_id, mode, planned_minutes, status)
+           VALUES ($1, 'custom', $2, 'completed')`,
+          [user1Id, badPlanned],
+        ),
+      ).rejects.toMatchObject({ code: '23514', constraint: 'ck_focus_sessions_planned_minutes' });
+    }
+
+    for (const badActual of [-1, 481]) {
+      await expect(
+        pool.query(
+          `INSERT INTO focus_sessions (user_id, mode, planned_minutes, actual_minutes, status)
+           VALUES ($1, 'custom', 25, $2, 'completed')`,
+          [user1Id, badActual],
+        ),
+      ).rejects.toMatchObject({ code: '23514', constraint: 'ck_focus_sessions_actual_minutes' });
+    }
+
+    await expect(
+      pool.query(
+        `INSERT INTO focus_sessions (user_id, mode, planned_minutes, completed_pomodoros, status)
+         VALUES ($1, 'pomodoro_25_5', 25, -1, 'completed')`,
+        [user1Id],
+      ),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'ck_focus_sessions_completed_pomodoros',
+    });
+
+    await expect(
+      pool.query(
+        `INSERT INTO focus_sessions (user_id, mode, planned_minutes, status)
+         VALUES ($1, 'pomodoro_25_5', 25, 'cancelled')`,
+        [user1Id],
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'ck_focus_sessions_status' });
+
+    // 4. Kiểm tra đủ các index theo yêu cầu
+    const idxRes = await pool.query<{ indexname: string }>(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'focus_sessions'`,
+    );
+    const idxNames = idxRes.rows.map((r) => r.indexname);
+    expect(idxNames).toContain('idx_focus_sessions_user_id_started_at');
+    expect(idxNames).toContain('idx_focus_sessions_study_slot_id');
+    expect(idxNames).toContain('idx_focus_sessions_task_id');
+    expect(idxNames).toContain('uq_focus_sessions_user_active');
+
+    // 5. Kiểm tra khóa ngoại ON DELETE SET NULL và ON DELETE RESTRICT
+    await pool.query(`DELETE FROM study_slots WHERE id = $1`, [slotId]);
+    await pool.query(`DELETE FROM tasks WHERE id = $1`, [taskId]);
+
+    const afterNullRes = await pool.query<{ study_slot_id: string | null; task_id: string | null }>(
+      `SELECT study_slot_id, task_id FROM focus_sessions WHERE id = $1`,
+      [active.id],
+    );
+    expect(afterNullRes.rows[0]).toEqual({ study_slot_id: null, task_id: null });
+
+    await expect(pool.query(`DELETE FROM users WHERE id = $1`, [user1Id])).rejects.toMatchObject({
+      code: '23001',
+      constraint: 'fk_focus_sessions_user_id',
+    });
+  });
+});
