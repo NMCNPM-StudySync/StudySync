@@ -1348,6 +1348,88 @@ describe('CalendarPage', () => {
       const options = screen.getAllByRole('radio', { name: /Khung giờ bù/ });
       expect(options[0]).toHaveTextContent(/120 phút · Hạn \d{2}\/\d{2}/);
     });
+
+    it.each([
+      [
+        'buổi missed của việc đã hoàn thành có hạn ở tuần sau',
+        { status: 'missed', taskId: 'task-next-week', taskIsDone: true },
+        'Buổi học đã được ghi nhận bỏ lỡ. Việc gắn với buổi này đã hoàn thành hoặc không còn tồn tại.',
+        false,
+      ],
+      [
+        'buổi scheduled đã đến giờ của việc đã hoàn thành có hạn ở tuần sau',
+        { status: 'scheduled', taskId: 'task-next-week', taskIsDone: true },
+        'Đánh dấu đã học để tính thời lượng vào thống kê.',
+        true,
+      ],
+    ])(
+      'Issue #332: %s không nằm trong schedule.tasks -> ẩn nút tìm giờ bù/báo bỏ lỡ',
+      async (_label, patch, expectedHint, expectMarkStudied) => {
+        setNow(slotStartMs() + 3600_000);
+        const nextWeekDue = new Date(
+          new Date(getVietnamWeekStartIso()).getTime() + 10 * 24 * 3600_000,
+        ).toISOString();
+        renderSlot({ ...patch, taskDueAt: nextWeekDue });
+        const dialog = await openSlot();
+
+        expect(
+          within(dialog).queryByRole('button', { name: 'Báo bỏ lỡ & tìm giờ bù' }),
+        ).not.toBeInTheDocument();
+        expect(
+          within(dialog).queryByRole('button', { name: 'Tìm khung giờ bù' }),
+        ).not.toBeInTheDocument();
+        expect(within(dialog).getByText(expectedHint)).toBeInTheDocument();
+        if (expectMarkStudied) {
+          expect(
+            within(dialog).getByRole('button', { name: 'Đánh dấu đã học' }),
+          ).toBeInTheDocument();
+        }
+      },
+    );
+
+    it('Issue #332: việc chưa hoàn thành có hạn ở tuần sau vẫn hiện nút Tìm khung giờ bù và hiện Hạn trên hộp xem trước', async () => {
+      setNow(slotStartMs() + 3600_000);
+      const nextWeekDue = new Date(
+        new Date(getVietnamWeekStartIso()).getTime() + 10 * 24 * 3600_000,
+      ).toISOString();
+      const nextWeekProposal = {
+        ...makeupProposal(),
+        slots: makeupProposal().slots.map((s) => ({ ...s, taskId: 'task-next-week' })),
+      };
+      renderSlot(
+        {
+          status: 'missed',
+          taskId: 'task-next-week',
+          taskIsDone: false,
+          taskDueAt: nextWeekDue,
+        },
+        {
+          missed: () =>
+            Promise.resolve(
+              jsonRes(200, {
+                data: {
+                  missedSlot: {
+                    ...createSampleSchedule(getVietnamWeekStartIso()).studySlots[0],
+                    taskId: 'task-next-week',
+                    status: 'missed',
+                  },
+                  proposal: nextWeekProposal,
+                },
+                warnings: [],
+              }),
+            ),
+        },
+      );
+      const dialog = await openSlot();
+
+      const makeupButton = within(dialog).getByRole('button', { name: 'Tìm khung giờ bù' });
+      expect(makeupButton).toBeInTheDocument();
+      fireEvent.click(makeupButton);
+
+      expect(await screen.findByText('Xem trước thay đổi')).toBeInTheDocument();
+      const options = screen.getAllByRole('radio', { name: /Khung giờ bù/ });
+      expect(options[0]).toHaveTextContent(/120 phút · Hạn \d{2}\/\d{2}/);
+    });
   });
 
   it('hiển thị sự kiện ngoài khung 07:00-22:00 (05:30-06:30, 22:00-23:30) và tách hàng Cả ngày ở cả hai chế độ xem', async () => {

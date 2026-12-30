@@ -1226,6 +1226,95 @@ describe('TV2 End-to-End API Integration', () => {
         );
       expect(studySlotQueryCall).toBeDefined();
       expect(studySlotQueryCall?.[0]).toContain("s.status IN ('scheduled', 'studied', 'missed')");
+      expect(studySlotQueryCall?.[0]).toContain('t.is_done as task_is_done');
+      expect(studySlotQueryCall?.[0]).toContain('t.due_at as task_due_at');
+    });
+
+    it('trả về taskIsDone và taskDueAt trên từng studySlot kể cả khi hạn chót ở tuần khác hoặc việc đã xóa (#332)', async () => {
+      const originalImpl = vi.mocked(mockDb.query).getMockImplementation()!;
+      vi.mocked(mockDb.query).mockImplementation(async (text: string, params?: unknown[]) => {
+        if (text.includes('FROM study_slots')) {
+          return {
+            rows: [
+              {
+                id: 'slot-done-next-week',
+                task_id: 'task-done-next-week',
+                task_title: 'Bài tập lớn tuần sau',
+                task_is_done: true,
+                task_due_at: new Date('2026-11-26T10:00:00.000Z'),
+                starts_at: new Date('2026-11-17T02:00:00.000Z'),
+                ends_at: new Date('2026-11-17T04:00:00.000Z'),
+                status: 'missed',
+              },
+              {
+                id: 'slot-open-next-week',
+                task_id: 'task-open-next-week',
+                task_title: 'Ôn thi tuần sau',
+                task_is_done: false,
+                task_due_at: new Date('2026-11-27T10:00:00.000Z'),
+                starts_at: new Date('2026-11-18T02:00:00.000Z'),
+                ends_at: new Date('2026-11-18T04:00:00.000Z'),
+                status: 'scheduled',
+              },
+              {
+                id: 'slot-deleted-task',
+                task_id: null,
+                task_title: null,
+                task_is_done: null,
+                task_due_at: null,
+                starts_at: new Date('2026-11-19T02:00:00.000Z'),
+                ends_at: new Date('2026-11-19T03:00:00.000Z'),
+                status: 'missed',
+              },
+            ],
+            rowCount: 3,
+          };
+        }
+        return originalImpl(text, params);
+      });
+
+      try {
+        const res = await request(app)
+          .get('/api/schedule/week?weekStart=2026-11-16T00:00:00.000Z')
+          .set('x-user-id', testUserId);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.tasks).toEqual([]);
+        expect(res.body.data.studySlots).toEqual([
+          {
+            id: 'slot-done-next-week',
+            taskId: 'task-done-next-week',
+            taskTitle: 'Bài tập lớn tuần sau',
+            taskIsDone: true,
+            taskDueAt: '2026-11-26T10:00:00.000Z',
+            startsAt: '2026-11-17T02:00:00.000Z',
+            endsAt: '2026-11-17T04:00:00.000Z',
+            status: 'missed',
+          },
+          {
+            id: 'slot-open-next-week',
+            taskId: 'task-open-next-week',
+            taskTitle: 'Ôn thi tuần sau',
+            taskIsDone: false,
+            taskDueAt: '2026-11-27T10:00:00.000Z',
+            startsAt: '2026-11-18T02:00:00.000Z',
+            endsAt: '2026-11-18T04:00:00.000Z',
+            status: 'scheduled',
+          },
+          {
+            id: 'slot-deleted-task',
+            taskId: null,
+            taskTitle: 'Việc đã xóa',
+            taskIsDone: null,
+            taskDueAt: null,
+            startsAt: '2026-11-19T02:00:00.000Z',
+            endsAt: '2026-11-19T03:00:00.000Z',
+            status: 'missed',
+          },
+        ]);
+      } finally {
+        vi.mocked(mockDb.query).mockImplementation(originalImpl);
+      }
     });
   });
 

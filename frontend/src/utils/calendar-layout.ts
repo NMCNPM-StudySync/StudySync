@@ -221,12 +221,10 @@ export function normalizeWeekScheduleItems(
     });
   }
 
-  const taskDueMsById = new Map<string, number>();
+  const taskById = new Map<string, CalendarTaskDto>();
   for (const task of schedule.tasks) {
+    taskById.set(task.id, task);
     const dueMs = new Date(task.dueAt).getTime();
-    if (Number.isFinite(dueMs)) {
-      taskDueMsById.set(task.id, dueMs);
-    }
     const isOverdue = !task.isDone && dueMs < nowMs;
     items.push({
       id: `task-${task.id}`,
@@ -256,12 +254,17 @@ export function normalizeWeekScheduleItems(
   ];
 
   for (const slot of schedule.studySlots) {
+    const linkedTask = slot.taskId ? taskById.get(slot.taskId) : undefined;
+    const resolvedTaskDueAt = slot.taskDueAt ?? linkedTask?.dueAt ?? null;
+    const resolvedTaskIsDone =
+      slot.taskIsDone !== undefined ? slot.taskIsDone : (linkedTask?.isDone ?? null);
+
     let needsReschedule = slot.needsReschedule;
     if (needsReschedule === undefined && slot.status === 'scheduled') {
       const slotStartMs = new Date(slot.startsAt).getTime();
       const slotEndMs = new Date(slot.endsAt).getTime();
-      const dueMs = slot.taskId ? taskDueMsById.get(slot.taskId) : undefined;
-      const pastDue = dueMs !== undefined && slotEndMs > dueMs;
+      const dueMs = resolvedTaskDueAt ? new Date(resolvedTaskDueAt).getTime() : Number.NaN;
+      const pastDue = Number.isFinite(dueMs) && slotEndMs > dueMs;
       const overlapsFixed = fixedIntervals.some(
         (ev) => ev.startMs < slotEndMs && slotStartMs < ev.endMs,
       );
@@ -272,6 +275,8 @@ export function normalizeWeekScheduleItems(
       id: `slot-${slot.id}`,
       rawId: slot.id,
       taskId: slot.taskId,
+      taskIsDone: resolvedTaskIsDone,
+      taskDueAt: resolvedTaskDueAt,
       itemType: 'study_slot',
       category: 'study_slot',
       title: slot.taskTitle || 'Tự học',

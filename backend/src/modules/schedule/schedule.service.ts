@@ -119,7 +119,8 @@ export class WeekScheduleService {
 
     // 3. Lấy các khung giờ học đã xếp hoặc quá khứ (study_slots) trong tuần theo BR-03 (loại trừ 'proposed')
     const slotsRes = await this.db.query(
-      `SELECT s.id, s.task_id, t.title as task_title, s.starts_at, s.ends_at, s.status
+      `SELECT s.id, s.task_id, t.title as task_title, t.is_done as task_is_done, t.due_at as task_due_at,
+              s.starts_at, s.ends_at, s.status
        FROM study_slots s
        LEFT JOIN tasks t ON s.task_id = t.id
        WHERE s.user_id = $1
@@ -134,6 +135,14 @@ export class WeekScheduleService {
       id: String(row.id),
       taskId: (row.task_id as string | null) ?? null,
       taskTitle: (row.task_title as string | null) ?? 'Việc đã xóa',
+      taskIsDone:
+        row.task_id === null ||
+        row.task_id === undefined ||
+        row.task_is_done === null ||
+        row.task_is_done === undefined
+          ? null
+          : Boolean(row.task_is_done),
+      taskDueAt: row.task_due_at ? new Date(row.task_due_at as string | Date).toISOString() : null,
       startsAt: new Date(row.starts_at as string | Date).toISOString(),
       endsAt: new Date(row.ends_at as string | Date).toISOString(),
       status: String(row.status),

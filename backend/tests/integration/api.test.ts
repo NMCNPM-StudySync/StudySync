@@ -550,6 +550,68 @@ describe('API-IT-03: báo lỡ buổi học và chọn khung giờ bù (TV2 + TV
     expect(res.body.data.missedSlot.status).toBe('missed');
   });
 
+  it('Issue #332: GET /api/schedule/week trả taskIsDone và taskDueAt cho buổi học của việc có hạn ở tuần sau (đã xong, chưa xong và đã xóa)', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it03-issue332');
+    // Hạn chót nằm ở tuần sau (Thứ Tư tuần sau 17:00 VN), nên không nằm trong tasks của tuần này
+    const nextWeekDue = addMinutes(T.NEXT_MON_0000_VN, 2 * 24 * 60 + 17 * 60);
+    const task = await createTask(u, {
+      title: 'Đồ án hạn tuần sau',
+      dueAt: nextWeekDue,
+      durationMinutes: 60,
+    });
+    const saved = await planAndAccept(u);
+    expect(saved).toHaveLength(1);
+    const slot = saved[0]!;
+
+    // Trước khi đánh dấu hoàn thành: việc không nằm trong tasks của tuần này nhưng studySlot có taskIsDone = false và taskDueAt chuẩn UTC
+    const weekOpen = await getWeek(u, T.WEEK_START_UTC);
+    expect(weekOpen.tasks.map((t) => t.id)).not.toContain(task.id);
+    expect(weekOpen.studySlots.find((s) => s.id === slot.id)).toMatchObject({
+      taskId: task.id,
+      taskIsDone: false,
+      taskDueAt: nextWeekDue,
+      status: 'scheduled',
+    });
+
+    // Đến giờ bắt đầu -> báo bỏ lỡ rồi đánh dấu hoàn thành việc ở tuần sau
+    freezeAt(addMinutes(slot.startsAt, 5));
+    expectStatus(await as(u).post('/api/scheduler/missed-session', { slotId: slot.id }), 200);
+    expectStatus(await as(u).patch(`/api/tasks/${task.id}`, { isDone: true }), 200);
+
+    const weekDoneRes = await as(u).get(
+      withQuery('/api/schedule/week', { weekStart: T.WEEK_START_UTC }),
+    );
+    expectStatus(weekDoneRes, 200);
+    expectAllTimesIsoUtcMs(weekDoneRes.body);
+    expect(weekDoneRes.body.data.tasks.map((t: { id: string }) => t.id)).not.toContain(task.id);
+    expect(
+      weekDoneRes.body.data.studySlots.find((s: { id: string }) => s.id === slot.id),
+    ).toMatchObject({
+      taskId: task.id,
+      taskIsDone: true,
+      taskDueAt: nextWeekDue,
+      status: 'missed',
+    });
+
+    // API missed-session vẫn từ chối 400 (phòng thủ phía server)
+    expectError(
+      await as(u).post('/api/scheduler/missed-session', { slotId: slot.id }),
+      400,
+      'VALIDATION_ERROR',
+    );
+
+    // Xóa việc -> buổi missed được giữ lại với taskId = null, taskIsDone = null, taskDueAt = null
+    expectStatus(await as(u).del(`/api/tasks/${task.id}`), 204);
+    const weekDeleted = await getWeek(u, T.WEEK_START_UTC);
+    expect(weekDeleted.studySlots.find((s) => s.id === slot.id)).toMatchObject({
+      taskId: null,
+      taskIsDone: null,
+      taskDueAt: null,
+      status: 'missed',
+    });
+  });
+
   it('Demo 2 trên tuần dày: auto-plan, replan, báo lỡ, chọn khung bù không vi phạm BR-01, BR-03, mỗi yêu cầu TV3 dưới 500 ms', async () => {
     freezeAt(T.MON_0600_VN);
     const u = await registerActor('it03-dense');

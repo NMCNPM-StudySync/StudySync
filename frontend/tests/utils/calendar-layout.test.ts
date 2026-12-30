@@ -466,4 +466,50 @@ describe('calendar-layout utilities (BR-01, BR-07)', () => {
     expect(byId.get('slot-adjacent-ok')?.needsReschedule).toBe(false);
     expect(byId.get('slot-explicit-false')?.needsReschedule).toBe(false);
   });
+
+  it('Issue #332: giữ nguyên taskIsDone/taskDueAt từ studySlots khi việc có hạn ở tuần khác và nhận diện needsReschedule quá hạn', () => {
+    const schedule: WeekScheduleData = {
+      weekStart: '2026-11-22T17:00:00.000Z',
+      weekEnd: '2026-11-29T17:00:00.000Z',
+      fixedEvents: [],
+      tasks: [],
+      studySlots: [
+        {
+          id: 'slot-done-other-week',
+          taskId: 'task-next-week',
+          taskTitle: 'Bài tập lớn tuần sau',
+          taskIsDone: true,
+          taskDueAt: '2026-12-03T10:00:00.000Z',
+          startsAt: '2026-11-24T02:00:00.000Z',
+          endsAt: '2026-11-24T03:00:00.000Z',
+          status: 'missed',
+        },
+        {
+          id: 'slot-past-due-prev-week',
+          taskId: 'task-prev-week',
+          taskTitle: 'Việc dời hạn về tuần trước',
+          taskIsDone: false,
+          taskDueAt: '2026-11-20T10:00:00.000Z',
+          startsAt: '2026-11-24T04:00:00.000Z',
+          endsAt: '2026-11-24T05:00:00.000Z',
+          status: 'scheduled',
+        },
+      ],
+    };
+
+    const items = normalizeWeekScheduleItems(schedule);
+    const byId = new Map(items.map((item) => [item.rawId, item]));
+    expect(byId.get('slot-done-other-week')).toMatchObject({
+      taskId: 'task-next-week',
+      taskIsDone: true,
+      taskDueAt: '2026-12-03T10:00:00.000Z',
+      needsReschedule: false,
+    });
+    expect(byId.get('slot-past-due-prev-week')).toMatchObject({
+      taskId: 'task-prev-week',
+      taskIsDone: false,
+      taskDueAt: '2026-11-20T10:00:00.000Z',
+      needsReschedule: true,
+    });
+  });
 });
