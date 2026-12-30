@@ -542,4 +542,87 @@ describe('CSV Schedule Parser (Issue #203 - BR-05, BR-06, BR-07, BR-08)', () => 
       expect(totalCapRes.errors[0]?.issue).toContain(`${MAX_CSV_TOTAL_EVENTS} sự kiện`);
     });
   });
+
+  // -------------------------------------------------------------------------
+  // 4. Ca biên bổ sung cho độ phủ nhánh (Issue #342)
+  // -------------------------------------------------------------------------
+  describe('Ca biên nhận diện dấu phân cách, dòng rỗng và kiểm tra ngày/giờ (Issue #342)', () => {
+    it('detectCsvDelimiter xử lý UTF-8 BOM, dòng trắng đầu tệp, ô tiêu đề trong ngoặc kép có "" và ưu tiên số lượng khi hòa', () => {
+      // Gọi trực tiếp detectCsvDelimiter với chuỗi có UTF-8 BOM + dấu chấm phẩy
+      const bomSemi =
+        '\uFEFFTên môn học;Thứ trong tuần;Ngày bắt đầu;Ngày kết thúc;Giờ bắt đầu;Giờ kết thúc;Phòng học';
+      expect(detectCsvDelimiter(bomSemi)).toBe(';');
+
+      // Dòng trắng đầu tệp + tiêu đề bọc ngoặc kép có dấu "" escaped và chứa cả ',' lẫn ';' ngoài ngoặc
+      const leadingBlankAndQuotedMixed = [
+        '',
+        '   ',
+        '"Tên ""môn"" học",Thứ trong tuần,Ngày bắt đầu,Ngày kết thúc,Giờ bắt đầu,Giờ kết thúc,Phòng học,Ghi chú; tùy chọn',
+        'Nhập môn CNPM,Hai,07/09/2026,07/09/2026,07:30,09:30,GĐ1,',
+      ].join('\r\n');
+      expect(detectCsvDelimiter(leadingBlankAndQuotedMixed)).toBe(',');
+
+      // Không khớp cột bắt buộc nào nhưng có cả ',' và ';': chọn dấu xuất hiện nhiều hơn
+      expect(detectCsvDelimiter('cot1;cot2;cot3,cot4')).toBe(';');
+      expect(detectCsvDelimiter('cot1,cot2,cot3;cot4')).toBe(',');
+      expect(detectCsvDelimiter('cot1,cot2;cot3')).toBe(',');
+
+      // Dòng tiêu đề không chứa cả ',' lẫn ';' (hoặc chuỗi rỗng) -> mặc định ','
+      expect(detectCsvDelimiter('ChiCoMotCot')).toBe(',');
+      expect(detectCsvDelimiter('')).toBe(',');
+    });
+
+    it('từ chối tệp chỉ chứa dấu phẩy hoặc ô ngoặc kép rỗng và bỏ qua dòng cuối chỉ chứa khoảng trắng/dấu phẩy không có newline', () => {
+      const onlyDelimiters = parser.parse(',,,\n,,,');
+      expect(onlyDelimiters.events).toHaveLength(0);
+      expect(onlyDelimiters.totalErrors).toBe(1);
+      expect(onlyDelimiters.errors[0]?.issue).toBe('Tệp không đúng định dạng hoặc tệp rỗng');
+
+      const onlyEmptyQuotes = parser.parse('""');
+      expect(onlyEmptyQuotes.events).toHaveLength(0);
+      expect(onlyEmptyQuotes.totalErrors).toBe(1);
+      expect(onlyEmptyQuotes.errors[0]?.issue).toBe('Tệp không đúng định dạng hoặc tệp rỗng');
+
+      // Dòng cuối không có '\n' kết thúc, chỉ gồm khoảng trắng hoặc dấu phẩy trống -> bỏ qua hợp lệ
+      const trailingWhitespaceNoNewline =
+        `${CSV_HEADER}\n` +
+        'Cơ sở dữ liệu,Hai,07/09/2026,07/09/2026,07:30,09:30,F.201,\n' +
+        '   \t  ';
+      const resTrailingWs = parser.parse(trailingWhitespaceNoNewline);
+      expect(resTrailingWs.errors).toHaveLength(0);
+      expect(resTrailingWs.events).toHaveLength(1);
+
+      const trailingEmptyCellsNoNewline =
+        `${CSV_HEADER}\n` +
+        'Cơ sở dữ liệu,Hai,07/09/2026,07/09/2026,07:30,09:30,F.201,\n' +
+        ',,,,,,,';
+      const resTrailingCells = parser.parse(trailingEmptyCellsNoNewline);
+      expect(resTrailingCells.errors).toHaveLength(0);
+      expect(resTrailingCells.events).toHaveLength(1);
+    });
+
+    it('báo lỗi đúng cho năm ngoài khoảng [1900, 2100], tháng không tồn tại, Ngày kết thúc sai và Giờ kết thúc sai', () => {
+      const csv = [
+        CSV_HEADER,
+        'Năm quá nhỏ,Hai,07/09/1899,07/09/1899,07:30,09:30,C.31,',
+        'Năm quá lớn,Hai,07/09/2101,07/09/2101,07:30,09:30,C.31,',
+        'Tháng 0 không tồn tại,Hai,07/00/2026,07/09/2026,07:30,09:30,C.31,',
+        'Tháng 13 không tồn tại,Hai,07/13/2026,07/09/2026,07:30,09:30,C.31,',
+        'Ngày kết thúc không tồn tại,Hai,07/09/2026,31/02/2026,07:30,09:30,C.31,',
+        'Giờ kết thúc sai định dạng,Hai,07/09/2026,07/09/2026,07:30,25:00,C.31,',
+      ].join('\n');
+
+      const result = parser.parse(csv);
+
+      expect(result.events).toHaveLength(0);
+      expect(result.totalErrors).toBe(6);
+      expect(result.errors.map((e) => e.line)).toEqual([2, 3, 4, 5, 6, 7]);
+      expect(result.errors[0]?.issue).toContain('Định dạng ngày không hợp lệ');
+      expect(result.errors[1]?.issue).toContain('Định dạng ngày không hợp lệ');
+      expect(result.errors[2]?.issue).toContain('Tháng 0 không tồn tại');
+      expect(result.errors[3]?.issue).toContain('Tháng 13 không tồn tại');
+      expect(result.errors[4]?.issue).toContain('Ngày 31/2/2026 không tồn tại trên thực tế');
+      expect(result.errors[5]?.issue).toContain('Định dạng giờ không hợp lệ');
+    });
+  });
 });
