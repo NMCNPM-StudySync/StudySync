@@ -236,6 +236,77 @@ describe('API-IT-02: các nhánh lỗi và biên của xếp lịch (TV2 + TV3)'
     expect(week.studySlots.filter((s) => s.status === 'scheduled')).toHaveLength(0);
   });
 
+  it('Issue #335: chọn 4/5 khung -> lịch tuần có đúng 4 khung, ID sai thì 400 không lưu gì, phần bị bỏ được xếp lại (BR-01, BR-03)', async () => {
+    freezeAt(T.MON_0600_VN);
+    const [u, other] = await registerActors(['it02-select', 'it02-select-other']);
+    for (let i = 1; i <= 5; i += 1) {
+      await createTask(u, { title: `Việc ${i}`, dueAt: T.FRI_DUE, durationMinutes: 60 });
+    }
+    await createTask(other, { title: 'Việc của B', dueAt: T.FRI_DUE, durationMinutes: 60 });
+    const proposal = (await autoPlan(u)).data.proposal!;
+    const foreign = (await autoPlan(other)).data.proposal!.slots[0]!.id;
+    expect(proposal.slots).toHaveLength(5);
+    const ids = proposal.slots.map((s) => s.id);
+    const confirm = (body: Record<string, unknown>) =>
+      as(u).post('/api/scheduler/confirm', { proposalId: proposal.id, action: 'accept', ...body });
+    const slotsInDb = async () =>
+      (
+        await getTestPool().query<{ id: string; status: string }>(
+          `SELECT id, status FROM study_slots WHERE user_id = $1 ORDER BY id`,
+          [u.id],
+        )
+      ).rows;
+
+    const before = await slotsInDb();
+    for (const selectedSlotIds of [[], null, [ids[0], ids[0]], [ids[0], foreign]]) {
+      expectError(await confirm({ selectedSlotIds }), 400, 'VALIDATION_ERROR');
+    }
+    expectError(await confirm({ action: 'reject', selectedSlotIds: ids }), 400, 'VALIDATION_ERROR');
+    expect(await slotsInDb()).toEqual(before);
+
+    const kept = ids.slice(1);
+    const saved = await confirm({ selectedSlotIds: kept });
+    expectStatus(saved, 200);
+    expectAllTimesIsoUtcMs(saved.body);
+    expect(saved.body.data.savedSlots.map((s: { id: string }) => s.id)).toEqual(kept);
+    expect(await slotsInDb()).toEqual([...kept].sort().map((id) => ({ id, status: 'scheduled' })));
+
+    // Gọi lại đúng tập cũ trả kết quả lần đầu; tập khác trả 409.
+    const again = await confirm({ selectedSlotIds: kept });
+    expectStatus(again, 200);
+    expect(again.body.data.savedSlots).toEqual(saved.body.data.savedSlots);
+    expectError(await confirm({ selectedSlotIds: ids }), 409, 'CONFLICT');
+
+    const next = (await autoPlan(u)).data.proposal!;
+    expect(next.slots.map((s) => s.taskId)).toEqual([proposal.slots[0]!.taskId]);
+    for (const slot of saved.body.data.savedSlots) {
+      expect(overlaps(next.slots[0]!, slot)).toBe(false);
+    }
+  });
+
+  it('Issue #335: hai lần xác nhận đồng thời với hai tập khung khác nhau -> chỉ một lần được lưu', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it02-select-race');
+    await createTask(u, { title: 'Ôn tập', dueAt: T.FRI_DUE, durationMinutes: 240 });
+    const proposal = (await autoPlan(u)).data.proposal!;
+    expect(proposal.slots).toHaveLength(2);
+
+    const results = await Promise.all(
+      proposal.slots.map((slot) =>
+        as(u).post('/api/scheduler/confirm', {
+          proposalId: proposal.id,
+          action: 'accept',
+          selectedSlotIds: [slot.id],
+        }),
+      ),
+    );
+
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const winner = results.find((r) => r.status === 200)!;
+    const week = await getWeek(u, T.WEEK_START_UTC);
+    expect(week.studySlots.map((s) => s.id)).toEqual([winner.body.data.savedSlots[0].id]);
+  });
+
   it('gọi auto-plan lần hai làm lượt cũ hết hiệu lực -> confirm lượt cũ trả 409 CONFLICT', async () => {
     freezeAt(T.MON_0600_VN);
     const u = await registerActor('it02-outdated');

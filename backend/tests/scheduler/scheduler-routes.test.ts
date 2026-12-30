@@ -26,6 +26,11 @@ function appWithUser(service: SchedulerService, userId = USER) {
   return app;
 }
 
+/** Body confirm có selectedSlotIds (Issue #335). */
+function selection(selectedSlotIds: unknown) {
+  return { proposalId: SLOT, action: 'accept', selectedSlotIds };
+}
+
 function storeWithSlot() {
   const store = new FakeStore();
   store.addTask({ id: TASK, userId: USER, title: 'Ôn chương 3 Giải tích' });
@@ -103,6 +108,23 @@ describe('Route TV3 /api/scheduler', () => {
     expect(again.body.data.savedSlots[0].id).toBe(res.body.data.savedSlots[0].id);
   });
 
+  it('POST /confirm kèm selectedSlotIds (UUID viết hoa vẫn khớp) -> 200, chỉ lưu khung được chọn', async () => {
+    const store = new FakeStore();
+    store.addTask({ id: TASK, userId: USER, durationMinutes: 240 });
+    const app = appWithUser(new SchedulerService(store.deps(vn('2026-11-23 06:00'))));
+    const plan = await request(app).post('/api/scheduler/auto-plan').send({});
+    const { id: proposalId, slots } = plan.body.data.proposal;
+    expect(slots).toHaveLength(2);
+
+    const res = await request(app)
+      .post('/api/scheduler/confirm')
+      .send({ proposalId, action: 'accept', selectedSlotIds: [slots[1].id.toUpperCase()] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.savedSlots.map((s: { id: string }) => s.id)).toEqual([slots[1].id]);
+    expect(store.state.slots.map((s) => [s.id, s.status])).toEqual([[slots[1].id, 'scheduled']]);
+  });
+
   it('POST /confirm khi lịch đã đổi -> 409 CONFLICT kèm details schedule_changed', async () => {
     const store = new FakeStore();
     store.addTask({ id: TASK, userId: USER });
@@ -129,6 +151,14 @@ describe('Route TV3 /api/scheduler', () => {
     [{ proposalId: SLOT }, 'action', 'bắt buộc'],
     [{ proposalId: SLOT, action: 'approve' }, 'action', 'ngoài danh mục'],
     [{ proposalId: SLOT, action: 'accept', slotId: 'abc' }, 'slotId', 'sai định dạng UUID'],
+    [selection([]), 'selectedSlotIds', 'phải có ít nhất 1 khung'],
+    [selection(null), 'selectedSlotIds', 'phải là mảng UUID'],
+    [selection(SLOT), 'selectedSlotIds', 'phải là mảng UUID'],
+    [selection({ 0: SLOT }), 'selectedSlotIds', 'phải là mảng UUID'],
+    [selection([SLOT, 'abc']), 'selectedSlotIds', 'sai định dạng UUID'],
+    [selection([1]), 'selectedSlotIds', 'sai định dạng UUID'],
+    [selection([SLOT, SLOT]), 'selectedSlotIds', 'trùng lặp'],
+    [selection([SLOT, SLOT.toUpperCase()]), 'selectedSlotIds', 'trùng lặp'],
   ])('POST /confirm body %j -> 400 VALIDATION_ERROR', async (body, field, issue) => {
     const service = new SchedulerService(new FakeStore().deps(vn('2026-11-23 06:00')));
     const spy = vi.spyOn(service, 'confirm');

@@ -76,6 +76,11 @@ export interface ConfirmInput {
   action: ConfirmAction;
   /** Chỉ dùng khi chấp nhận lượt makeup: khung giờ bù sinh viên chọn. */
   slotId?: string;
+  /**
+   * Chỉ dùng khi chấp nhận lượt auto_plan: các khung sinh viên giữ lại (Issue #335).
+   * Không gửi thì áp dụng mọi khung của lượt.
+   */
+  selectedSlotIds?: string[];
 }
 
 export interface ReplanInput {
@@ -256,6 +261,8 @@ export class SchedulerService {
    * Theo bảng "Giao dịch TV3 nhiều bảng" (docs/data-dictionary.md) và mục 4.3.3 (scheduler-algorithm.md):
    * không tính lại khung mà chỉ kiểm tra lại. Lượt đã cũ thì ghi `outdated`, xóa khung proposed,
    * commit rồi mới trả 409 để giao diện tự đề xuất lại.
+   * Lượt auto_plan nhận thêm `selectedSlotIds`: chỉ lưu và chỉ kiểm tra các khung được chọn, khung bị
+   * bỏ được xóa nên thời lượng của nó được tính lại ở lần auto-plan sau.
    */
   public async confirm(
     userId: string,
@@ -278,10 +285,15 @@ export class SchedulerService {
         }
         const own = await slotRepo.listByProposal(proposal.id, tx);
         assertSlotIdUsage(proposal, own, input);
+        assertSelectionUsage(proposal, input);
 
         // Chống lưu trùng (yêu cầu 3.8, 3.13): chấp nhận lại lượt đã accepted trả kết quả lần đầu.
         if (proposal.status === 'accepted' && input.action === 'accept') {
           const saved = own.filter((slot) => slot.status !== 'proposed');
+          // Khung bị bỏ đã xóa nên không đổi được lựa chọn: tập khác lần đầu là lượt đã đóng.
+          if (input.selectedSlotIds && !sameIds(input.selectedSlotIds, saved)) {
+            throw proposalClosed('Lượt đề xuất đã được chấp nhận với các khung giờ khác');
+          }
           const titles = await this.titlesOf(saved, tx);
           return {
             kind: 'ok',
@@ -311,15 +323,10 @@ export class SchedulerService {
 
         // Lượt đã bị từ chối hoặc đã bị thay bằng lượt mới: 409 proposal_closed, không ghi gì.
         if (!proposal.isPending()) {
-          throw new ConflictError('Lượt đề xuất không còn ở trạng thái chờ', [
-            { field: 'proposalId', issue: 'proposal_closed' },
-          ]);
+          throw proposalClosed('Lượt đề xuất không còn ở trạng thái chờ');
         }
 
-        const chosen =
-          proposal.kind === 'makeup'
-            ? own.filter((slot) => slot.id === input.slotId)
-            : own.filter((slot) => slot.status === 'proposed');
+        const chosen = chooseSlots(proposal, own, input);
         const ctx = await this.loadContext(userId, engine.planWindow(now), tx);
         const removedSlotIds = slotIdsToRemove(chosen, ctx);
         const issue = findStaleIssue(chosen, ctx, now, new Set(removedSlotIds));
@@ -332,7 +339,7 @@ export class SchedulerService {
 
         for (const slot of chosen) slot.confirm();
         await slotRepo.updateStatuses(chosen, tx);
-        // Lượt makeup: khung bù còn lại bị bỏ. Lượt khác: không còn khung proposed nào.
+        // Bỏ khung bù còn lại của lượt makeup và khung không được chọn của lượt auto_plan.
         await slotRepo.deleteProposedOf(proposal.id, tx);
 
         await slotRepo.deleteByIds(removedSlotIds, tx);
@@ -583,6 +590,46 @@ function assertSlotIdUsage(
   if (input.slotId !== undefined && !own.some((slot) => slot.id === input.slotId)) {
     throw fail('Khung giờ bù không thuộc lượt đề xuất', 'không thuộc lượt đề xuất');
   }
+}
+
+/** `selectedSlotIds` chỉ dùng khi chấp nhận lượt auto_plan (docs/api.md). Sai thì 400, không ghi gì. */
+function assertSelectionUsage(proposal: ScheduleProposal, input: ConfirmInput): void {
+  if (input.selectedSlotIds === undefined) return;
+  if (proposal.kind !== 'auto_plan' || input.action !== 'accept') {
+    throw new ValidationError('Chỉ chọn từng khung giờ khi chấp nhận đề xuất xếp lịch mới', [
+      { field: 'selectedSlotIds', issue: 'chỉ dùng khi chấp nhận lượt auto_plan' },
+    ]);
+  }
+}
+
+/** Các khung sẽ lưu của lượt đang chờ: khung bù được chạm, khung được chọn, hoặc mọi khung của lượt. */
+function chooseSlots(
+  proposal: ScheduleProposal,
+  own: readonly StudySlot[],
+  input: ConfirmInput,
+): StudySlot[] {
+  if (proposal.kind === 'makeup') return own.filter((slot) => slot.id === input.slotId);
+
+  const proposed = own.filter((slot) => slot.status === 'proposed');
+  if (input.selectedSlotIds === undefined) return proposed;
+
+  const selected = new Set(input.selectedSlotIds);
+  const chosen = proposed.filter((slot) => selected.has(slot.id));
+  if (chosen.length !== selected.size) {
+    throw new ValidationError('Khung giờ được chọn không thuộc lượt đề xuất', [
+      { field: 'selectedSlotIds', issue: 'không thuộc lượt đề xuất' },
+    ]);
+  }
+  return chosen;
+}
+
+function sameIds(ids: readonly string[], slots: readonly StudySlot[]): boolean {
+  const saved = new Set(slots.map((slot) => slot.id));
+  return ids.length === saved.size && ids.every((id) => saved.has(id));
+}
+
+function proposalClosed(message: string): ConflictError {
+  return new ConflictError(message, [{ field: 'proposalId', issue: 'proposal_closed' }]);
 }
 
 /** Khung cũ lượt replan dời, và khung "Cần xếp lại" của việc vừa có khung mới (yêu cầu 3.7). */
