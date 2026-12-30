@@ -654,6 +654,220 @@ describe('SchedulerService.confirm (US-18, US-20, BR-03)', () => {
     expect(store.state.slots.map((s) => s.status)).toEqual(['scheduled']);
   });
 
+  describe('chọn từng khung của lượt auto_plan (Issue #335)', () => {
+    const NOW = '2026-11-23 06:30';
+
+    async function expectSelectionError(promise: Promise<unknown>, issue: string) {
+      const err = await promise.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect((err as ValidationError).details).toEqual([{ field: 'selectedSlotIds', issue }]);
+    }
+
+    /** Lượt 5 khung: mỗi việc một khung 60 phút. */
+    async function planFiveSlots() {
+      for (let i = 1; i <= 5; i += 1) {
+        store.addTask({ id: `${TASK.slice(0, -1)}${i}`, userId: USER, durationMinutes: 60 });
+      }
+      const proposal = (await service('2026-11-23 06:00').autoPlan(USER)).data.proposal!;
+      expect(proposal.slots).toHaveLength(5);
+      return proposal;
+    }
+
+    it('chọn 4/5 khung: lưu đúng 4 khung, xóa khung bị bỏ, lần auto-plan sau chỉ xếp lại phần đã bỏ', async () => {
+      const proposal = await planFiveSlots();
+      const skipped = proposal.slots[2]!;
+      const kept = proposal.slots.filter((s) => s.id !== skipped.id);
+
+      const res = await service(NOW).confirm(USER, {
+        proposalId: proposal.id,
+        action: 'accept',
+        selectedSlotIds: kept.map((s) => s.id).reverse(), // thứ tự gửi không ảnh hưởng kết quả
+      });
+
+      expect(res.data.status).toBe('accepted');
+      expect(res.data.savedSlots.map((s) => s.id)).toEqual(kept.map((s) => s.id));
+      expect(store.state.slots.map((s) => s.status)).toEqual(Array(4).fill('scheduled'));
+      expect(store.slot(skipped.id)).toBeUndefined();
+
+      const next = (await service(NOW).autoPlan(USER)).data.proposal!;
+      expect(next.slots.map((s) => s.taskId)).toEqual([skipped.taskId]);
+    });
+
+    it('bỏ một phần của cùng một việc: chỉ phần thời lượng còn thiếu chờ xếp', async () => {
+      store.addTask({ id: TASK, userId: USER, durationMinutes: 180 });
+      const proposal = (await service('2026-11-23 06:00').autoPlan(USER)).data.proposal!;
+      const minutes = (s: { startsAt: string; endsAt: string }) =>
+        (Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60_000;
+      expect(proposal.slots.map(minutes)).toEqual([120, 60]);
+
+      await service(NOW).confirm(USER, {
+        proposalId: proposal.id,
+        action: 'accept',
+        selectedSlotIds: [proposal.slots[0]!.id],
+      });
+
+      const next = (await service(NOW).autoPlan(USER)).data.proposal!;
+      expect(next.slots.map(minutes)).toEqual([60]);
+    });
+
+    it('khung "Cần xếp lại": chỉ gỡ của việc có khung được chọn, việc bị bỏ chọn hết giữ buổi cũ', async () => {
+      const OLD_1 = 'b2b2b2b2-0000-4000-8000-000000000011';
+      const OLD_2 = 'b2b2b2b2-0000-4000-8000-000000000012';
+      store.addTask({ id: TASK, userId: USER });
+      store.addTask({ id: TASK2, userId: USER });
+      const old = { userId: USER };
+      store.addSlot({ ...old, id: OLD_1, taskId: TASK, ...range('2026-11-24', '10:00', '11:00') });
+      store.addSlot({ ...old, id: OLD_2, taskId: TASK2, ...range('2026-11-24', '14:00', '15:00') });
+      store.addFixed(USER, span('2026-11-24', '10:00', '15:00'));
+      const proposal = (await service('2026-11-23 06:00').autoPlan(USER)).data.proposal!;
+      expect(proposal.removedSlots.map((s) => s.id).sort()).toEqual([OLD_1, OLD_2]);
+      const chosen = proposal.slots.find((s) => s.taskId === TASK)!;
+
+      const res = await service(NOW).confirm(USER, {
+        proposalId: proposal.id,
+        action: 'accept',
+        selectedSlotIds: [chosen.id],
+      });
+
+      expect(res.data.removedSlotIds).toEqual([OLD_1]);
+      expect(store.state.slots.map((s) => s.id).sort()).toEqual([OLD_2, chosen.id].sort());
+      const next = (await service(NOW).autoPlan(USER)).data.proposal!;
+      expect(next.slots.map((s) => s.taskId)).toEqual([TASK2]);
+    });
+
+    it('chỉ kiểm tra khung được chọn: khung bị bỏ đã trùng lịch vẫn lưu được, khung được chọn trùng thì 409', async () => {
+      const proposal = await planFiveSlots();
+      const [first, second] = proposal.slots;
+      store.addFixed(USER, { start: new Date(first!.startsAt), end: new Date(first!.endsAt) });
+      const snapshot = structuredClone(store.state);
+
+      const res = await service(NOW).confirm(USER, {
+        proposalId: proposal.id,
+        action: 'accept',
+        selectedSlotIds: [second!.id],
+      });
+      expect(res.data.savedSlots.map((s) => s.id)).toEqual([second!.id]);
+
+      store.state = snapshot;
+      await expectConflict(
+        service(NOW).confirm(USER, {
+          proposalId: proposal.id,
+          action: 'accept',
+          selectedSlotIds: [first!.id],
+        }),
+        'schedule_changed',
+      );
+      expect(store.proposal(proposal.id)?.status).toBe('outdated');
+    });
+
+    it('khung bị bỏ đã qua giờ bắt đầu không chặn; khung được chọn vừa đến giờ thì 409 proposal_expired', async () => {
+      const proposal = await planFiveSlots();
+      const [first, second] = proposal.slots;
+      const atFirstStart = () => new SchedulerService(store.deps(new Date(first!.startsAt)));
+      const snapshot = structuredClone(store.state);
+
+      const res = await atFirstStart().confirm(USER, {
+        proposalId: proposal.id,
+        action: 'accept',
+        selectedSlotIds: [second!.id],
+      });
+      expect(res.data.status).toBe('accepted');
+
+      store.state = snapshot;
+      await expectConflict(
+        atFirstStart().confirm(USER, {
+          proposalId: proposal.id,
+          action: 'accept',
+          selectedSlotIds: [first!.id],
+        }),
+        'proposal_expired',
+      );
+    });
+
+    it('gọi lại lượt đã chấp nhận: đúng tập hoặc không gửi -> kết quả lần đầu; tập khác -> 409, không ghi gì', async () => {
+      const proposal = await planFiveSlots();
+      const ids = proposal.slots.map((s) => s.id);
+      const input = { proposalId: proposal.id, action: 'accept' as const };
+      const first = await service(NOW).confirm(USER, {
+        ...input,
+        selectedSlotIds: ids.slice(0, 4),
+      });
+      const before = structuredClone(store.state);
+
+      for (const again of [{ ...input, selectedSlotIds: ids.slice(0, 4).reverse() }, input]) {
+        const res = await service(NOW).confirm(USER, again);
+        expect(res.data.savedSlots).toEqual(first.data.savedSlots);
+      }
+      for (const other of [ids, ids.slice(0, 3), ids.slice(1)]) {
+        await expectConflict(
+          service(NOW).confirm(USER, { ...input, selectedSlotIds: other }),
+          'proposal_closed',
+        );
+      }
+      expect(store.state).toEqual(before);
+    });
+
+    it('ID không thuộc lượt -> 400, không lưu gì, lượt vẫn chờ', async () => {
+      const proposal = await planFiveSlots();
+      const before = structuredClone(store.state);
+
+      await expectSelectionError(
+        service(NOW).confirm(USER, {
+          proposalId: proposal.id,
+          action: 'accept',
+          selectedSlotIds: [proposal.slots[0]!.id, SLOT],
+        }),
+        'không thuộc lượt đề xuất',
+      );
+
+      expect(store.state).toEqual(before);
+      expect(store.proposal(proposal.id)?.status).toBe('pending');
+    });
+
+    it('gửi kèm reject, lượt makeup hoặc lượt replan -> 400, không lưu gì', async () => {
+      const issue = 'chỉ dùng khi chấp nhận lượt auto_plan';
+      const proposal = await planFiveSlots();
+      const selectedSlotIds = [proposal.slots[0]!.id];
+      await expectSelectionError(
+        service(NOW).confirm(USER, { proposalId: proposal.id, action: 'reject', selectedSlotIds }),
+        issue,
+      );
+      expect(store.proposal(proposal.id)?.status).toBe('pending');
+
+      store = new FakeStore();
+      addMakeupProposal();
+      const makeup = { proposalId: OLD_PROPOSAL, action: 'accept' as const, slotId: MAKEUP_1 };
+      await expectSelectionError(
+        service(NOW).confirm(USER, { ...makeup, selectedSlotIds: [MAKEUP_1] }),
+        issue,
+      );
+
+      store = new FakeStore();
+      store.addProposal({ id: OLD_PROPOSAL, userId: USER, kind: 'replan' });
+      await expectSelectionError(
+        service(NOW).confirm(USER, {
+          proposalId: OLD_PROPOSAL,
+          action: 'accept',
+          selectedSlotIds: [MAKEUP_1],
+        }),
+        issue,
+      );
+    });
+
+    it('lượt đã bị thay bằng lượt mới -> 409 proposal_closed dù có gửi khung được chọn', async () => {
+      const proposal = await planFiveSlots();
+      await service(NOW).autoPlan(USER);
+      await expectConflict(
+        service(NOW).confirm(USER, {
+          proposalId: proposal.id,
+          action: 'accept',
+          selectedSlotIds: [proposal.slots[0]!.id],
+        }),
+        'proposal_closed',
+      );
+    });
+  });
+
   describe('lượt makeup (US-20)', () => {
     it('accept phải kèm slotId thuộc lượt', async () => {
       addMakeupProposal();

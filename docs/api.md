@@ -3154,12 +3154,26 @@ Quyền: Chủ tài khoản (chủ của lượt đề xuất).
 | `proposalId` | uuid | Có | Lượt đề xuất cần xử lý |
 | `action` | string | Có | `accept` hoặc `reject` |
 | `slotId` | uuid | Khi `accept` lượt `makeup` | Khung giờ bù sinh viên chạm chọn. Không gửi với lượt `auto_plan`, `replan` |
+| `selectedSlotIds` | uuid[] | Không | Các khung giữ lại, lấy từ `proposal.slots[].id` (ít nhất 1, không trùng). Chỉ dùng khi `accept` lượt `auto_plan`. Không gửi thì áp dụng mọi khung của lượt |
 
 ```json
 {
   "proposalId": "a1a1a1a1-0000-4000-8000-000000000002",
   "action": "accept",
   "slotId": "b2b2b2b2-0000-4000-8000-000000000003"
+}
+```
+
+Ví dụ chỉ giữ hai khung của lượt `auto_plan`:
+
+```json
+{
+  "proposalId": "a1a1a1a1-0000-4000-8000-000000000001",
+  "action": "accept",
+  "selectedSlotIds": [
+    "b2b2b2b2-0000-4000-8000-000000000001",
+    "b2b2b2b2-0000-4000-8000-000000000002"
+  ]
 }
 ```
 
@@ -3193,14 +3207,15 @@ Quyền: Chủ tài khoản (chủ của lượt đề xuất).
 
 | Mã HTTP | error.code | Điều kiện |
 | --- | --- | --- |
-| 400 | VALIDATION_ERROR | Thiếu `proposalId` hoặc `action`; `action` ngoài danh mục; thiếu `slotId` khi chấp nhận lượt `makeup`; gửi `slotId` với lượt khác; `slotId` không thuộc lượt đề xuất |
+| 400 | VALIDATION_ERROR | Thiếu `proposalId` hoặc `action`; `action` ngoài danh mục; thiếu `slotId` khi chấp nhận lượt `makeup`; gửi `slotId` với lượt khác; `slotId` không thuộc lượt đề xuất; `selectedSlotIds` không phải mảng (kể cả `null`), rỗng, có phần tử không phải UUID, trùng lặp hoặc không thuộc lượt; gửi `selectedSlotIds` với `reject` hoặc với lượt `replan`, `makeup`. Không lưu gì, lượt vẫn `pending` |
 | 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
 | 404 | NOT_FOUND | Không có lượt đề xuất, hoặc lượt thuộc tài khoản khác |
-| 409 | CONFLICT | Lượt đã cũ, không lưu gì: `details` là `[{ "field": "proposalId", "issue": "schedule_changed" }]` khi một khung giao sự kiện cố định mới ("Lịch đã thay đổi, đề xuất đã được cập nhật"), `proposal_expired` khi có khung đã qua giờ bắt đầu ("Đề xuất đã hết hạn, đề xuất đã được cập nhật"), `proposal_closed` khi lượt đã bị từ chối hoặc đã được thay bằng lượt mới |
+| 409 | CONFLICT | Lượt đã cũ, không lưu gì: `details` là `[{ "field": "proposalId", "issue": "schedule_changed" }]` khi một khung giao sự kiện cố định mới ("Lịch đã thay đổi, đề xuất đã được cập nhật"), `proposal_expired` khi có khung đã qua giờ bắt đầu ("Đề xuất đã hết hạn, đề xuất đã được cập nhật"), `proposal_closed` khi lượt đã bị từ chối, đã được thay bằng lượt mới, hoặc đã được chấp nhận với tập `selectedSlotIds` khác |
 | 500 | INTERNAL_ERROR | Lỗi máy chủ |
 
 Ghi chú:
-- Chống lưu trùng (yêu cầu 3.8, 3.13): gửi lại `accept` cho lượt đã `accepted` (bấm hai lần, hoặc chạm khung giờ bù thứ hai sau khung thứ nhất) trả 200 với đúng kết quả lần đầu, không tạo thêm khung.
+- Chống lưu trùng (yêu cầu 3.8, 3.13): gửi lại `accept` cho lượt đã `accepted` (bấm hai lần, hoặc chạm khung giờ bù thứ hai sau khung thứ nhất) trả 200 với đúng kết quả lần đầu, không tạo thêm khung. Gửi lại kèm `selectedSlotIds` thì tập này phải trùng với các khung đã lưu (không xét thứ tự).
+- Chọn từng khung (Issue #335): khung không được chọn bị xóa cùng lúc, phần thời lượng đó được đề xuất lại ở lần `auto-plan` sau. Khung "Cần xếp lại" chỉ bị gỡ khi việc của nó có ít nhất một khung được chọn; việc bị bỏ chọn hết giữ nguyên buổi cũ. Kiểm tra `schedule_changed` và `proposal_expired` chỉ xét các khung được chọn.
 - Khi nhận 409 `schedule_changed` hoặc `proposal_expired`, frontend tự gọi lại endpoint đã tạo lượt (`auto-plan`, `missed-session` với cùng `slotId`, hoặc `replan`) và hiện đề xuất mới trên cùng màn hình, sinh viên không phải bấm "Xếp lịch" lại (yêu cầu 3.9, 3.14, 3.17).
 - Đóng hoặc rời màn hình mà không gọi endpoint này: lượt vẫn `pending`, lịch không đổi (BR-03); lượt sẽ thành `outdated` khi có lượt mới.
 

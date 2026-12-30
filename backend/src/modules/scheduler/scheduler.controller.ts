@@ -71,7 +71,7 @@ export class SchedulerController extends BaseController {
   };
 }
 
-/** Đọc body của POST /api/scheduler/confirm: proposalId (uuid), action, slotId (uuid, tùy chọn). */
+/** Đọc body của POST /api/scheduler/confirm: proposalId, action, slotId và selectedSlotIds (tùy chọn). */
 function readConfirmInput(body: unknown): ConfirmInput {
   const raw = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
 
@@ -101,7 +101,34 @@ function readConfirmInput(body: unknown): ConfirmInput {
   if (raw.slotId !== undefined && raw.slotId !== null) {
     input.slotId = readSlotId(raw);
   }
+  // Chỉ bỏ qua khi không gửi trường; null là sai kiểu, tránh hiểu nhầm thành "chọn tất cả".
+  if (raw.selectedSlotIds !== undefined) {
+    input.selectedSlotIds = readSelectedSlotIds(raw.selectedSlotIds);
+  }
   return input;
+}
+
+/** Mảng UUID không rỗng, không trùng (so không phân biệt hoa thường), trả về dạng chữ thường. */
+function readSelectedSlotIds(value: unknown): string[] {
+  const fail = (message: string, issue: string) =>
+    new ValidationError(message, [{ field: 'selectedSlotIds', issue }]);
+
+  if (!Array.isArray(value)) {
+    throw fail('Danh sách khung giờ được chọn phải là một mảng', 'phải là mảng UUID');
+  }
+  if (value.length === 0) {
+    throw fail('Chọn ít nhất một khung giờ để xác nhận', 'phải có ít nhất 1 khung');
+  }
+  const ids = value.map((id: unknown) => {
+    if (typeof id !== 'string' || !UUID_PATTERN.test(id)) {
+      throw fail('Mã khung giờ được chọn không đúng định dạng UUID', 'sai định dạng UUID');
+    }
+    return id.toLowerCase();
+  });
+  if (new Set(ids).size !== ids.length) {
+    throw fail('Danh sách khung giờ được chọn bị trùng lặp', 'trùng lặp');
+  }
+  return ids;
 }
 
 /** Đọc body của POST /api/scheduler/replan: taskId (uuid, tùy chọn). */
