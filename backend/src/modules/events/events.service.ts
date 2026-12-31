@@ -7,6 +7,8 @@ import type { ApiWarning } from '../../shared/response';
 import { validateFixedEventTitle } from '../../utils/validation';
 import { FixedEvent, type FixedEventKind, type FixedEventSource } from './events.entity';
 import { FixedEventRepository, type UpdateFixedEventFields } from './events.repository';
+import { serializeEventsToCsv } from './exporters/csv-exporter';
+import { serializeEventsToIcs } from './exporters/ics-exporter';
 
 export interface CreateFixedEventDto {
   title: string;
@@ -54,6 +56,34 @@ export type TransactionRunner = <T>(work: (client: PoolClient) => Promise<T>) =>
 const VALID_KINDS: readonly FixedEventKind[] = ['class', 'exam', 'work_shift', 'other'];
 const WEEKLY_OCCURRENCE_COUNT = 12;
 const WEEK_MS = 7 * 86400 * 1000;
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const MAX_EXPORT_RANGE_DAYS = 366;
+const MAX_EXPORT_RANGE_MS = MAX_EXPORT_RANGE_DAYS * 86400 * 1000;
+const NO_EVENTS_TO_EXPORT_MESSAGE =
+  'Không có sự kiện cố định nào trong khoảng thời gian đã chọn để xuất.';
+
+export type ExportCalendarFormat = 'ics' | 'csv';
+export type ExportCalendarScope = 'range' | 'all';
+
+export interface ExportCalendarQuery {
+  scope?: unknown;
+  from?: unknown;
+  to?: unknown;
+}
+
+export interface ExportCalendarResult {
+  content: string;
+  contentType: string;
+  fileName: string;
+}
+
+function formatVnDateCompact(utcDate: Date): string {
+  const vn = new Date(utcDate.getTime() + VN_OFFSET_MS);
+  const y = String(vn.getUTCFullYear()).padStart(4, '0');
+  const m = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(vn.getUTCDate()).padStart(2, '0');
+  return `${y}${m}${d}`;
+}
 
 function buildWeeklyFollowUpEvents(
   baseEvent: FixedEvent,
@@ -202,6 +232,103 @@ export class FixedEventService {
     }
 
     return this.repo.findByUserIdAndRange(userId, fromDate, toDate, this.db);
+  }
+
+  /**
+   * Xuất lịch cố định cá nhân của chính chủ ra tệp .ics hoặc .csv trong bộ nhớ.
+   */
+  public async exportEvents(
+    userId: string,
+    format: ExportCalendarFormat,
+    query: ExportCalendarQuery,
+  ): Promise<ExportCalendarResult> {
+    const rawScope = query.scope;
+    let scope: ExportCalendarScope = 'range';
+    if (rawScope !== undefined) {
+      if (rawScope !== 'range' && rawScope !== 'all') {
+        throw new ValidationError("Tham số scope chỉ chấp nhận 'range' hoặc 'all'", [
+          { field: 'scope', issue: "phải là 'range' hoặc 'all'" },
+        ]);
+      }
+      scope = rawScope;
+    }
+
+    let events: FixedEvent[];
+    let fileName: string;
+
+    if (scope === 'all') {
+      const invalidDetails: Array<{ field: string; issue: string }> = [];
+      if (query.from !== undefined) {
+        invalidDetails.push({ field: 'from', issue: "không được truyền khi scope='all'" });
+      }
+      if (query.to !== undefined) {
+        invalidDetails.push({ field: 'to', issue: "không được truyền khi scope='all'" });
+      }
+      if (invalidDetails.length > 0) {
+        throw new ValidationError(
+          "Không được truyền tham số from hoặc to khi scope='all'",
+          invalidDetails,
+        );
+      }
+
+      events = await this.repo.findAllByUserId(userId, this.db);
+      fileName = `studysync-lich-co-dinh-tat-ca.${format}`;
+    } else {
+      if (!query.from || typeof query.from !== 'string') {
+        throw new ValidationError('Thiếu tham số bắt buộc from', [
+          { field: 'from', issue: 'bắt buộc' },
+        ]);
+      }
+      if (!query.to || typeof query.to !== 'string') {
+        throw new ValidationError('Thiếu tham số bắt buộc to', [
+          { field: 'to', issue: 'bắt buộc' },
+        ]);
+      }
+
+      const fromDate = parseUtcDate(query.from, 'from');
+      const toDate = parseUtcDate(query.to, 'to');
+
+      if (toDate.getTime() <= fromDate.getTime()) {
+        throw new ValidationError('Mốc thời gian kết thúc (to) phải sau mốc bắt đầu (from)', [
+          { field: 'to', issue: 'phải sau from' },
+        ]);
+      }
+
+      if (toDate.getTime() - fromDate.getTime() > MAX_EXPORT_RANGE_MS) {
+        throw new ValidationError(
+          `Khoảng thời gian xuất lịch không được vượt quá ${MAX_EXPORT_RANGE_DAYS} ngày`,
+          [{ field: 'to', issue: `khoảng thời gian xuất tối đa ${MAX_EXPORT_RANGE_DAYS} ngày` }],
+        );
+      }
+
+      events = await this.repo.findByUserIdAndRange(userId, fromDate, toDate, this.db);
+      const fromCompact = formatVnDateCompact(fromDate);
+      const toCompact = formatVnDateCompact(new Date(toDate.getTime() - 1));
+      fileName = `studysync-lich-co-dinh-${fromCompact}-${toCompact}.${format}`;
+    }
+
+    if (events.length === 0) {
+      throw new NotFoundError(NO_EVENTS_TO_EXPORT_MESSAGE, undefined, 'NO_EVENTS_TO_EXPORT');
+    }
+
+    if (format === 'ics') {
+      return {
+        content: serializeEventsToIcs(events),
+        contentType: 'text/calendar; charset=utf-8',
+        fileName,
+      };
+    }
+
+    const csvResult = serializeEventsToCsv(events);
+    if (csvResult.rowCount === 0) {
+      throw new NotFoundError(NO_EVENTS_TO_EXPORT_MESSAGE, undefined, 'NO_EVENTS_TO_EXPORT');
+    }
+
+    return {
+      content: csvResult.content,
+      contentType: 'text/csv; charset=utf-8',
+      fileName,
+    };
   }
 
   /**

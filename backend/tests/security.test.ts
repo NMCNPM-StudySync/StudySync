@@ -81,7 +81,7 @@ describe('API security defaults', () => {
       .send({ email: 'student@example.com', password: 'Password123' });
 
     expect(response.headers['access-control-expose-headers']).toBe(
-      'Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset',
+      'Content-Disposition, Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset',
     );
   });
 

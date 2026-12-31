@@ -63,6 +63,15 @@ const WEEKDAY_LABELS: Record<number, string> = {
 };
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const FORMULA_PREFIX_REGEX = /^'(?=[=+\-@\t\r])/;
+
+/**
+ * Bóc đúng 1 dấu nháy đơn `'` ở đầu ô nếu ngay sau nó là ký tự kích hoạt công thức
+ * (`=`, `+`, `-`, `@`, `\t`, `\r`) để đảm bảo round-trip an toàn với tệp CSV đã xuất.
+ */
+export function stripCsvFormulaPrefix(value: string): string {
+  return value.replace(FORMULA_PREFIX_REGEX, '');
+}
 
 interface CsvRow {
   lineNum: number;
@@ -427,14 +436,14 @@ export class CsvParser {
         return (row.cells[idx] ?? '').trim();
       };
 
-      const titleRaw = getColVal('Tên môn học');
+      const titleRaw = stripCsvFormulaPrefix(getColVal('Tên môn học'));
       const weekdayRaw = getColVal('Thứ trong tuần');
       const startDateRaw = getColVal('Ngày bắt đầu');
       const endDateRaw = getColVal('Ngày kết thúc');
       const startTimeRaw = getColVal('Giờ bắt đầu');
       const endTimeRaw = getColVal('Giờ kết thúc');
-      const roomRaw = getColVal('Phòng học');
-      const notesRaw = getColVal('Ghi chú');
+      const roomRaw = stripCsvFormulaPrefix(getColVal('Phòng học'));
+      const notesRaw = stripCsvFormulaPrefix(getColVal('Ghi chú'));
 
       const titleResult = validateFixedEventTitle(titleRaw);
       if (!titleResult.isValid) {
@@ -551,8 +560,10 @@ export class CsvParser {
         continue;
       }
 
-      const finalLocation = roomRaw ? normalizeName(roomRaw) : '(Trực tuyến)';
-      const finalNotes = notesRaw ? normalizeName(notesRaw) : null;
+      const normalizedRoom = roomRaw ? normalizeName(roomRaw) : '';
+      const finalLocation = normalizedRoom || '(Trực tuyến)';
+      const normalizedNotes = notesRaw ? normalizeName(notesRaw) : '';
+      const finalNotes = normalizedNotes || null;
 
       for (const occDate of occurrences) {
         const y = occDate.getUTCFullYear();

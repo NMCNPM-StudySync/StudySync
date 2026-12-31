@@ -201,4 +201,36 @@ export class EventController extends BaseController {
       next(err);
     }
   };
+
+  private handleExport = async (
+    format: 'ics' | 'csv',
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const userId = getUserId(req);
+      const exported = await this.service.exportEvents(userId, format, {
+        scope: req.query.scope,
+        from: req.query.from,
+        to: req.query.to,
+      });
+
+      res.status(200);
+      res.setHeader('Content-Type', exported.contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${exported.fileName}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(Buffer.from(exported.content, 'utf8'));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public exportIcs = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    await this.handleExport('ics', req, res, next);
+  };
+
+  public exportCsv = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    await this.handleExport('csv', req, res, next);
+  };
 }
