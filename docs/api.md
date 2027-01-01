@@ -153,6 +153,8 @@ Phần tử của `warnings` có thể kèm `details` (tùy chọn, cùng dạng
 | TV2 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | Đã làm |
 | TV2 | GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | Đã làm (v1.1.0) |
 | TV2 | DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa sự kiện thuộc đợt | Đã làm (v1.1.0) |
+| TV2 | GET /api/events/export/ics | Xuất lịch cố định cá nhân ra tệp iCalendar (.ics) | Đã làm (v1.2.0) |
+| TV2 | GET /api/events/export/csv | Xuất lịch cố định cá nhân ra tệp bảng tính (.csv) | Đã làm (v1.2.0) |
 | TV2 | GET /api/tasks | Danh sách việc cần làm cá nhân | Đã làm |
 | TV2 | POST /api/tasks | Tạo việc cần làm mới | Đã làm |
 | TV2 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | Đã làm |
@@ -1791,6 +1793,8 @@ Phạm vi: US-08 đến US-15. Use case: U011 đến U015. Mọi endpoint tuân 
 | POST /api/events/import/csv | Nạp lịch từ tệp bảng tính (.csv) | US-11, US-15 | Chủ tài khoản | Đã làm |
 | GET /api/events/imports | Lấy lịch sử tối đa 20 đợt nạp tệp .ics/.csv gần nhất | US-11, US-15 | Chủ tài khoản | Đã làm (v1.1.0) |
 | DELETE /api/events/imports/{importedFileId} | Hoàn tác một đợt nạp tệp .ics/.csv và xóa các sự kiện cố định thuộc đợt | US-11, US-15 | Chủ tài khoản | Đã làm (v1.1.0) |
+| GET /api/events/export/ics | Xuất lịch cố định cá nhân ra tệp iCalendar (.ics) | US-10, US-11 | Chủ tài khoản | Đã làm (v1.2.0) |
+| GET /api/events/export/csv | Xuất lịch cố định cá nhân ra tệp bảng tính (.csv) | US-10, US-11, US-15 | Chủ tài khoản | Đã làm (v1.2.0) |
 | GET /api/tasks | Danh sách việc cần làm cá nhân | US-09, US-13 | Chủ tài khoản | Đã làm |
 | POST /api/tasks | Tạo việc cần làm mới | US-09 | Chủ tài khoản | Đã làm |
 | GET /api/tasks/{taskId} | Lấy chi tiết một việc cần làm | US-09 | Chủ tài khoản | Đã làm |
@@ -2376,6 +2380,78 @@ Quyền: Chủ tài khoản.
 | 500 | INTERNAL_ERROR | Lỗi máy chủ (transaction tự động rollback) |
 
 Ghi chú: Bắt buộc xóa `fixed_events` trước `imported_files` trong cùng transaction vì khóa ngoại đặt `ON DELETE SET NULL`. Không tác động tới sự kiện nhập tay (`source = 'manual'`) hoặc sự kiện thuộc đợt nạp khác. Nếu đợt nạp không còn sự kiện cố định nào (`deletedEventsCount = 0`), `message` trả về `"Đã hoàn tác đợt nhập lịch (không còn sự kiện cố định nào thuộc đợt này)"`.
+
+---
+
+### GET /api/events/export/ics
+
+Module: TV2 · Story: US-10, US-11 · Người viết: Hưng · Trạng thái: Đã làm (v1.2.0, Issue #337)  
+Mô tả: Xuất lịch cố định cá nhân của chính chủ sang tệp iCalendar (`.ics`) chuẩn RFC 5545 (UTF-8, CRLF, `VCALENDAR`/`VEVENT`, escape ký tự đặc biệt, mốc thời gian UTC hậu tố `Z`, hỗ trợ nhập ngược lại vào `POST /api/events/import/ics`).  
+Quyền: Chủ tài khoản (`WHERE user_id = $1` lấy từ JWT theo BR-02).
+
+**Tham số query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `scope` | string | Không | Phạm vi xuất: `range` (mặc định) hoặc `all` |
+| `from` | string (ISO 8601 UTC `Z`) | Có khi `scope=range` | Mốc bắt đầu khoảng xuất nửa mở `[from, to)`; không được truyền khi `scope=all` |
+| `to` | string (ISO 8601 UTC `Z`) | Có khi `scope=range` | Mốc kết thúc khoảng xuất (`to > from`, tối đa `366` ngày); không được truyền khi `scope=all` |
+
+**Kết quả thành công (200)**
+
+- Header:
+  - `Content-Type: text/calendar; charset=utf-8`
+  - `Content-Disposition: attachment; filename="studysync-lich-co-dinh-YYYYMMDD-YYYYMMDD.ics"` (ngày theo giờ `UTC+7` của `from` và `to - 1ms` khi `scope=range`) hoặc `studysync-lich-co-dinh-tat-ca.ics` (khi `scope=all`)
+  - `Cache-Control: no-store`
+- Body: nội dung tệp `.ics` chuẩn RFC 5545.
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Sai giá trị `scope`; thiếu hoặc sai định dạng `from`/`to`; `to <= from`; khoảng xuất vượt quá 366 ngày; truyền `from` hoặc `to` khi `scope=all` |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 404 | NO_EVENTS_TO_EXPORT | Không có sự kiện cố định nào trong khoảng thời gian đã chọn để xuất |
+
+---
+
+### GET /api/events/export/csv
+
+Module: TV2 · Story: US-10, US-11, US-15 · Người viết: Hưng · Trạng thái: Đã làm (v1.2.0, Issue #337)  
+Mô tả: Xuất lịch cố định cá nhân của chính chủ sang tệp `.csv` (UTF-8 có BOM `\uFEFF`, 7 cột chuẩn khớp `CsvParser` theo giờ `UTC+7`, tự động chống CSV formula injection và hỗ trợ nhập ngược lại vào `POST /api/events/import/csv`).  
+Quyền: Chủ tài khoản (`WHERE user_id = $1` lấy từ JWT theo BR-02).
+
+**Tham số query**
+
+| Tên | Kiểu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `scope` | string | Không | Phạm vi xuất: `range` (mặc định) hoặc `all` |
+| `from` | string (ISO 8601 UTC `Z`) | Có khi `scope=range` | Mốc bắt đầu khoảng xuất nửa mở `[from, to)`; không được truyền khi `scope=all` |
+| `to` | string (ISO 8601 UTC `Z`) | Có khi `scope=range` | Mốc kết thúc khoảng xuất (`to > from`, tối đa `366` ngày); không được truyền khi `scope=all` |
+
+**Kết quả thành công (200)**
+
+- Header:
+  - `Content-Type: text/csv; charset=utf-8`
+  - `Content-Disposition: attachment; filename="studysync-lich-co-dinh-YYYYMMDD-YYYYMMDD.csv"` (khi `scope=range`) hoặc `studysync-lich-co-dinh-tat-ca.csv` (khi `scope=all`)
+  - `Cache-Control: no-store`
+- Body: nội dung tệp `.csv` có UTF-8 BOM gồm 7 cột: `Tên môn học,Thứ trong tuần,Ngày bắt đầu,Ngày kết thúc,Giờ bắt đầu,Giờ kết thúc,Phòng học`.
+
+**Quy tắc xử lý đặc biệt**
+
+- **Sự kiện qua nửa đêm (`UTC+7`):** Tách theo từng ngày; đoạn cuối ngày ghi giờ kết thúc `23:59`; nếu sự kiện kết thúc đúng `00:00` ngày sau thì không tạo dòng `00:00–00:00` và bỏ qua mọi đoạn có `Giờ bắt đầu >= Giờ kết thúc`.
+- **Chống CSV formula injection & round-trip:** Gắn tiền tố `'` cho các ô `Tên môn học` và `Phòng học` bắt đầu bằng `=`, `+`, `-`, `@`, `\t`, `\r`. Bộ nhập `CsvParser` đồng bộ bóc đúng 1 dấu `'` trước các ký tự này trước khi chuẩn hóa và kiểm tra giới hạn 200 ký tự (`BR-08`).
+- **Giới hạn số dòng:** Tối đa `5000` dòng dữ liệu sau khi tách ngày (khớp `MAX_CSV_TOTAL_EVENTS`).
+
+**Lỗi có thể gặp**
+
+| Mã HTTP | error.code | Điều kiện |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Sai tham số query tương tự `/export/ics` hoặc số dòng CSV sau khi tách ngày vượt quá `5000` dòng (`details: [{ field: "scope", issue: "vượt quá giới hạn 5000 dòng CSV" }]`) |
+| 401 | UNAUTHORIZED | Chưa đăng nhập hoặc token hết hạn |
+| 404 | NO_EVENTS_TO_EXPORT | Không có sự kiện cố định nào trong khoảng thời gian đã chọn để xuất |
+
+Ghi chú: CORS đã mở rộng `Access-Control-Expose-Headers` bao gồm `Content-Disposition` để Frontend đọc được tên tệp tải xuống từ header phản hồi.
 
 ---
 

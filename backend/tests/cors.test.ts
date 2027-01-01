@@ -35,12 +35,13 @@ describe('CORS middleware', () => {
     expect(res.headers.vary).toContain('Origin');
   });
 
-  it('response thường từ origin hợp lệ có header CORS', async () => {
+  it('response thường từ origin hợp lệ có header CORS và expose Content-Disposition', async () => {
     const res = await request(appWith(VERCEL)).get('/ping').set('Origin', VERCEL);
 
     expect(res.status).toBe(200);
     expect(res.headers['access-control-allow-origin']).toBe(VERCEL);
     expect(res.headers['access-control-allow-credentials']).toBe('true');
+    expect(res.headers['access-control-expose-headers']).toContain('Content-Disposition');
   });
 
   it('origin không nằm trong danh sách không nhận header CORS', async () => {

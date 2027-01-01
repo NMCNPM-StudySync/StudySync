@@ -33,7 +33,7 @@ export function createCorsMiddleware(rawOrigins: string): RequestHandler {
     if (allowAny || (origin && allowed.includes(origin))) {
       res.header(
         'Access-Control-Expose-Headers',
-        'Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset',
+        'Content-Disposition, Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset',
       );
     }
 

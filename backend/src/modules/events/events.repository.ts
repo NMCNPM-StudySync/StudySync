@@ -70,6 +70,20 @@ export class FixedEventRepository extends BaseRepository<FixedEvent> {
   }
 
   /**
+   * Truy vấn toàn bộ sự kiện cố định thuộc chính chủ (phục vụ xuất lịch scope=all theo BR-02).
+   * Thứ tự tất định: starts_at ASC, ends_at ASC, id ASC.
+   */
+  public async findAllByUserId(userId: string, db: Queryable): Promise<FixedEvent[]> {
+    const res = await db.query(
+      `SELECT * FROM ${this.tableName}
+       WHERE user_id = $1
+       ORDER BY starts_at ASC, ends_at ASC, id ASC`,
+      [userId],
+    );
+    return res.rows.map((row) => this.toEntity(row as Record<string, unknown>));
+  }
+
+  /**
    * Tìm sự kiện theo id và userId để đảm bảo quyền sở hữu dữ liệu.
    */
   public async findByIdAndUserId(

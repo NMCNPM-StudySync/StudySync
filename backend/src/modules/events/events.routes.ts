@@ -24,6 +24,10 @@ export function createEventsRouter(
   router.post('/import/ics', rawFileParser, controller.importIcs);
   router.post('/import/csv', rawFileParser, controller.importCsv);
 
+  // Endpoints xuất lịch cá nhân ra tệp .ics và .csv (đặt trước /:eventId để tránh bắt nhầm param)
+  router.get('/export/ics', controller.exportIcs);
+  router.get('/export/csv', controller.exportCsv);
+
   // CRUD Sự kiện cố định
   router.get('/', controller.list);
   router.post('/', controller.create);

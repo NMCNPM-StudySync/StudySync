@@ -12,6 +12,7 @@ import {
   MAX_CSV_TOTAL_EVENTS,
   detectCsvDelimiter,
   parseCsvSchedule,
+  stripCsvFormulaPrefix,
 } from '../src/utils/csv-parser';
 import { countCodePoints } from '../src/utils/validation';
 
@@ -623,6 +624,41 @@ describe('CSV Schedule Parser (Issue #203 - BR-05, BR-06, BR-07, BR-08)', () => 
       expect(result.errors[3]?.issue).toContain('Tháng 13 không tồn tại');
       expect(result.errors[4]?.issue).toContain('Ngày 31/2/2026 không tồn tại trên thực tế');
       expect(result.errors[5]?.issue).toContain('Định dạng giờ không hợp lệ');
+    });
+
+    it('bóc đúng 1 dấu nháy đơn chống formula injection trước khi chuẩn hóa và kiểm 200 ký tự (BR-08)', () => {
+      expect(stripCsvFormulaPrefix("'=Toán")).toBe('=Toán');
+      expect(stripCsvFormulaPrefix("'+123")).toBe('+123');
+      expect(stripCsvFormulaPrefix("'-A101")).toBe('-A101');
+      expect(stripCsvFormulaPrefix("'@Room")).toBe('@Room');
+      expect(stripCsvFormulaPrefix("'\tTab")).toBe('\tTab');
+      expect(stripCsvFormulaPrefix("'\rCR")).toBe('\rCR');
+      expect(stripCsvFormulaPrefix("'Lớp học")).toBe("'Lớp học");
+
+      const title200 = `=${'A'.repeat(199)}`;
+      const csv = [
+        CSV_HEADER,
+        `'=Toán cao cấp,Hai,07/09/2026,07/09/2026,07:30,09:30,'-F.201,'@Lưu ý đặc biệt`,
+        `'${title200},Ba,08/09/2026,08/09/2026,07:30,09:30,'+C.31,'=Ghi chú`,
+        `'Lớp đặc biệt,Tư,09/09/2026,09/09/2026,07:30,09:30,"'\tPhòng B","'\rGhi chú B"`,
+      ].join('\n');
+
+      const result = parser.parse(csv);
+      expect(result.errors).toHaveLength(0);
+      expect(result.events).toHaveLength(3);
+
+      expect(result.events[0]?.title).toBe('=Toán cao cấp');
+      expect(result.events[0]?.location).toBe('-F.201');
+      expect(result.events[0]?.notes).toBe('@Lưu ý đặc biệt');
+
+      expect(result.events[1]?.title).toBe(title200);
+      expect(countCodePoints(result.events[1]?.title ?? '')).toBe(200);
+      expect(result.events[1]?.location).toBe('+C.31');
+      expect(result.events[1]?.notes).toBe('=Ghi chú');
+
+      expect(result.events[2]?.title).toBe("'Lớp đặc biệt");
+      expect(result.events[2]?.location).toBe('Phòng B');
+      expect(result.events[2]?.notes).toBe('Ghi chú B');
     });
   });
 });
