@@ -160,6 +160,31 @@ describe('schedulerMock — máy chủ giả trả đúng đường dẫn và v�
     expect(again.data.freeMinutes).toBe(plan.data.freeMinutes! - 435);
   });
 
+  it('chọn 4/5 khung: chỉ lưu khung được chọn, phần bị bỏ được đề xuất lại (Issue #336)', async () => {
+    const { api } = setup();
+    const proposal = (await api.autoPlan()).data.proposal!;
+    const [dropped, ...kept] = proposal.slots;
+    const ids = kept.map((s) => s.id);
+
+    for (const bad of [[], [ids[0]!, ids[0]!], [...ids, 'la']]) {
+      const err = await api.acceptSelectedSlots(proposal.id, bad).catch((e: unknown) => e);
+      expect((err as ApiError).status).toBe(400);
+    }
+
+    const saved = await api.acceptSelectedSlots(proposal.id, ids);
+    expect(saved.savedSlots.map((s) => s.id)).toEqual(ids);
+    expect(await api.acceptSelectedSlots(proposal.id, [...ids].reverse())).toEqual(saved);
+
+    const other = await api
+      .acceptSelectedSlots(proposal.id, [dropped!.id])
+      .catch((e: unknown) => e);
+    expect(getProposalConflictIssue(other)).toBe('proposal_closed');
+
+    const again = (await api.autoPlan()).data.proposal!;
+    expect(again.slots.every((s) => s.taskId === dropped!.taskId)).toBe(true);
+    expect(again.slots.reduce((sum, s) => sum + minutes(s), 0)).toBe(minutes(dropped!));
+  });
+
   it('reject: lịch tuần giữ nguyên; xác nhận lại lượt đó trả 409 proposal_closed', async () => {
     const { api } = setup();
     const before = await api.getWeekSchedule(WEEK_48);

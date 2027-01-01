@@ -138,6 +138,24 @@ describe('schedulerApi', () => {
     },
   );
 
+  it('acceptSelectedSlots gửi accept kèm selectedSlotIds (Issue #336)', async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse({
+        data: { proposalId: 'p-1', status: 'accepted', savedSlots: [], removedSlotIds: [] },
+      }),
+    );
+
+    await schedulerApi.acceptSelectedSlots('p-1', ['s-1', 's-3']);
+
+    const { url, init } = lastCall(mockFetch);
+    expect(url).toBe('http://localhost:3000/api/scheduler/confirm');
+    expect(JSON.parse(String(init.body))).toEqual({
+      proposalId: 'p-1',
+      action: 'accept',
+      selectedSlotIds: ['s-1', 's-3'],
+    });
+  });
+
   it('confirmProposal ném ApiError 409 kèm details khi lượt đã cũ', async () => {
     mockFetch.mockResolvedValue(
       jsonResponse(

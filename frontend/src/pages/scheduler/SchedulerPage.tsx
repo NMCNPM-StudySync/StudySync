@@ -2,12 +2,13 @@
  * Trang Xếp lịch tự động (/scheduler) — Module TV3, US-17 đến US-21.
  *
  * Luồng: xem việc chờ xếp → "Đề xuất xếp lịch" (POST /api/scheduler/auto-plan)
- * → xem trước khung đề xuất → "Xác nhận áp dụng lịch" hoặc "Hủy đề xuất" (POST /api/scheduler/confirm).
+ * → xem trước, bỏ chọn khung không hợp → "Áp dụng X/Y khung" hoặc "Hủy đề xuất"
+ * (POST /api/scheduler/confirm).
  * Lịch tuần chỉ đổi khi xác nhận (BR-03); engine không xếp đè sự kiện cố định (BR-01).
  * Nút "Báo việc phát sinh" mở luồng tái xếp lịch đột xuất (báo bận, bỏ lỡ buổi học), xem ReplanFlow.
  *
  * Tham chiếu thiết kế: Figma Node 12:2 và 98:1286, Mục 6 M3, docs/api.md (TV3).
- * Issue #146, #200 — Module TV3
+ * Issue #146, #200, #336 — Module TV3
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -51,6 +52,9 @@ type Phase =
   | { kind: 'no_slot'; proposal: Proposal }
   | { kind: 'no_tasks'; message: string }
   | { kind: 'saved'; savedCount: number };
+
+/** Lượt mới luôn bắt đầu với mọi khung được chọn. */
+const NO_EXCLUDED_SLOTS: ReadonlySet<string> = new Set();
 
 type Tab = 'proposal' | 'scheduled';
 
@@ -132,6 +136,7 @@ export function SchedulerPage() {
   const [freeMinutes, setFreeMinutes] = useState<number | null | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<Tab>('proposal');
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
+  const [excludedSlotIds, setExcludedSlotIds] = useState(NO_EXCLUDED_SLOTS);
   const [proposing, setProposing] = useState(false);
   const [pendingAction, setPendingAction] = useState<ConfirmAction | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -217,6 +222,7 @@ export function SchedulerPage() {
   );
   const proposal = phase.kind === 'preview' ? phase.proposal : null;
   const selectedSlot = proposal?.slots.find((slot) => slot.id === selectedSlotId) ?? null;
+  const chosenSlots = proposal?.slots.filter((slot) => !excludedSlotIds.has(slot.id)) ?? [];
   const isBusy = proposing || pendingAction !== null;
   const replanDisabled = isBusy || weekLoading || tasksLoading || phase.kind === 'preview';
 
@@ -253,6 +259,14 @@ export function SchedulerPage() {
   const visibleNotice =
     notice && !(notice.tone === 'error' && notice.text === loadError) ? notice : null;
 
+  const toggleSlot = (slotId: string) => {
+    setExcludedSlotIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(slotId)) next.add(slotId);
+      return next;
+    });
+  };
+
   const closeDetail = useCallback(() => setSelectedSlotId(null), []);
 
   /**
@@ -278,6 +292,7 @@ export function SchedulerPage() {
       } else if (nextProposal.slots.length === 0) {
         setPhase({ kind: 'no_slot', proposal: nextProposal });
       } else {
+        setExcludedSlotIds(NO_EXCLUDED_SLOTS);
         setPhase({ kind: 'preview', proposal: nextProposal });
       }
     } catch (error: unknown) {
@@ -292,11 +307,18 @@ export function SchedulerPage() {
 
   const handleConfirm = async (action: ConfirmAction) => {
     if (phase.kind !== 'preview' || isBusy) return;
+    if (action === 'accept' && chosenSlots.length === 0) return;
     const { proposal: current } = phase;
     setPendingAction(action);
     setNotice(null);
     try {
-      const result = await schedulerApi.confirmProposal(current.id, action);
+      const result =
+        action === 'accept'
+          ? await schedulerApi.acceptSelectedSlots(
+              current.id,
+              chosenSlots.map((slot) => slot.id),
+            )
+          : await schedulerApi.confirmProposal(current.id, action);
       setSelectedSlotId(null);
       if (action === 'accept') {
         setPhase({ kind: 'saved', savedCount: result.savedSlots.length });
@@ -312,13 +334,20 @@ export function SchedulerPage() {
 
       if (action === 'accept' && (issue === 'schedule_changed' || issue === 'proposal_expired')) {
         // Lượt đã cũ, server không lưu gì: tự đề xuất lại trên cùng màn hình (yêu cầu 3.9)
+        const text = toErrorMessage(error, 'Lịch đã thay đổi, đề xuất đã được cập nhật');
         await runAutoPlan({
           tone: 'info',
-          text: toErrorMessage(error, 'Lịch đã thay đổi, đề xuất đã được cập nhật'),
+          // Lượt mới có khung khác nên lựa chọn cũ không còn dùng được
+          text:
+            chosenSlots.length < current.slots.length
+              ? `${text}. Vui lòng chọn lại các khung muốn áp dụng.`
+              : text,
         });
       } else if (isClosed) {
         setSelectedSlotId(null);
         setPhase({ kind: 'idle' });
+        // Lượt có thể đã được áp dụng ở tab khác hoặc ở lần bấm trước bị mất phản hồi
+        if (action === 'accept') reloadWeek();
         setNotice(
           action === 'reject'
             ? { tone: 'info', text: 'Đề xuất đã đóng. Lịch của bạn được giữ nguyên.' }
@@ -554,6 +583,8 @@ export function SchedulerPage() {
                   taskById={taskById}
                   selectedSlotId={selectedSlotId}
                   onSelectSlot={setSelectedSlotId}
+                  excludedSlotIds={excludedSlotIds}
+                  onToggleSlot={toggleSlot}
                   pendingAction={pendingAction}
                   onAccept={() => void handleConfirm('accept')}
                   onReject={() => void handleConfirm('reject')}
@@ -605,7 +636,7 @@ export function SchedulerPage() {
           weekSlots={weekSlots}
           weekLoading={weekLoading}
           weekError={weekError}
-          pendingSlots={proposal?.slots ?? []}
+          pendingSlots={chosenSlots}
           freeMinutes={freeMinutes}
           onPickMakeup={(slotId) => replanRef.current?.openMissed(slotId)}
           pickMakeupDisabled={replanDisabled}

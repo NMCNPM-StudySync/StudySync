@@ -342,7 +342,7 @@ test.describe('E2E-06 (Issue #278): Xếp lịch và tái xếp', () => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       await route.continue();
     });
-    const accept = page.getByRole('button', { name: 'Xác nhận áp dụng lịch' });
+    const accept = page.getByRole('button', { name: 'Áp dụng 1/1 khung' });
     await accept.dblclick();
     await expect(page.getByRole('button', { name: 'Hủy đề xuất' })).toBeDisabled();
     await expect(page.getByText('Đã lưu 1 khung giờ học vào lịch tuần.')).toBeVisible();

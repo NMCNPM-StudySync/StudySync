@@ -3,7 +3,7 @@
  *
  * Desktop: trượt ra từ cạnh phải, rộng 320 px, bo góc trái 16, không có lớp phủ (scrim).
  * Mobile (< 768 px): chuyển thành bottom sheet từ đáy màn hình (Mục 6.1 M3).
- * Panel chỉ để xem; không có nút nhận từng khung vì lượt đề xuất được xác nhận cả lượt (BR-03).
+ * Panel chỉ để xem; việc chọn hoặc bỏ từng khung nằm ở danh sách đề xuất (Issue #336).
  *
  * Issue #146 — Module TV3
  */
@@ -111,7 +111,7 @@ export function ProposalDetailPanel({ slot, task, onClose }: ProposalDetailPanel
           <div className="mt-2 flex gap-2 rounded-xl bg-brand-bg px-4 py-3 text-sm text-brand-slate">
             <InfoIcon className="mt-0.5 h-4 w-4" />
             <p>
-              {buildSlotReason(minutes, task?.dueAt)} Lịch chỉ áp dụng khi xác nhận cả lượt đề xuất.
+              {buildSlotReason(minutes, task?.dueAt)} Lịch chỉ thay đổi sau khi bạn bấm áp dụng.
             </p>
           </div>
         </div>

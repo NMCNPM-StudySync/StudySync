@@ -457,8 +457,31 @@ export function createSchedulerMockServer(
       ]);
     }
 
+    const { selectedSlotIds } = input;
+    const selected = Array.isArray(selectedSlotIds) ? new Set<unknown>(selectedSlotIds) : null;
+    if (
+      selectedSlotIds !== undefined &&
+      (action !== 'accept' ||
+        !selected ||
+        selected.size === 0 ||
+        selected.size !== (selectedSlotIds as unknown[]).length)
+    ) {
+      return error(400, 'VALIDATION_ERROR', 'Danh sách khung giờ được chọn không hợp lệ', [
+        { field: 'selectedSlotIds', issue: 'không hợp lệ' },
+      ]);
+    }
+
     const previous = state.accepted.get(proposalId);
-    if (previous && action === 'accept') return { status: 200, body: { data: previous } };
+    if (previous && action === 'accept') {
+      const sameSet =
+        !selected ||
+        (selected.size === previous.savedSlots.length &&
+          previous.savedSlots.every((s) => selected.has(s.id)));
+      if (sameSet) return { status: 200, body: { data: previous } };
+      return error(409, 'CONFLICT', 'Lượt đề xuất đã được chấp nhận với các khung giờ khác', [
+        { field: 'proposalId', issue: 'proposal_closed' },
+      ]);
+    }
 
     if (!state.pending || state.pending.id !== proposalId) {
       if (!state.knownProposalIds.has(proposalId)) {
@@ -478,6 +501,14 @@ export function createSchedulerMockServer(
         ]);
       }
     }
+    if (selected) {
+      const known = new Set<unknown>(proposal.slots.map((s) => s.id));
+      if (proposal.kind !== 'auto_plan' || [...selected].some((id) => !known.has(id))) {
+        return error(400, 'VALIDATION_ERROR', 'Khung giờ được chọn không thuộc lượt đề xuất', [
+          { field: 'selectedSlotIds', issue: 'không thuộc lượt đề xuất' },
+        ]);
+      }
+    }
     state.pending = null;
     if (action === 'reject') {
       const data: ConfirmResult = {
@@ -489,8 +520,9 @@ export function createSchedulerMockServer(
       return { status: 200, body: { data } };
     }
 
-    const chosen =
-      proposal.kind === 'makeup' ? proposal.slots.filter((s) => s.id === slotId) : proposal.slots;
+    const chosen = proposal.slots.filter((s) =>
+      proposal.kind === 'makeup' ? s.id === slotId : !selected || selected.has(s.id),
+    );
     // Khung cũ bị dời và khung "Cần xếp lại" của việc vừa có khung mới được gỡ khỏi lịch tuần
     const removedSlotIds = slotsToRemove(chosen).map((s) => s.id);
     state.slots = state.slots.filter((s) => !removedSlotIds.includes(s.id));
