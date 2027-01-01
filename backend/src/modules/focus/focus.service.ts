@@ -72,7 +72,8 @@ export class FocusService {
       await repo.lockUser(userId, tx);
       const now = clock();
 
-      // Kiểm quyền sở hữu tài nguyên gắn kèm trước khi đóng phiên cũ (BR-02).
+      // Kiểm quyền sở hữu tài nguyên gắn kèm và khóa FOR KEY SHARE trước khi đóng phiên cũ (BR-02),
+      // bảo đảm thứ tự khóa study_slots -> tasks -> focus_sessions khớp luồng xóa việc để tránh deadlock.
       const slot = input.studySlotId
         ? await repo.findStudySlotOwnership(input.studySlotId, userId, tx)
         : null;
@@ -80,8 +81,10 @@ export class FocusService {
         throw new NotFoundError('Không tìm thấy khung giờ học');
       }
 
-      const task = input.taskId ? await repo.findTaskOwnership(input.taskId, userId, tx) : null;
-      if (input.taskId && !task) {
+      const explicitTask = input.taskId
+        ? await repo.findTaskOwnership(input.taskId, userId, tx)
+        : null;
+      if (input.taskId && !explicitTask) {
         throw new NotFoundError('Không tìm thấy việc cần làm');
       }
 
@@ -94,7 +97,12 @@ export class FocusService {
         }
       }
 
-      const resolvedTaskId = input.taskId ?? (slot?.taskId ? slot.taskId.toLowerCase() : null);
+      const inheritedTaskId = !input.taskId && slot?.taskId ? slot.taskId.toLowerCase() : null;
+      const inheritedTask = inheritedTaskId
+        ? await repo.findTaskOwnership(inheritedTaskId, userId, tx)
+        : null;
+      const resolvedTask = explicitTask ?? inheritedTask;
+      const resolvedTaskId = resolvedTask ? resolvedTask.id.toLowerCase() : null;
 
       await repo.abandonActiveByUser(userId, now, tx);
 
@@ -103,7 +111,7 @@ export class FocusService {
         userId,
         studySlotId: input.studySlotId,
         taskId: resolvedTaskId,
-        taskTitle: task?.title ?? null,
+        taskTitle: resolvedTask?.title ?? null,
         mode: input.mode,
         plannedMinutes: input.plannedMinutes,
         actualMinutes: 0,

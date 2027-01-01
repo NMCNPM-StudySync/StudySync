@@ -3535,4 +3535,117 @@ describe('API-IT-15: Focus Timer API và focusSummary (Issue #339)', () => {
       inStart.body.data.id,
     ]);
   });
+
+  it('complete bỏ trống actualMinutes khi số phút đã lưu lớn hơn plannedMinutes vẫn giữ số phút đã lưu', async () => {
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it15-complete-max');
+
+    const started = await as(u).post('/api/focus/sessions', {
+      mode: 'pomodoro_25_5',
+    });
+    expectStatus(started, 201);
+    const sessionId = started.body.data.id as string;
+
+    expectStatus(
+      await as(u).patch(`/api/focus/sessions/${sessionId}`, {
+        action: 'pause',
+        actualMinutes: 40,
+        completedPomodoros: 1,
+      }),
+      200,
+    );
+    expectStatus(
+      await as(u).patch(`/api/focus/sessions/${sessionId}`, {
+        action: 'resume',
+      }),
+      200,
+    );
+
+    const completed = await as(u).patch(`/api/focus/sessions/${sessionId}`, {
+      action: 'complete',
+    });
+    expectStatus(completed, 200);
+    expect(completed.body.data.status).toBe('completed');
+    expect(completed.body.data.plannedMinutes).toBe(25);
+    expect(completed.body.data.actualMinutes).toBe(40);
+  });
+
+  it('bắt đầu phiên gắn taskId hoặc studySlotId đồng thời với xóa việc đang có phiên running không gây deadlock', async () => {
+    const pool = getTestPool();
+    freezeAt(T.MON_0600_VN);
+    const u = await registerActor('it15-delete-race');
+
+    // Ca 1: taskId truyền trực tiếp trong khi task đang gắn với một phiên running.
+    for (let round = 0; round < 20; round += 1) {
+      const task = await createTask(u, {
+        title: `Việc race taskId #${round}`,
+        dueAt: T.FRI_DUE,
+        durationMinutes: 60,
+      });
+      expectStatus(
+        await as(u).post('/api/focus/sessions', {
+          mode: 'pomodoro_25_5',
+          taskId: task.id,
+        }),
+        201,
+      );
+
+      const [startRes, deleteRes] = await Promise.all([
+        as(u).post('/api/focus/sessions', {
+          mode: 'custom',
+          plannedMinutes: 25,
+          taskId: task.id,
+        }),
+        as(u).del(`/api/tasks/${task.id}`),
+      ]);
+      expectStatus(deleteRes, 204);
+      expect([201, 404]).toContain(startRes.status);
+    }
+
+    // Ca 2: truyền studySlotId (bỏ trống taskId) với khung scheduled và khung studied.
+    for (const markStudied of [false, true]) {
+      for (let round = 0; round < 5; round += 1) {
+        freezeAt(T.MON_0600_VN);
+        const task = await createTask(u, {
+          title: `Việc race slot #${markStudied ? 'studied' : 'scheduled'}-${round}`,
+          dueAt: T.FRI_DUE,
+          durationMinutes: 60,
+        });
+        const slot = (await planAndAccept(u)).find((s) => s.taskId === task.id)!;
+        if (markStudied) {
+          freezeAt(slot.startsAt);
+          expectStatus(
+            await as(u).post('/api/scheduler/completed-session', { slotId: slot.id }),
+            200,
+          );
+          freezeAt(T.MON_0600_VN);
+        }
+
+        expectStatus(
+          await as(u).post('/api/focus/sessions', {
+            mode: 'pomodoro_25_5',
+            taskId: task.id,
+          }),
+          201,
+        );
+
+        const [startRes, deleteRes] = await Promise.all([
+          as(u).post('/api/focus/sessions', {
+            mode: 'slot_duration',
+            plannedMinutes: 60,
+            studySlotId: slot.id,
+          }),
+          as(u).del(`/api/tasks/${task.id}`),
+        ]);
+        expectStatus(deleteRes, 204);
+        expect([201, 404]).toContain(startRes.status);
+      }
+    }
+
+    const activeRows = await pool.query<{ id: string }>(
+      `SELECT id FROM focus_sessions WHERE user_id = $1 AND status IN ('running', 'paused')`,
+      [u.id],
+    );
+    expect(activeRows.rows.length).toBeLessThanOrEqual(1);
+  });
 });

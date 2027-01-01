@@ -83,7 +83,7 @@ export class FocusSessionRepository extends BaseRepository<FocusSession> {
     db: Queryable,
   ): Promise<StudySlotOwnership | null> {
     const res = await db.query(
-      `SELECT id, task_id FROM study_slots WHERE id = $1 AND user_id = $2 LIMIT 1`,
+      `SELECT id, task_id FROM study_slots WHERE id = $1 AND user_id = $2 LIMIT 1 FOR KEY SHARE`,
       [studySlotId, userId],
     );
     const row = res.rows[0] as Record<string, unknown> | undefined;
@@ -100,7 +100,7 @@ export class FocusSessionRepository extends BaseRepository<FocusSession> {
     db: Queryable,
   ): Promise<TaskOwnership | null> {
     const res = await db.query(
-      `SELECT id, title FROM tasks WHERE id = $1 AND user_id = $2 LIMIT 1`,
+      `SELECT id, title FROM tasks WHERE id = $1 AND user_id = $2 LIMIT 1 FOR KEY SHARE`,
       [taskId, userId],
     );
     const row = res.rows[0] as Record<string, unknown> | undefined;

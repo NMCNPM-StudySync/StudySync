@@ -234,6 +234,68 @@ describe('FocusService (Issue #339)', () => {
     expect(abandoned2.actualMinutes).toBe(14);
   });
 
+  it('khóa tài nguyên gắn kèm trước abandonActiveByUser kể cả khi kế thừa taskId từ studySlotId', async () => {
+    const store = new FocusFakeStore();
+    store.addTask({ id: TASK_1, userId: USER_1, title: 'Việc gắn slot' });
+    store.addSlot({ id: SLOT_1, userId: USER_1, taskId: TASK_1 });
+    store.addSlot({ id: SLOT_NO_TASK, userId: USER_1, taskId: TASK_2 });
+
+    const service = new FocusService(store.deps(() => new Date('2026-12-30T08:00:00.000Z')));
+    const created = await service.startSession(USER_1, {
+      mode: 'slot_duration',
+      plannedMinutes: 60,
+      studySlotId: SLOT_1,
+      taskId: null,
+    });
+    expect(created.taskId).toBe(TASK_1);
+    expect(store.events).toEqual([
+      `lockUser:${USER_1}`,
+      `findSlot:${SLOT_1}`,
+      `findTask:${TASK_1}`,
+      `abandonActive:${USER_1}`,
+    ]);
+
+    // Nếu việc kế thừa đã bị xóa ngay giữa findSlot và findTask thì fallback taskId = null thay vì lỗi FK.
+    const noTaskSession = await service.startSession(USER_1, {
+      mode: 'slot_duration',
+      plannedMinutes: 45,
+      studySlotId: SLOT_NO_TASK,
+      taskId: null,
+    });
+    expect(noTaskSession.studySlotId).toBe(SLOT_NO_TASK);
+    expect(noTaskSession.taskId).toBeNull();
+    expect(noTaskSession.taskTitle).toBeNull();
+  });
+
+  it('complete bỏ trống actualMinutes giữ nguyên giá trị đã lưu khi actualMinutes > plannedMinutes', async () => {
+    const store = new FocusFakeStore();
+    let now = new Date('2026-12-30T10:00:00.000Z');
+    const service = new FocusService(store.deps(() => now));
+
+    const s = await service.startSession(USER_1, {
+      mode: 'pomodoro_25_5',
+      plannedMinutes: 25,
+      studySlotId: null,
+      taskId: null,
+    });
+
+    now = new Date('2026-12-30T10:40:00.000Z');
+    await service.updateSession(USER_1, s.id, {
+      action: 'pause',
+      actualMinutes: 40,
+      completedPomodoros: 1,
+    });
+
+    now = new Date('2026-12-30T10:41:00.000Z');
+    await service.updateSession(USER_1, s.id, { action: 'resume' });
+
+    now = new Date('2026-12-30T10:42:00.000Z');
+    const completed = await service.updateSession(USER_1, s.id, { action: 'complete' });
+    expect(completed.status).toBe('completed');
+    expect(completed.plannedMinutes).toBe(25);
+    expect(completed.actualMinutes).toBe(40);
+  });
+
   it('bảo vệ giá trị conflict thực sự nếu gọi trực tiếp ConflictError', () => {
     expect(new ConflictError('x').statusCode).toBe(409);
   });

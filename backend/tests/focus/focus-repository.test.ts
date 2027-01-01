@@ -116,4 +116,27 @@ describe('FocusSessionRepository', () => {
     expect(String(sql)).toContain('LIMIT $5');
     expect(params).toEqual([USER_ID, from, to, ['completed', 'stopped_early'], 15]);
   });
+
+  it('findStudySlotOwnership và findTaskOwnership dùng FOR KEY SHARE khi kiểm quyền sở hữu', async () => {
+    const slotId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const taskId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ id: slotId, task_id: taskId }] })
+      .mockResolvedValueOnce({ rows: [{ id: taskId, title: 'Ôn thi' }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const db = { query } as unknown as Queryable;
+
+    const slot = await repo.findStudySlotOwnership(slotId, USER_ID, db);
+    expect(slot).toEqual({ id: slotId, taskId });
+    expect(String(query.mock.calls[0]![0])).toContain('FOR KEY SHARE');
+    expect(query.mock.calls[0]![1]).toEqual([slotId, USER_ID]);
+
+    const task = await repo.findTaskOwnership(taskId, USER_ID, db);
+    expect(task).toEqual({ id: taskId, title: 'Ôn thi' });
+    expect(String(query.mock.calls[1]![0])).toContain('FOR KEY SHARE');
+    expect(query.mock.calls[1]![1]).toEqual([taskId, USER_ID]);
+
+    expect(await repo.findTaskOwnership(taskId, USER_ID, db)).toBeNull();
+  });
 });
