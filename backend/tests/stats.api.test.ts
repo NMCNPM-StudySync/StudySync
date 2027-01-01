@@ -134,6 +134,27 @@ describe('Stats API (/api/statistics/weekly) - TV5', () => {
     expect(study).not.toHaveBeenCalled();
   });
 
+  it('trả thêm focusSummary từ bảng focus_sessions mà không ảnh hưởng totalMinutes/days cũ (Issue #339)', async () => {
+    vi.spyOn(mockRepo, 'getWeeklyStats').mockResolvedValue({
+      totalMinutes: 120,
+      topics: [],
+      days: [{ date: '2026-11-09', dayOfWeek: 1, minutes: 120, plannedMinutes: 120 }],
+    });
+    const focusSummary = {
+      actualFocusMinutes: 95,
+      completedPomodoros: 3,
+      completedSessionsCount: 2,
+      stoppedEarlyCount: 1,
+    };
+    vi.spyOn(mockRepo, 'getWeeklyFocusSummary').mockResolvedValue(focusSummary);
+
+    const res = await request(app).get('/api/statistics/weekly').set('Authorization', authHeader);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.totalMinutes).toBe(120);
+    expect(res.body.data.focusSummary).toEqual(focusSummary);
+  });
+
   it('trả dữ liệu cá nhân và nhóm cho thành viên, kể cả tuần không có thẻ', async () => {
     vi.spyOn(mockRepo, 'getWeeklyStats').mockResolvedValue({
       days: [],

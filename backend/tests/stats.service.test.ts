@@ -152,4 +152,36 @@ describe('StatsService', () => {
       expect(sql).toContain('r.replaces_slot_id = s.id');
     });
   });
+
+  describe('StatsRepository.getWeeklyFocusSummary (Issue #339)', () => {
+    it('lọc đúng [from, to) và tổng hợp completed + stopped_early riêng biệt với US-33', async () => {
+      const from = new Date('2026-11-08T17:00:00.000Z');
+      const to = new Date('2026-11-15T17:00:00.000Z');
+      const query = vi.fn().mockResolvedValue({
+        rows: [
+          {
+            actual_focus_minutes: 75,
+            completed_pomodoros: 2,
+            completed_sessions_count: 1,
+            stopped_early_count: 1,
+          },
+        ],
+      });
+
+      const summary = await repo.getWeeklyFocusSummary(userId, from, to, { query });
+
+      expect(summary).toEqual({
+        actualFocusMinutes: 75,
+        completedPomodoros: 2,
+        completedSessionsCount: 1,
+        stoppedEarlyCount: 1,
+      });
+      const [sql, params] = query.mock.calls[0]!;
+      expect(String(sql)).toContain('FROM focus_sessions');
+      expect(String(sql)).toContain('started_at >= $2');
+      expect(String(sql)).toContain('started_at < $3');
+      expect(String(sql)).toContain("status IN ('completed', 'stopped_early')");
+      expect(params).toEqual([userId, from, to]);
+    });
+  });
 });

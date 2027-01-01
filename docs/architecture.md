@@ -80,6 +80,8 @@ Bảng 2: Các phụ thuộc chéo module được phép
 | `MeetingProposalService` (TV4) | `GroupRepository.lockForUpdate` (TV1) | Khóa dòng nhóm khi tạo đề xuất họp để xếp hàng các lần gửi đồng thời và đồng bộ với rời nhóm | U032, Giao dịch TV1 |
 | `MeetingSlotService`, `MeetingProposalService`, `MeetingPermissionService` (TV4), `KanbanService` (TV5) | `MembershipService` (TV1) | Kiểm tra người gọi thuộc nhóm, là Trưởng nhóm hoặc Người tổ chức họp | BR-02, mục 4.8 |
 | `StatisticsService` (TV5) | `StudySlotRepository.sumStudiedMinutesByDay` (TV3) | Cộng thời lượng khung `studied` của chính người đăng nhập | US-33, U045 |
+| `FocusSessionRepository` (TV3) | Bảng `tasks` (`TaskRepository`, TV2), `study_slots` (`StudySlotRepository`, TV3) | Kiểm tra quyền sở hữu kèm khóa `FOR KEY SHARE` (`findTaskOwnership`, `findStudySlotOwnership`) và đọc `task_id`, `tasks.title` cho `taskTitle` của chính chủ | BR-02, Issue #339 |
+| `StatsRepository` (TV5) | Bảng `focus_sessions` (`FocusSessionRepository`, TV3) | Tổng hợp `focusSummary` tuần giờ Việt Nam (`UTC+7`) trên `GET /api/statistics/weekly` của chính người đăng nhập | BR-02, BR-07, Issue #339 |
 
 ### 1.4 Transaction và khóa dòng
 

@@ -1,5 +1,10 @@
 import type { Queryable } from '../../shared/base-repository';
-import type { DayStudyStat, StudyTopicStat, WeeklyKanbanStats } from './stats.dto';
+import type {
+  DayStudyStat,
+  StudyTopicStat,
+  WeeklyFocusSummary,
+  WeeklyKanbanStats,
+} from './stats.dto';
 
 interface StudySummaryRow {
   study_date: string;
@@ -131,5 +136,53 @@ export class StatsRepository {
           group: { done: row.group_done, total: row.group_total },
         }
       : null;
+  }
+
+  public async getWeeklyFocusSummary(
+    userId: string,
+    fromUtc: Date,
+    toUtc: Date,
+    db: Queryable,
+  ): Promise<WeeklyFocusSummary> {
+    const result = await db.query<{
+      actual_focus_minutes: number | string;
+      completed_pomodoros: number | string;
+      completed_sessions_count: number | string;
+      stopped_early_count: number | string;
+    }>(
+      `SELECT
+         COALESCE(
+           SUM(actual_minutes) FILTER (WHERE status IN ('completed', 'stopped_early')),
+           0
+         )::integer AS actual_focus_minutes,
+         COALESCE(
+           SUM(completed_pomodoros) FILTER (WHERE status IN ('completed', 'stopped_early')),
+           0
+         )::integer AS completed_pomodoros,
+         (COUNT(*) FILTER (WHERE status = 'completed'))::integer AS completed_sessions_count,
+         (COUNT(*) FILTER (WHERE status = 'stopped_early'))::integer AS stopped_early_count
+       FROM focus_sessions
+       WHERE user_id = $1
+         AND started_at >= $2
+         AND started_at < $3`,
+      [userId, fromUtc, toUtc],
+    );
+
+    const row = result?.rows?.[0];
+    if (!row) {
+      return {
+        actualFocusMinutes: 0,
+        completedPomodoros: 0,
+        completedSessionsCount: 0,
+        stoppedEarlyCount: 0,
+      };
+    }
+
+    return {
+      actualFocusMinutes: Number(row.actual_focus_minutes),
+      completedPomodoros: Number(row.completed_pomodoros),
+      completedSessionsCount: Number(row.completed_sessions_count),
+      stoppedEarlyCount: Number(row.stopped_early_count),
+    };
   }
 }
