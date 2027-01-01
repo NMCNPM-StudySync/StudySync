@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 
-export type SlotTagTone = 'default' | 'alert';
+export type SlotTagTone = 'default' | 'alert' | 'plain';
 
 const tagToneClasses: Record<SlotTagTone, string> = {
   default: 'border-brand-borderDefault bg-brand-bg text-brand-slate',
   alert: 'border-brand-alertText/30 bg-brand-alert text-brand-alertText',
+  // Nền trắng: dùng trên thẻ có nền gần trùng màu nhãn mặc định
+  plain: 'border-brand-slate/40 bg-white text-brand-slate',
 };
 
 /** Nhãn nhỏ viền mảnh (Hạn, độ khó, số phút) theo Figma; dùng chung giữa Lịch tuần và Xếp lịch. */

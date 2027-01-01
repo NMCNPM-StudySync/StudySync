@@ -25,10 +25,17 @@ import { InfoIcon, SlotTag } from './ProposalPreview';
 export interface ProposalDetailPanelProps {
   slot: ProposalSlot;
   task?: SchedulerTask;
+  /** Khung đang bị bỏ chọn trong danh sách đề xuất. */
+  isExcluded?: boolean;
   onClose: () => void;
 }
 
-export function ProposalDetailPanel({ slot, task, onClose }: ProposalDetailPanelProps) {
+export function ProposalDetailPanel({
+  slot,
+  task,
+  isExcluded = false,
+  onClose,
+}: ProposalDetailPanelProps) {
   const minutes = slotMinutes(slot.startsAt, slot.endsAt);
 
   // Đóng panel bằng phím Esc
@@ -85,12 +92,19 @@ export function ProposalDetailPanel({ slot, task, onClose }: ProposalDetailPanel
           <SlotTag>{minutes} phút</SlotTag>
           {task && <SlotTag tone="alert">Hạn {formatShortDate(task.dueAt)}</SlotTag>}
         </div>
+        {isExcluded && (
+          <p className="mt-3 rounded-lg border border-brand-warningText/20 bg-brand-warning px-3 py-2 text-sm text-brand-warningText">
+            Đang bỏ chọn, khung này sẽ không được lưu.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-4 p-6 text-brand-navy">
         <div>
           <p className="text-sm">Việc cần xếp</p>
-          <p className="mt-1 text-sm font-medium">{displayTaskTitle(slot.taskTitle)}</p>
+          <p className="mt-1 break-words text-sm font-medium [overflow-wrap:anywhere]">
+            {displayTaskTitle(slot.taskTitle)}
+          </p>
         </div>
 
         <div>

@@ -47,6 +47,8 @@ export interface SchedulerSidebarProps {
   weekError: string | null;
   /** Khung đang chờ xác nhận (hiện nhãn "Chưa nhận"). */
   pendingSlots: ProposalSlot[];
+  /** Tổng số khung của lượt đề xuất đang xem; 0 khi không có lượt nào. */
+  proposalCount?: number;
   /** Số phút trống còn lại; null/undefined khi API chưa trả. */
   freeMinutes: number | null | undefined;
   /**
@@ -65,6 +67,7 @@ export function SchedulerSidebar({
   weekLoading,
   weekError,
   pendingSlots,
+  proposalCount = 0,
   freeMinutes,
   onPickMakeup,
   pickMakeupDisabled = false,
@@ -74,6 +77,7 @@ export function SchedulerSidebar({
     weekSlots.filter((slot) => slot.status === 'scheduled' || slot.status === 'studied'),
   );
   const timeline = buildWeekTimeline(weekSlots, pendingSlots);
+  const allExcluded = proposalCount > 0 && pendingSlots.length === 0;
   const missedSlots = makeupCandidates(weekSlots, openTaskIds);
 
   return (
@@ -107,9 +111,11 @@ export function SchedulerSidebar({
           // Lỗi tải lịch tuần đã hiện ở đầu trang, ở đây chỉ để trống
           <p className="text-sm text-brand-muted">—</p>
         ) : timeline.length === 0 ? (
-          <p className="text-sm text-brand-muted">
-            {weekLoading ? 'Đang tải lịch tuần...' : 'Chưa có khung giờ học nào trong tuần.'}
-          </p>
+          (weekLoading || !allExcluded) && (
+            <p className="text-sm text-brand-muted">
+              {weekLoading ? 'Đang tải lịch tuần...' : 'Chưa có khung giờ học nào trong tuần.'}
+            </p>
+          )
         ) : (
           <ul className="flex flex-col gap-3 text-sm">
             {timeline.map((item) => (
@@ -121,6 +127,11 @@ export function SchedulerSidebar({
               </li>
             ))}
           </ul>
+        )}
+        {allExcluded && (
+          <p className="mt-3 text-sm text-brand-muted">
+            Đang bỏ chọn {proposalCount}/{proposalCount} khung đề xuất.
+          </p>
         )}
       </section>
 

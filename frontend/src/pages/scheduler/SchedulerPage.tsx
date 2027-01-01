@@ -272,8 +272,9 @@ export function SchedulerPage() {
   /**
    * Gọi auto-plan và chuyển sang trạng thái phù hợp.
    * @param carriedNotice Thông báo giữ lại sau khi tự đề xuất lại (ví dụ sau lỗi 409).
+   * @param askReselect Lượt mới có khung thì nhắc chọn lại, vì lựa chọn cũ không còn dùng được.
    */
-  const runAutoPlan = async (carriedNotice: Notice | null = null) => {
+  const runAutoPlan = async (carriedNotice: Notice | null = null, askReselect = false) => {
     setProposing(true);
     setActiveTab('proposal');
     setSelectedSlotId(null);
@@ -283,6 +284,7 @@ export function SchedulerPage() {
       const result = response.data;
       const nextProposal = result?.proposal ?? null;
       if (result && 'freeMinutes' in result) setFreeMinutes(result.freeMinutes);
+      setExcludedSlotIds(NO_EXCLUDED_SLOTS);
       if (!nextProposal) {
         const warning = response.warnings?.find((w) => w.code === 'NO_TASKS_TO_SCHEDULE');
         setPhase({
@@ -292,8 +294,13 @@ export function SchedulerPage() {
       } else if (nextProposal.slots.length === 0) {
         setPhase({ kind: 'no_slot', proposal: nextProposal });
       } else {
-        setExcludedSlotIds(NO_EXCLUDED_SLOTS);
         setPhase({ kind: 'preview', proposal: nextProposal });
+        if (carriedNotice && askReselect) {
+          setNotice({
+            ...carriedNotice,
+            text: `${carriedNotice.text.replace(/[.\s]+$/, '')}. Vui lòng chọn lại các khung muốn áp dụng.`,
+          });
+        }
       }
     } catch (error: unknown) {
       setNotice({
@@ -320,6 +327,7 @@ export function SchedulerPage() {
             )
           : await schedulerApi.confirmProposal(current.id, action);
       setSelectedSlotId(null);
+      setExcludedSlotIds(NO_EXCLUDED_SLOTS);
       if (action === 'accept') {
         setPhase({ kind: 'saved', savedCount: result.savedSlots.length });
         reloadWeek();
@@ -335,16 +343,12 @@ export function SchedulerPage() {
       if (action === 'accept' && (issue === 'schedule_changed' || issue === 'proposal_expired')) {
         // Lượt đã cũ, server không lưu gì: tự đề xuất lại trên cùng màn hình (yêu cầu 3.9)
         const text = toErrorMessage(error, 'Lịch đã thay đổi, đề xuất đã được cập nhật');
-        await runAutoPlan({
-          tone: 'info',
-          // Lượt mới có khung khác nên lựa chọn cũ không còn dùng được
-          text:
-            chosenSlots.length < current.slots.length
-              ? `${text}. Vui lòng chọn lại các khung muốn áp dụng.`
-              : text,
-        });
+        // Sự kiện cố định vừa đổi: cột "Tuần này" và tab "Đã xếp" cũng phải theo lịch mới
+        if (issue === 'schedule_changed') reloadWeek();
+        await runAutoPlan({ tone: 'info', text }, chosenSlots.length < current.slots.length);
       } else if (isClosed) {
         setSelectedSlotId(null);
+        setExcludedSlotIds(NO_EXCLUDED_SLOTS);
         setPhase({ kind: 'idle' });
         // Lượt có thể đã được áp dụng ở tab khác hoặc ở lần bấm trước bị mất phản hồi
         if (action === 'accept') reloadWeek();
@@ -637,6 +641,7 @@ export function SchedulerPage() {
           weekLoading={weekLoading}
           weekError={weekError}
           pendingSlots={chosenSlots}
+          proposalCount={proposalCount}
           freeMinutes={freeMinutes}
           onPickMakeup={(slotId) => replanRef.current?.openMissed(slotId)}
           pickMakeupDisabled={replanDisabled}
@@ -648,6 +653,7 @@ export function SchedulerPage() {
         <ProposalDetailPanel
           slot={selectedSlot}
           task={selectedSlot.taskId ? taskById.get(selectedSlot.taskId) : undefined}
+          isExcluded={excludedSlotIds.has(selectedSlot.id)}
           onClose={closeDetail}
         />
       )}

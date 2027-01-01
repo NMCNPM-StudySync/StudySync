@@ -37,7 +37,7 @@ export interface TaskSlotCardProps {
   /** Dòng "Vì sao: ...". */
   reason?: string;
   selected?: boolean;
-  /** Khung bị bỏ chọn: nền xám để phân biệt với khung sẽ được áp dụng. */
+  /** Khung bị bỏ chọn: viền nét đứt và nhãn "Không áp dụng" ở góc phải trên. */
   muted?: boolean;
   /** Có thì thẻ bấm được (mở panel chi tiết). */
   onSelect?: () => void;
@@ -56,17 +56,26 @@ export function TaskSlotCard({
   const body = (
     <>
       <div className="flex flex-wrap gap-2">{tags}</div>
-      <p className="mt-3 text-sm font-medium text-brand-navy">{title}</p>
+      {muted && (
+        // Nằm đè lên viền trên của thẻ nên bật, tắt không đẩy nhãn khác xuống dòng
+        <span className="absolute -top-2.5 right-4 inline-flex">
+          <SlotTag tone="plain">Không áp dụng</SlotTag>
+        </span>
+      )}
+      <p className="mt-3 break-words text-sm font-medium text-brand-navy [overflow-wrap:anywhere]">
+        {title}
+      </p>
       <p className="mt-1 text-sm text-brand-slate">{line}</p>
       {reason && <p className="mt-2 text-xs text-brand-muted">Vì sao: {reason}</p>}
     </>
   );
   const frame = [
-    'block w-full rounded-2xl border p-5 text-left transition-colors',
+    'relative block w-full rounded-2xl border p-5 text-left transition-colors',
+    muted ? 'border-dashed' : '',
     selected
-      ? 'border-brand-primary/40 bg-brand-surface/70'
+      ? `${muted ? 'border-brand-primary' : 'border-brand-primary/40'} bg-brand-surface/70`
       : muted
-        ? 'border-dashed border-brand-borderDefault bg-brand-bg'
+        ? 'border-brand-slate/70 bg-white/60'
         : 'border-brand-borderDefault bg-white shadow-sm',
   ].join(' ');
 
@@ -130,9 +139,10 @@ export function ProposalPreview({
           const isChosen = !excludedSlotIds.has(slot.id);
           const title = displayTaskTitle(slot.taskTitle);
           const range = formatSlotRange(slot.startsAt, slot.endsAt);
+          const tagTone: SlotTagTone = isChosen ? 'default' : 'plain';
           return (
-            <li key={slot.id} className="flex items-stretch gap-1 sm:gap-2">
-              <label className="flex w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-brand-surface/60">
+            <li key={slot.id} className="flex items-stretch gap-2">
+              <label className="flex w-11 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-xl hover:bg-brand-surface/60">
                 <input
                   type="checkbox"
                   checked={isChosen}
@@ -149,10 +159,9 @@ export function ProposalPreview({
                   onSelect={() => onSelectSlot(slot.id)}
                   tags={
                     <>
-                      {!isChosen && <SlotTag>Không áp dụng</SlotTag>}
-                      {task && <SlotTag>Hạn {formatShortDate(task.dueAt)}</SlotTag>}
-                      {task && <SlotTag>{difficultyLabel(task.difficulty)}</SlotTag>}
-                      <SlotTag>{minutes} phút</SlotTag>
+                      {task && <SlotTag tone={tagTone}>Hạn {formatShortDate(task.dueAt)}</SlotTag>}
+                      {task && <SlotTag tone={tagTone}>{difficultyLabel(task.difficulty)}</SlotTag>}
+                      <SlotTag tone={tagTone}>{minutes} phút</SlotTag>
                     </>
                   }
                   title={title}
@@ -171,7 +180,7 @@ export function ProposalPreview({
           className="rounded-lg border border-brand-warningText/20 bg-brand-warning px-4 py-3 text-sm text-brand-warningText"
         >
           <p className="font-semibold">Một số việc chưa xếp đủ thời lượng</p>
-          <ul className="mt-1 list-disc pl-5">
+          <ul className="mt-1 list-disc break-words pl-5 [overflow-wrap:anywhere]">
             {notices.map((text) => (
               <li key={text}>{text}</li>
             ))}
@@ -183,6 +192,11 @@ export function ProposalPreview({
         <InfoIcon />
         Lịch chỉ thay đổi sau khi bạn bấm áp dụng. Khung bỏ chọn không được lưu và sẽ được đề xuất
         lại ở lần sau. Không tự dời lịch cố định.
+      </p>
+
+      {/* Đọc số khung đang chọn cho trình đọc màn hình; 0 khung thì gợi ý bên dưới đã báo */}
+      <p role="status" className="sr-only">
+        {chosenCount > 0 ? `Đã chọn ${chosenCount}/${totalCount} khung` : ''}
       </p>
 
       {chosenCount === 0 && (
@@ -199,7 +213,7 @@ export function ProposalPreview({
       <div className="flex flex-col gap-3 sm:flex-row">
         <Button
           size="md"
-          className="h-11 sm:min-w-[260px]"
+          className="h-11 tabular-nums sm:min-w-[260px]"
           onClick={onAccept}
           isLoading={pendingAction === 'accept'}
           disabled={isBusy || chosenCount === 0}

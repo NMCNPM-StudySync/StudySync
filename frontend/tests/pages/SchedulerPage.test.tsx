@@ -710,6 +710,107 @@ describe('SchedulerPage (TV3, Issue #146)', () => {
       for (const item of screen.getAllByRole('checkbox')) expect(item).toBeChecked();
     });
 
+    it.each([
+      ['không còn khung nào', () => autoPlanResponse(makeProposal({ id: 'p2', slots: [] }))],
+      ['không còn việc để xếp', () => autoPlanResponse(null)],
+    ])('409 schedule_changed mà lượt mới %s: không nhắc chọn lại khung', async (_name, next) => {
+      accept.mockRejectedValueOnce(
+        new ApiError('Lịch đã thay đổi', 409, 'CONFLICT', [
+          { field: 'proposalId', issue: 'schedule_changed' },
+        ]),
+      );
+      renderPage();
+      await proposeAndWaitForPreview();
+      fireEvent.click(box(TASK1));
+      autoPlan.mockResolvedValueOnce(next());
+      fireEvent.click(screen.getByRole('button', { name: 'Áp dụng 1/2 khung' }));
+
+      await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+      expect(screen.getByText('Lịch đã thay đổi')).toBeInTheDocument();
+      expect(screen.queryByText(/Vui lòng chọn lại/)).toBeNull();
+    });
+
+    it('409 schedule_changed: tải lại lịch tuần và không lặp dấu chấm của máy chủ', async () => {
+      accept.mockRejectedValueOnce(
+        new ApiError('Lịch đã thay đổi.', 409, 'CONFLICT', [
+          { field: 'proposalId', issue: 'schedule_changed' },
+        ]),
+      );
+      renderPage();
+      await proposeAndWaitForPreview();
+      fireEvent.click(box(TASK1));
+      fireEvent.click(screen.getByRole('button', { name: 'Áp dụng 1/2 khung' }));
+
+      expect(
+        await screen.findByText('Lịch đã thay đổi. Vui lòng chọn lại các khung muốn áp dụng.'),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(getWeek).toHaveBeenCalledTimes(2));
+    });
+
+    it('nhãn "Không áp dụng" không đổi thứ tự Hạn, độ khó, số phút', async () => {
+      renderPage();
+      await proposeAndWaitForPreview();
+      fireEvent.click(box(TASK2));
+
+      expect(screen.getByRole('button', { name: /Sửa ERD/ })).toHaveTextContent(
+        /^Hạn 10\/11Dễ \(1\/3\)60 phútKhông áp dụngSửa ERD/,
+      );
+    });
+
+    it('panel chi tiết báo khung đang bị bỏ chọn, chọn lại thì hết báo', async () => {
+      renderPage();
+      await proposeAndWaitForPreview();
+      fireEvent.click(screen.getByRole('button', { name: /Sửa ERD/ }));
+      const panel = screen.getByRole('complementary', { name: 'Chi tiết đề xuất' });
+      const text = 'Đang bỏ chọn, khung này sẽ không được lưu.';
+      expect(within(panel).queryByText(text)).toBeNull();
+
+      fireEvent.click(box(TASK2));
+      expect(within(panel).getByText(text)).toBeInTheDocument();
+      fireEvent.click(box(TASK2));
+      expect(within(panel).queryByText(text)).toBeNull();
+    });
+
+    it('bỏ chọn hết: cột "Tuần này" báo đang bỏ chọn thay vì báo tuần trống', async () => {
+      getWeek.mockResolvedValue({ ...WEEK, studySlots: [] });
+      renderPage();
+      await proposeAndWaitForPreview();
+      fireEvent.click(box(TASK1));
+      fireEvent.click(box(TASK2));
+
+      const week = screen.getByRole('region', { name: 'Tuần này' });
+      expect(within(week).getByText('Đang bỏ chọn 2/2 khung đề xuất.')).toBeInTheDocument();
+      expect(within(week).queryByText('Chưa có khung giờ học nào trong tuần.')).toBeNull();
+    });
+
+    it('lượt 5 khung: bỏ 1 khung thì báo 4/5 và chỉ gửi 4 khung còn lại', async () => {
+      const slots = [1, 2, 3, 4, 5].map((n) => ({
+        id: `slot-${n}`,
+        taskId: null,
+        taskTitle: `Việc ${n}`,
+        startsAt: `2026-11-0${n + 3}T12:00:00.000Z`,
+        endsAt: `2026-11-0${n + 3}T13:00:00.000Z`,
+        replacesSlot: null,
+      }));
+      autoPlan.mockResolvedValueOnce(autoPlanResponse(makeProposal({ slots, taskResults: [] })));
+      renderPage();
+      await proposeAndWaitForPreview();
+      expect(screen.getByRole('button', { name: 'Áp dụng 5/5 khung' })).toBeEnabled();
+
+      fireEvent.click(box(/Việc 3/));
+      expect(screen.getByText('Đã chọn 4/5 khung')).toHaveAttribute('role', 'status');
+      fireEvent.click(screen.getByRole('button', { name: 'Áp dụng 4/5 khung' }));
+
+      await waitFor(() =>
+        expect(accept).toHaveBeenCalledExactlyOnceWith('proposal-1', [
+          'slot-1',
+          'slot-2',
+          'slot-4',
+          'slot-5',
+        ]),
+      );
+    });
+
     it('409 proposal_closed: tải lại lịch tuần vì lượt có thể đã được áp dụng trước đó', async () => {
       accept.mockRejectedValueOnce(
         new ApiError('Lượt đề xuất đã được chấp nhận với các khung giờ khác', 409, 'CONFLICT', [
