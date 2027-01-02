@@ -210,10 +210,10 @@ export function ProposalPreview({
         </p>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Button
           size="md"
-          className="h-11 tabular-nums sm:min-w-[260px]"
+          className="h-11 tabular-nums"
           onClick={onAccept}
           isLoading={pendingAction === 'accept'}
           disabled={isBusy || chosenCount === 0}
@@ -224,7 +224,7 @@ export function ProposalPreview({
         <Button
           size="md"
           variant="secondary"
-          className="h-11 sm:min-w-[180px]"
+          className="h-11"
           onClick={onReject}
           isLoading={pendingAction === 'reject'}
           disabled={isBusy}
