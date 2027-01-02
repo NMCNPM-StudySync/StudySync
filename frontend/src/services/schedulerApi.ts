@@ -9,7 +9,7 @@
  * Chế độ dữ liệu giả: chỉ bật khi chạy dev server với VITE_USE_MOCK=true (xem schedulerMock.ts).
  * Bản build luôn gọi backend thật vì import.meta.env.DEV là false.
  *
- * Issue #146, #200 — Module TV3
+ * Issue #146, #200, #336 — Module TV3
  */
 import type { ApiResponse } from '../types/api';
 import type {
@@ -129,7 +129,7 @@ export function createSchedulerApi(http: SchedulerHttpClient) {
     },
 
     /**
-     * Chấp nhận hoặc từ chối cả lượt đề xuất. Đây là lời gọi duy nhất làm lịch tuần thay đổi (BR-03).
+     * Chấp nhận hoặc từ chối cả lượt đề xuất. Lịch tuần chỉ đổi qua POST /api/scheduler/confirm (BR-03).
      * @param slotId Khung giờ bù được chọn, chỉ gửi khi chấp nhận lượt "makeup".
      */
     async confirmProposal(
@@ -141,6 +141,22 @@ export function createSchedulerApi(http: SchedulerHttpClient) {
         '/scheduler/confirm',
         slotId ? { proposalId, action, slotId } : { proposalId, action },
       );
+      return response.data;
+    },
+
+    /**
+     * Chấp nhận lượt auto_plan nhưng chỉ lưu các khung được chọn.
+     * @param selectedSlotIds Ít nhất một id, lấy từ proposal.slots[].id.
+     */
+    async acceptSelectedSlots(
+      proposalId: string,
+      selectedSlotIds: string[],
+    ): Promise<ConfirmResult> {
+      const response = await http.post<ConfirmResult>('/scheduler/confirm', {
+        proposalId,
+        action: 'accept',
+        selectedSlotIds,
+      });
       return response.data;
     },
   };

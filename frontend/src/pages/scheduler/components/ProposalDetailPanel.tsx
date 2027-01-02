@@ -3,7 +3,7 @@
  *
  * Desktop: trượt ra từ cạnh phải, rộng 320 px, bo góc trái 16, không có lớp phủ (scrim).
  * Mobile (< 768 px): chuyển thành bottom sheet từ đáy màn hình (Mục 6.1 M3).
- * Panel chỉ để xem; không có nút nhận từng khung vì lượt đề xuất được xác nhận cả lượt (BR-03).
+ * Panel chỉ để xem; việc chọn hoặc bỏ từng khung nằm ở danh sách đề xuất (Issue #336).
  *
  * Issue #146 — Module TV3
  */
@@ -25,10 +25,17 @@ import { InfoIcon, SlotTag } from './ProposalPreview';
 export interface ProposalDetailPanelProps {
   slot: ProposalSlot;
   task?: SchedulerTask;
+  /** Khung đang bị bỏ chọn trong danh sách đề xuất. */
+  isExcluded?: boolean;
   onClose: () => void;
 }
 
-export function ProposalDetailPanel({ slot, task, onClose }: ProposalDetailPanelProps) {
+export function ProposalDetailPanel({
+  slot,
+  task,
+  isExcluded = false,
+  onClose,
+}: ProposalDetailPanelProps) {
   const minutes = slotMinutes(slot.startsAt, slot.endsAt);
 
   // Đóng panel bằng phím Esc
@@ -85,12 +92,19 @@ export function ProposalDetailPanel({ slot, task, onClose }: ProposalDetailPanel
           <SlotTag>{minutes} phút</SlotTag>
           {task && <SlotTag tone="alert">Hạn {formatShortDate(task.dueAt)}</SlotTag>}
         </div>
+        {isExcluded && (
+          <p className="mt-3 rounded-lg border border-brand-warningText/20 bg-brand-warning px-3 py-2 text-sm text-brand-warningText">
+            Đang bỏ chọn, khung này sẽ không được lưu.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-4 p-6 text-brand-navy">
         <div>
           <p className="text-sm">Việc cần xếp</p>
-          <p className="mt-1 text-sm font-medium">{displayTaskTitle(slot.taskTitle)}</p>
+          <p className="mt-1 break-words text-sm font-medium [overflow-wrap:anywhere]">
+            {displayTaskTitle(slot.taskTitle)}
+          </p>
         </div>
 
         <div>
@@ -111,7 +125,7 @@ export function ProposalDetailPanel({ slot, task, onClose }: ProposalDetailPanel
           <div className="mt-2 flex gap-2 rounded-xl bg-brand-bg px-4 py-3 text-sm text-brand-slate">
             <InfoIcon className="mt-0.5 h-4 w-4" />
             <p>
-              {buildSlotReason(minutes, task?.dueAt)} Lịch chỉ áp dụng khi xác nhận cả lượt đề xuất.
+              {buildSlotReason(minutes, task?.dueAt)} Lịch chỉ thay đổi sau khi bạn bấm áp dụng.
             </p>
           </div>
         </div>
